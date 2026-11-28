@@ -135,6 +135,9 @@ class ValidateStructureTest(unittest.TestCase):
             "briefing.files['src/app/cli.py'].points must be a list": lambda d: d[
                 "briefing"
             ]["files"]["src/app/cli.py"].__setitem__("points", 5),
+            "status.conflicts.files must be a list": lambda d: d["status"][
+                "conflicts"
+            ].__setitem__("files", 5),
             "briefing.review_notes must be a list": lambda d: d["briefing"].__setitem__(
                 "review_notes", 5
             ),
@@ -174,9 +177,29 @@ class SafetyAndCaveatTest(unittest.TestCase):
         self.assertNotIn("may be stale", render.render(data))
         data["pr"]["base_sha_is_tip"] = False
         self.assertIn(
-            "the PR's recorded main base <code>aaaaaaa</code> (the current tip of "
-            "main could not be resolved, so this may be stale)",
+            "the PR's recorded base <code>aaaaaaa</code> (the current tip of main "
+            "could not be resolved, so this may be stale)",
             render.render(data),
+        )
+
+    def test_footer_reads_cleanly_without_a_base_name_or_sha(self) -> None:
+        data = sample_data.sample_data()
+        data["pr"]["base"] = ""
+        data["pr"]["base_sha"] = ""
+        data["pr"]["base_sha_is_tip"] = False
+        page = render.render(data)
+        self.assertIn(
+            "against the PR's recorded base (the current tip of the base branch "
+            "could not be resolved, so this may be stale)",
+            page,
+        )
+        self.assertNotIn("<code></code>", page)
+        self.assertIn("base not reported", page)
+        self.assertIn("16 commits behind base", page)
+        data["pr"]["base_sha_is_tip"] = True
+        data["pr"]["base_sha"] = "e" * 40
+        self.assertIn(
+            "against the base branch <code>eeeeeee</code>", render.render(data)
         )
 
 

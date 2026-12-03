@@ -79,8 +79,9 @@ Supply exactly one discovery flag:
 - `--latest` — the most recently modified transcript.
 
 The skill wraps `lrh conversation export-antigravity-session`, then verifies
-the result with `lrh conversation inspect-export`. It reports metadata only and
-does not print transcript body text.
+the result with `lrh conversation inspect-export`, passing the source
+transcript as `--source` so the recorded SHA-256 is checked too. It reports
+metadata only and does not print transcript body text.
 
 ### Where the export goes
 
@@ -107,10 +108,18 @@ waits.
 
 ## Use the CLI directly
 
+Name both the transcript and the export path yourself, so the inspector can
+find the export and verify it against its source. Keep the export outside the
+Git worktree:
+
 ```bash
 umask 077
-lrh conversation export-antigravity-session --latest
-lrh conversation inspect-export "$EXPORT_PATH" --format text
+TRANSCRIPT_PATH="$HOME/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl"
+EXPORT_PATH="$PRIVATE_DIR/antigravity-export.md"
+lrh conversation export-antigravity-session \
+  --transcript-path "$TRANSCRIPT_PATH" \
+  --out "$EXPORT_PATH"
+lrh conversation inspect-export "$EXPORT_PATH" --source "$TRANSCRIPT_PATH" --format text
 ```
 
 See the [`lrh conversation` CLI reference](../reference/cli/conversation.md)

@@ -76,11 +76,13 @@ With no discovery flag, the skill exports the session it is running in. To
 pick another session, supply exactly one of `--transcript-path PATH`,
 `--session-id ID`, or `--latest` (the most recent transcript for this project).
 
-The skill wraps `lrh conversation export-claude-session`, then verifies the
-result with:
+The skill wraps `lrh conversation export-claude-session`. The exporter prints
+the export's destination and a `Source transcript: <path>` line; the skill then
+verifies the export against that source transcript, which also checks the
+recorded SHA-256:
 
 ```bash
-lrh conversation inspect-export "$EXPORT_PATH" --format json
+lrh conversation inspect-export "$EXPORT_PATH" --source "$SOURCE_TRANSCRIPT" --format json
 ```
 
 It reports metadata only: paths, privacy, sensitivity, warnings, and
@@ -111,10 +113,21 @@ waits.
 
 ## Use the CLI directly
 
+Choose the export path yourself so the inspector can find it, and keep it
+outside the Git worktree:
+
 ```bash
 umask 077
-lrh conversation export-claude-session --current
-lrh conversation inspect-export "$EXPORT_PATH" --format text
+EXPORT_PATH="$PRIVATE_DIR/claude-export.md"
+lrh conversation export-claude-session --current --out "$EXPORT_PATH"
+```
+
+Copy the path from the exporter's `Source transcript:` line, then inspect the
+export against it:
+
+```bash
+SOURCE_TRANSCRIPT="<path from the Source transcript: line>"
+lrh conversation inspect-export "$EXPORT_PATH" --source "$SOURCE_TRANSCRIPT" --format text
 ```
 
 See the [`lrh conversation` CLI reference](../reference/cli/conversation.md)

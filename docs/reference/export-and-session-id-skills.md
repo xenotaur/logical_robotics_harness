@@ -3,7 +3,7 @@
 This page lists every LRH skill in the export and session-ID families: the two
 dispatchers, their per-vendor variants, and the deprecated stubs. The design is
 recorded in
-[`PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`](../../project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md).
+[`PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`](../../project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md).
 
 For step-by-step use, see the how-tos:
 

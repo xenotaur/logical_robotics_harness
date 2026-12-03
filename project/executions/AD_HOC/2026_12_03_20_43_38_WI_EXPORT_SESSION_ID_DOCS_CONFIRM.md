@@ -2,10 +2,10 @@
 execution_id: 2026_12_03_20_43_38_WI_EXPORT_SESSION_ID_DOCS_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_EXPORT_SESSION_ID_DOCS_CONFIRM)[2026-12-03T20:43:33+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_03_19_18_21_WI_EXPORT_SESSION_ID_DOCS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/883
-commit:
+commit: 30c0a7c1593ccb10dee48dc710929ac825b95e9e
 agent: claude-code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/883
 session_transcript: claude-app:c27ef998-e04d-42a9-8a08-410a84652223

@@ -2,7 +2,9 @@
 id: PROP-LRH-EXPORT-SESSION-ID-APPENDIX-ANTIGRAVITY
 type: design_proposal
 title: "Appendix: Antigravity Session Identity Investigation Findings"
-status: proposed
+status: adopted
+implementation_status: implemented
+implemented_by: [WI-ANTIGRAVITY-SESSION-ID-INVESTIGATION, WI-ANTIGRAVITY-SESSION-ID-RESOLVER]
 created_on: 2026-09-26
 updated_on: 2026-09-26
 parent: PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES

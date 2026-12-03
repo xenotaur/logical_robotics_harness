@@ -2,13 +2,13 @@
 execution_id: 2026_12_03_19_17_41_WI_EXPORT_SESSION_ID_DOCS_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_EXPORT_SESSION_ID_DOCS_SELFREVIEW)[2026-12-03T19:17:37+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_03_19_18_21_WI_EXPORT_SESSION_ID_DOCS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/883
-commit:
+commit: 30c0a7c1593ccb10dee48dc710929ac825b95e9e
 agent: claude-code
 instruction_source: "lrh-self-review diff-mode, called from lrh-implement Step 7.5 for WI-EXPORT-SESSION-ID-DOCS"
-session_transcript: pending
+session_transcript: claude-app:c27ef998-e04d-42a9-8a08-410a84652223
 created_at: 2026-12-03T19:17:41+00:00
 ---
 

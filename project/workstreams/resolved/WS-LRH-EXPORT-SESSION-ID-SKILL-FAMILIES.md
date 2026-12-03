@@ -2,8 +2,8 @@
 id: WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES
 kind: planning_node
 title: "Unified /lrh-export and /lrh-session-id skill families"
-status: proposed
-stage: designed
+status: resolved
+stage: closed
 origin: design_review
 summary: "Deliver PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES: rename the transcript-export and session-ID skills to lrh-<verb>-<vendor>, keeping deprecated stubs for the old names; add /lrh-export and /lrh-session-id dispatchers; add an Antigravity session-ID resolver; and document both families."
 related_focus:

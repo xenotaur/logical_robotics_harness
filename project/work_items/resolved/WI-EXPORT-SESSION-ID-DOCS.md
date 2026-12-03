@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #883 (merge commit 30c0a7c1): per-vendor export how-tos, export and session-ID skills reference page, backlog, proposals README and inspect-export help fixes, and the lrh-session-id "once it ships" correction.'
 blocked_reason: null
 blocked: false
 id: WI-EXPORT-SESSION-ID-DOCS
 title: "Document the /lrh-export and /lrh-session-id skill families and fix the stale export docs"
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

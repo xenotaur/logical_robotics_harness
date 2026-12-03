@@ -143,15 +143,14 @@ install targets rendered from a shared canonical skill source, with ChatGPT Skil
 later, separately-researched export path. Status: `proposed` / `not_started` (documentation-only;
 no CLI, installer, or renderer code changes).
 
-[`proposed/lrh-export-session-id-skill-families/`](proposed/lrh-export-session-id-skill-families/)
+[`adopted/lrh-export-session-id-skill-families/`](adopted/lrh-export-session-id-skill-families/)
 — Unifies conversation export and session identity into two skill families:
 `/lrh-export` and `/lrh-session-id` dispatchers that detect the vendor and run
 a per-vendor variant (`lrh-export-<vendor>`, `lrh-session-id-<vendor>`) for
 Claude Code, Codex, and Antigravity, with deprecated stubs for the old names.
-Planned by `WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`; user-facing reference in
+Delivered by `WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`; user-facing reference in
 [`docs/reference/export-and-session-id-skills.md`](../../../docs/reference/export-and-session-id-skills.md).
-Status: `proposed` / `not_started` per its frontmatter (adoption is left to the
-workstream's closeout).
+Status: `adopted` / `implemented`.
 
 [`adopted/lrh-codex-app-server-conversation-export/`](adopted/lrh-codex-app-server-conversation-export/)
 — Extends the adopted Codex conversation exporter design with a production

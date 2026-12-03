@@ -2,11 +2,11 @@
 id: PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES
 type: design_proposal
 title: "Unified /lrh-export and /lrh-session-id skill families"
-status: proposed
+status: adopted
 created_on: 2026-09-24
 updated_on: 2026-09-24
-implementation_status: not_started
-implemented_by: []
+implementation_status: implemented
+implemented_by: [WI-EXPORT-SKILL-FAMILY-RENAME, WI-SESSION-ID-CODEX-SKILL-RENAME, WI-SKILLS-LRH-CLAUDE-SESSION, WI-ANTIGRAVITY-EXPORT-CONFIRM-GATE-ASSESSMENT, WI-ANTIGRAVITY-SESSION-ID-INVESTIGATION, WI-ANTIGRAVITY-SESSION-ID-RESOLVER, WI-LRH-EXPORT-DISPATCHER, WI-LRH-SESSION-ID-DISPATCHER, WI-EXPORT-SESSION-ID-DOCS]
 supersedes: []
 superseded_by: null
 related_design:

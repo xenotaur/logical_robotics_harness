@@ -78,7 +78,7 @@ a per-vendor `kind` (`lrh_codex_conversation_export`,
 `lrh_antigravity_conversation_export`, `lrh_claude_conversation_export`), and
 `lrh conversation inspect-export` inspects all three. The umbrella was designed
 in
-[`PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`](proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md),
+[`PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`](proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md),
 which shipped the `/lrh-export` and `/lrh-session-id` dispatchers and renamed
 the per-vendor skills to the `lrh-export-<vendor>` and
 `lrh-session-id-<vendor>` scheme (`WI-EXPORT-SKILL-FAMILY-RENAME`,
@@ -110,7 +110,7 @@ up front, since nothing there was live yet to break.
 `docs/reference/cli/conversation.md`;
 `project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md`;
 `project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md`;
-`project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md`;
+`project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md`;
 `project/work_items/resolved/WI-CODEX-CONVERSATION-EXPORT-APP-SERVER.md`.
 
 ---

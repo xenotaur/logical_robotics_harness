@@ -2,14 +2,14 @@
 execution_id: 2026_11_14_00_09_43_WI_LRH_EXPORT_DISPATCHER
 prompt_id: PROMPT(WI-LRH-EXPORT-DISPATCHER:WI_LRH_EXPORT_DISPATCHER)[2026-11-13T21:37:48+00:00]
 work_item: WI-LRH-EXPORT-DISPATCHER
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/874
-commit:
+commit: 0c93711ab5a44e8f9c3eafaf1dda43910c634ed9
 created_at: 2026-11-14T00:09:43+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-EXPORT-DISPATCHER.md
-session_transcript: pending
+session_transcript: claude-app:76d4f44b-1d4f-43ee-96c3-4d6ef17392d1
 ---
 
 # Summary

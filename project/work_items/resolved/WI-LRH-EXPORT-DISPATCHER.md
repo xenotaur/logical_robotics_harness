@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented in PR #874 (commit 0c93711a): added the /lrh-export dispatcher skill, which selects the vendor from an explicit claude/codex/antigravity argument or the single set environment signal (asking otherwise), stops without exporting when the lrh-export-<vendor> variant is not installed, and runs the variant inline with no gate of its own; a user-typed /lrh-export counts as a typed invocation for the variant''s confirm-before-write gate, chained or proactive calls wait, and --force always waits. Rendered into every install target and the Claude plugin tree, listed in CLAUDE.md, and added to the reference-portability test.'
 blocked_reason: null
 blocked: false
 id: WI-LRH-EXPORT-DISPATCHER
 title: "Add the /lrh-export dispatcher skill over lrh-export-claude, lrh-export-codex and lrh-export-antigravity"
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

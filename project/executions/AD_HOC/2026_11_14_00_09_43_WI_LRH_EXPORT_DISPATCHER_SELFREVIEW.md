@@ -2,14 +2,14 @@
 execution_id: 2026_11_14_00_09_43_WI_LRH_EXPORT_DISPATCHER_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_EXPORT_DISPATCHER_SELFREVIEW)[2026-11-14T00:09:43+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_11_14_00_09_43_WI_LRH_EXPORT_DISPATCHER
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/874
-commit:
+commit: 0c93711ab5a44e8f9c3eafaf1dda43910c634ed9
 created_at: 2026-11-14T00:09:43+00:00
 agent: claude_app
 instruction_source: "PR #874 pre-push working-tree diff (git diff, before commit bad30bc2)"
-session_transcript: pending
+session_transcript: claude-app:76d4f44b-1d4f-43ee-96c3-4d6ef17392d1
 ---
 
 # Summary

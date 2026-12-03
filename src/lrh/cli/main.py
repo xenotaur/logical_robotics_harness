@@ -160,7 +160,10 @@ def main() -> None:
     conversation_subparsers.add_parser(
         "inspect-export",
         add_help=False,
-        help="Inspect a Codex conversation export Markdown artifact.",
+        help=(
+            "Inspect a Claude, Codex, or Antigravity conversation export "
+            "Markdown artifact."
+        ),
     )
     conversation_subparsers.add_parser(
         "export-antigravity-session",

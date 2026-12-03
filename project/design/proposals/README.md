@@ -143,12 +143,22 @@ install targets rendered from a shared canonical skill source, with ChatGPT Skil
 later, separately-researched export path. Status: `proposed` / `not_started` (documentation-only;
 no CLI, installer, or renderer code changes).
 
-[`proposed/lrh-codex-app-server-conversation-export/`](proposed/lrh-codex-app-server-conversation-export/)
+[`proposed/lrh-export-session-id-skill-families/`](proposed/lrh-export-session-id-skill-families/)
+— Unifies conversation export and session identity into two skill families:
+`/lrh-export` and `/lrh-session-id` dispatchers that detect the vendor and run
+a per-vendor variant (`lrh-export-<vendor>`, `lrh-session-id-<vendor>`) for
+Claude Code, Codex, and Antigravity, with deprecated stubs for the old names.
+Planned by `WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`; user-facing reference in
+[`docs/reference/export-and-session-id-skills.md`](../../../docs/reference/export-and-session-id-skills.md).
+Status: `proposed` / `not_started` per its frontmatter (adoption is left to the
+workstream's closeout).
+
+[`adopted/lrh-codex-app-server-conversation-export/`](adopted/lrh-codex-app-server-conversation-export/)
 — Extends the adopted Codex conversation exporter design with a production
 app-server-backed current-session export path: `lrh conversation
-export-codex-thread` first, then `/lrh-codex-export` and later target-aware
-`/lrh-export` wrappers after dogfood. Status: `proposed` / `not_started`
-(planning/control-plane only; no CLI or skill implementation in this PR).
+export-codex-thread` first, then the Codex export skill (now
+`/lrh-export-codex`) and later target-aware `/lrh-export` wrappers after
+dogfood. Status: `adopted` / `implemented`.
 
 [`adopted/dev-toolchain-env-resolution.md`](adopted/dev-toolchain-env-resolution.md)
 — Decides whether LRH-managed projects should rely on Taurworks

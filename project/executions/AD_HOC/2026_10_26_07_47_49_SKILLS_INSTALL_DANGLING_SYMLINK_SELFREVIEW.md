@@ -2,14 +2,14 @@
 execution_id: 2026_10_26_07_47_49_SKILLS_INSTALL_DANGLING_SYMLINK_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:SKILLS_INSTALL_DANGLING_SYMLINK_SELFREVIEW)[2026-10-26T07:47:48+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_10_26_07_48_32_SKILLS_INSTALL_DANGLING_SYMLINK
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/856
-commit:
+commit: f84399474129de24256ca7becc1059d12a2455c5
 created_at: 2026-10-26T07:47:49+00:00
 agent: claude_app
 instruction_source: lrh-self-review diff-mode from /lrh-implement Step 7.5 for PROMPT(AD_HOC:SKILLS_INSTALL_DANGLING_SYMLINK)[2026-10-22T18:03:35+00:00]
-session_transcript: pending
+session_transcript: claude-app:12a73f73-ccc5-4308-abe1-4ceb4827d712
 ---
 
 # Summary

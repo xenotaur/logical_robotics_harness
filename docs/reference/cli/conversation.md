@@ -298,7 +298,7 @@ lrh conversation inspect-export EXPORT.md --format text
 lrh conversation inspect-export EXPORT.md --source INPUT.txt --format json
 ```
 
-Inspects a local Codex Markdown export artifact with
+Inspects a local Claude, Codex, or Antigravity Markdown export artifact with
 `ConversationExportManifest` frontmatter. The command validates manifest shape,
 reports privacy/authority/sensitivity metadata, recomputes transcript body
 statistics, and optionally verifies the recorded source SHA-256 against an

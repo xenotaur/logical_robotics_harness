@@ -55,7 +55,7 @@ All arguments are optional:
 ## Reference Knowledge
 
 The variants are installed skills: `/lrh-session-id-claude`,
-`/lrh-session-id-codex`, and, once it ships, `/lrh-session-id-antigravity`.
+`/lrh-session-id-codex`, and `/lrh-session-id-antigravity`.
 Resolve each one as an installed skill — in any skills directory or scope
 the host loads (project or user), typically as a sibling of this skill — not
 through a hardcoded `src/lrh/skills/...` path, which does not exist in a

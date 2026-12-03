@@ -71,10 +71,24 @@ without weakening the existing private-by-default,
 `authority: non_authoritative_context`, sensitivity-scan, source-hash,
 metadata-only inspection, and archive-viewer safety boundaries.
 
-**Status:** Tracked, not yet designed. Do not block the Codex-specific
-`export-codex-thread` implementation on this, but do not implement umbrella
-`/lrh-export` or non-Codex export adapters on top of a Codex-only manifest
-contract.
+**Status:** Resolved — 2026-12-03, recorded by `WI-EXPORT-SESSION-ID-DOCS`.
+The manifest precondition is met: `ConversationExportManifest` now accepts
+every value in `SUPPORTED_SOURCE_TOOLS` (Codex, Antigravity, and Claude), with
+a per-vendor `kind` (`lrh_codex_conversation_export`,
+`lrh_antigravity_conversation_export`, `lrh_claude_conversation_export`), and
+`lrh conversation inspect-export` inspects all three. The umbrella was designed
+in
+[`PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`](proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md),
+which shipped the `/lrh-export` and `/lrh-session-id` dispatchers and renamed
+the per-vendor skills to the `lrh-export-<vendor>` and
+`lrh-session-id-<vendor>` scheme (`WI-EXPORT-SKILL-FAMILY-RENAME`,
+`WI-LRH-EXPORT-DISPATCHER`). User-facing docs are in
+`docs/reference/export-and-session-id-skills.md`.
+
+**Original status (2026-08-07):** Tracked, not yet designed. Do not block the
+Codex-specific `export-codex-thread` implementation on this, but do not
+implement umbrella `/lrh-export` or non-Codex export adapters on top of a
+Codex-only manifest contract.
 
 **Naming (added 2026-09-09, during `PROP-LRH-CLAUDE-CONVERSATION-EXPORTER`
 design):** when this umbrella is finally designed, its own work should also
@@ -95,7 +109,8 @@ up front, since nothing there was live yet to break.
 **Related:** PR #510; PR #514; `src/lrh/conversations/export_manifest.py`;
 `docs/reference/cli/conversation.md`;
 `project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md`;
-`project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md`;
+`project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md`;
+`project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md`;
 `project/work_items/resolved/WI-CODEX-CONVERSATION-EXPORT-APP-SERVER.md`.
 
 ---

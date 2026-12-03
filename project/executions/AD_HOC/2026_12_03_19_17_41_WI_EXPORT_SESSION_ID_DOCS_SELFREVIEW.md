@@ -7,7 +7,7 @@ rerun_of: 2026_12_03_19_18_21_WI_EXPORT_SESSION_ID_DOCS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/883
 commit:
 agent: claude-code
-instruction_source: /lrh-self-review diff-mode from /lrh-implement WI-EXPORT-SESSION-ID-DOCS Step 7.5
+instruction_source: "lrh-self-review diff-mode, called from lrh-implement Step 7.5 for WI-EXPORT-SESSION-ID-DOCS"
 session_transcript: pending
 created_at: 2026-12-03T19:17:41+00:00
 ---

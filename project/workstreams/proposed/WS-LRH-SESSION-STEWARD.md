@@ -22,8 +22,8 @@ work_items: []
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"
   - "lrh steward scan has been validated privately against the nine known cases in PROP-LRH-SESSION-STEWARD Decision 7 (three unapproved actions, three misjudged live sessions, three missed question phrasings) before any skill relies on it for triage"
-  - "/lrh-session-triage, /lrh-steward-start, /lrh-steward-resume, /lrh-steward-triage and /lrh-steward-digest are installed at user scope and listed in the CLAUDE.md skills index"
-  - "At least one real batch close and one real handover between steward sessions have been run with the skills; every archived session was woken and its /lrh-work-remains report verified first (or the fallback noted in the close log), and no archive, gate reply or filing was made without the maintainer's yes"
+  - "/lrh-session-triage, /lrh-steward-start, /lrh-steward-resume, /lrh-steward-triage and /lrh-steward-digest are installed at user scope, each checks that a current lrh steward is available before acting, and all are listed in the CLAUDE.md skills index"
+  - "At least one real batch close and one real handover between steward sessions have been run with the skills; every archived session was woken and its /lrh-work-remains report verified first (or the fallback noted in the close log), its scratchpad deliverables were rescued before the close, and no archive, gate reply or filing was made without the maintainer's yes"
   - "Documentation describes how to start, resume and run a steward, and every work item in this workstream is resolved"
 ---
 
@@ -97,9 +97,13 @@ Work items are filed one at a time as each becomes ready, in this order:
    the first real handover is their pilot.
 6. **`/lrh-steward-triage`:** the scoped sweep without waking, then waking
    each archive candidate for a verified `/lrh-work-remains` report, a batch
-   table per project quoting each session's last lines, and gated archiving.
+   table per project quoting each session's last lines, rescue of each
+   session's scratchpad deliverables before its close, and gated archiving.
 7. **`/lrh-steward-digest`:** the needs-you digest with ready-to-type replies.
 8. **Documentation:** how-to and reference for the steward skills and CLI.
+
+Each steward skill checks that a current `lrh steward` is available before
+acting, as the proposal's implementation plan requires.
 
 Later, outside this workstream's exit criteria: a `/lrh-steward` dispatcher,
 `/lrh-steward-queue`, a scheduled read-only digest, and moving the store to the
@@ -112,12 +116,14 @@ LRH meta workspace.
   idempotent against the existing `claude/triage/` store.
 - `lrh steward scan` has been validated privately against the nine known
   cases in the proposal's Decision 7 before any skill relies on it for triage.
-- The five version-1 skills are installed at user scope and listed in the
+- The five version-1 skills are installed at user scope, each checks that a
+  current `lrh steward` is available before acting, and all are listed in the
   `CLAUDE.md` skills index.
 - At least one real batch close and one real handover between steward sessions
   have run with the skills. Every archived session was woken and its
   `/lrh-work-remains` report verified first (or the fallback was noted in the
-  close log), and no archive, gate reply or filing was made without the
+  close log), its scratchpad deliverables were rescued before the close, and
+  no archive, gate reply or filing was made without the
   maintainer's yes.
 - Documentation describes how to start, resume and run a steward, and every
   work item in this workstream is resolved.

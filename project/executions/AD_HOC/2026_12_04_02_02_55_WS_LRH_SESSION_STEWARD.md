@@ -2,14 +2,14 @@
 execution_id: 2026_12_04_02_02_55_WS_LRH_SESSION_STEWARD
 prompt_id: PROMPT(AD_HOC:WS_LRH_SESSION_STEWARD)[2026-12-04T01:48:26+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/886
-commit:
+commit: 374e325222e6671a7b242f7732ad23743b52576d
 created_at: 2026-12-04T02:02:55+00:00
 agent: claude_app
 instruction_source: project/workstreams/proposed/WS-LRH-SESSION-STEWARD.md
-session_transcript: pending
+session_transcript: claude-app:0645e2b5-6cb8-4044-831a-b5bbd358079a
 ---
 
 # Summary

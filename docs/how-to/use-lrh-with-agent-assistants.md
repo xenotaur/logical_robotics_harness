@@ -296,7 +296,8 @@ desktop app. Plugin skills are namespaced by plugin, so LRH skills appear as
 - **Manual-only skills** (today the deprecated stubs
   `lrh-antigravity-export`, `lrh-codex-export`, and `lrh-codex-session`) are
   left out of Claude's skill list, as intended. Use their replacements,
-  `/lrh-export-antigravity`, `/lrh-export-codex`, and `/lrh-session-id-codex`.
+  `/lrh:lrh-export-antigravity`, `/lrh:lrh-export-codex`, and
+  `/lrh:lrh-session-id-codex`.
 
 What is known so far, from a probe on 2026-10-26 and a test of this
 marketplace on 2026-11-06, both on a personal claude.ai account:

@@ -144,6 +144,8 @@ layout:
 
 ```bash
 umask 077
+PRIVATE_DIR="<a private directory outside the Git worktree>"
+mkdir -p "$PRIVATE_DIR"
 lrh conversation export-codex-thread \
   --thread-id "$CODEX_THREAD_ID" \
   --out "$PRIVATE_DIR/export.md" \

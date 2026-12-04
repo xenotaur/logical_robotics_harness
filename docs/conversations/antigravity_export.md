@@ -114,6 +114,8 @@ Git worktree:
 
 ```bash
 umask 077
+PRIVATE_DIR="<a private directory outside the Git worktree>"
+mkdir -p "$PRIVATE_DIR"
 TRANSCRIPT_PATH="$HOME/.gemini/antigravity/brain/<conversation-id>/.system_generated/logs/transcript.jsonl"
 EXPORT_PATH="$PRIVATE_DIR/antigravity-export.md"
 lrh conversation export-antigravity-session \

@@ -82,7 +82,7 @@ verifies the export against that source transcript, which also checks the
 recorded SHA-256:
 
 ```bash
-lrh conversation inspect-export "$EXPORT_PATH" --source "$SOURCE_TRANSCRIPT" --format json
+lrh conversation inspect-export "$EXPORT_PATH" --source "$SOURCE_TRANSCRIPT"
 ```
 
 It reports metadata only: paths, privacy, sensitivity, warnings, and
@@ -118,6 +118,8 @@ outside the Git worktree:
 
 ```bash
 umask 077
+PRIVATE_DIR="<a private directory outside the Git worktree>"
+mkdir -p "$PRIVATE_DIR"
 EXPORT_PATH="$PRIVATE_DIR/claude-export.md"
 lrh conversation export-claude-session --current --out "$EXPORT_PATH"
 ```

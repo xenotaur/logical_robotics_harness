@@ -21,9 +21,9 @@ related_design:
 work_items: []
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"
-  - "lrh steward scan has been validated privately against the pilot's three known unapproved-action cases before any skill relies on it instead of waking a session"
+  - "lrh steward scan has been validated privately against the nine known cases in PROP-LRH-SESSION-STEWARD Decision 7 (three unapproved actions, three misjudged live sessions, three missed question phrasings) before any skill relies on it for triage"
   - "/lrh-session-triage, /lrh-steward-start, /lrh-steward-resume, /lrh-steward-triage and /lrh-steward-digest are installed at user scope and listed in the CLAUDE.md skills index"
-  - "At least one real batch close and one real handover between steward sessions have been run with the skills, with no archive, gate reply or filing made without the maintainer's yes"
+  - "At least one real batch close and one real handover between steward sessions have been run with the skills; every archived session was woken and its /lrh-work-remains report verified first (or the fallback noted in the close log), and no archive, gate reply or filing was made without the maintainer's yes"
   - "Documentation describes how to start, resume and run a steward, and every work item in this workstream is resolved"
 ---
 
@@ -43,7 +43,7 @@ own, so the hand-run pilot procedure can be replaced piece by piece.
 
 - Build the `lrh steward` CLI: store and run records, leases, scope
   resolution, inbox and close-log helpers, evidence gathering and the
-  risky-action scan.
+  transcript scan (hard stops and review flags).
 - Build the `/lrh-steward-start`, `/lrh-steward-resume`, `/lrh-steward-triage`
   and `/lrh-steward-digest` skills and the reusable `/lrh-session-triage`.
 - Validate the design in real use: a batch close and a handover between
@@ -84,15 +84,20 @@ Work items are filed one at a time as each becomes ready, in this order:
 2. **Evidence:** `lrh steward evidence`, which resolves a session's repository
    from its folder and branch, matches the PR to its head branch, and checks
    merge state, execution records, worktree dirt and branch content on main.
-3. **Scan:** `lrh steward scan`, which flags self-initiated risky actions in a
-   transcript, with synthetic-fixture tests and a private validation against
-   the pilot's three known cases.
+3. **Scan:** `lrh steward scan`, which reports hard stops (an open question
+   or offer in the last turn, an open PR the session acted on, recent
+   activity) and review flags (multi-day prompting, memory writes,
+   self-initiated risky actions) from a transcript, with synthetic-fixture
+   tests and a private validation against the nine known cases in the
+   proposal's Decision 7. It supports triage; it does not replace waking a
+   session before an archive proposal.
 4. **`/lrh-session-triage`:** report-only judgment of one session; includes
    checking whether subagents can use the app's session tools.
 5. **`/lrh-steward-start` and `/lrh-steward-resume`:** open and take over runs;
    the first real handover is their pilot.
-6. **`/lrh-steward-triage`:** the scoped sweep, batch table per project, gated
-   archiving.
+6. **`/lrh-steward-triage`:** the scoped sweep without waking, then waking
+   each archive candidate for a verified `/lrh-work-remains` report, a batch
+   table per project quoting each session's last lines, and gated archiving.
 7. **`/lrh-steward-digest`:** the needs-you digest with ready-to-type replies.
 8. **Documentation:** how-to and reference for the steward skills and CLI.
 
@@ -105,14 +110,15 @@ LRH meta workspace.
 - `lrh steward init`, `start`, `status`, `handover`, `inbox add`,
   `log append`, `evidence` and `scan` exist, with tests, and `init` is
   idempotent against the existing `claude/triage/` store.
-- `lrh steward scan` has been validated privately against the pilot's three
-  known unapproved-action cases before any skill relies on it instead of
-  waking a session.
+- `lrh steward scan` has been validated privately against the nine known
+  cases in the proposal's Decision 7 before any skill relies on it for triage.
 - The five version-1 skills are installed at user scope and listed in the
   `CLAUDE.md` skills index.
 - At least one real batch close and one real handover between steward sessions
-  have run with the skills, with no archive, gate reply or filing made without
-  the maintainer's yes.
+  have run with the skills. Every archived session was woken and its
+  `/lrh-work-remains` report verified first (or the fallback was noted in the
+  close log), and no archive, gate reply or filing was made without the
+  maintainer's yes.
 - Documentation describes how to start, resume and run a steward, and every
   work item in this workstream is resolved.
 

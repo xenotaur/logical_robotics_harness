@@ -4,7 +4,7 @@ type: design_proposal
 title: "LRH Session Steward — Scoped Triage, Closing, and Digest of Claude Code Desktop Sessions"
 status: proposed
 created_on: 2026-12-03
-updated_on: 2026-12-03
+updated_on: 2026-12-04
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -48,8 +48,10 @@ write-ups live under the session archive
 The pilot showed the procedure works but is laborious and error-prone by hand:
 one verdict checked the wrong repository's PR (the desktop app's `prNumber`
 carries no repository); waking sessions can move their worktrees; scratchpad
-deliverables disappear; and sessions take unapproved actions (a merge, a memory
-rule) that only waking them revealed.
+deliverables disappear; sessions take unapproved actions (a merge, a memory
+rule) that only waking them revealed; and sessions judged finished without
+waking them turned out to be waiting on an open question or an outside
+contributor.
 
 The requirements were agreed with the maintainer and recorded privately in
 `claude/triage/2026/12/2026-12-03-controller-requirements.md` (R1–R13). This
@@ -93,7 +95,7 @@ prose; or split judgment and session access (skills) from deterministic work
 (`src/lrh/skills/lrh-config-gates/SKILL.md:32`).
 
 **Chosen: the split.** The CLI does run records, leases, scope resolution, inbox
-ID allocation, close-log appends, evidence gathering and the risky-action scan,
+ID allocation, close-log appends, evidence gathering and the transcript scan,
 emitting JSON; skills hold judgment, session access and every gate. Rationale:
 the pilot's one evidence error (LCATS #502 read as LRH #502) was a mechanical
 step done by hand. Consequence: the skills work only in the Claude desktop app.
@@ -125,7 +127,8 @@ Version 1:
   each with a ready-to-type reply. Named "digest", not "respond": the steward
   never relays approvals.
 - `/lrh-session-triage <session>` — judge one session, report-only (verdict,
-  evidence, scan hits, loose ends, what archiving touches, recommendation).
+  evidence, hard stops and review flags, loose ends, what archiving touches,
+  recommendation). Before recommending a close it wakes the session (Decision 7).
   Reusable outside a steward; sibling of `/lrh-pr-triage`.
 
 Later: a `/lrh-steward` delegating dispatcher and `/lrh-steward-queue`. There is
@@ -178,24 +181,57 @@ with rows tagged by run id, `snapshots/`, `digests/`, `rescued/`; exports stay
 in `claude/exports/`. The meta workspace is the later home, once its MVP scope
 (which excludes agent orchestration) is widened.
 
-### Decision 7: Judging sessions — controller-first, scan, then wake
+### Decision 7: Judging sessions — triage without waking; wake before every archive proposal
 
 The pilot's batch 2 matched session verdicts 6 of 6 without waking, but waking
-revealed unapproved actions in 3 of 6. Options: always wake; never wake; judge
-first and wake on signal.
+revealed unapproved actions in 3 of 6. Later piloting (2026-12-03/04) showed
+that sample was small and careful: every misjudgment came from the steward's
+own judgment without waking, and none involved a risky action a scan of
+unapproved actions would catch. One was a session mid review loop with an
+outside contributor's open PR. One was archived with an open "shall I file
+work items?" question. One had an open question card. Of 14 sessions passed as
+"ready now" without waking, 5 turned out to end with an open question. Every
+close made from the session's own `/lrh-work-remains` report has held up.
+Options: always wake; never wake; judge first and wake on signal; triage
+without waking, but wake before any archive proposal.
 
-**Chosen: judge first, scan mechanically, wake only on signal.**
-`lrh steward evidence` resolves the repository from the session's folder and
-branch, matches the PR to its head branch, and checks merge state, execution
-records, worktree dirt and branch content on main. `lrh steward scan` pattern-
-matches transcript tool calls (`gh pr merge`, pushes to `main`, `rm`,
-`git branch -D`, `reset --hard`, memory-folder writes, archive/delete calls) and
-reports each with the preceding user turn so the steward can judge approval.
-A session is woken (a read-only `/lrh-work-remains` request) only when the scan
-flags something, the verdict is unsure, or a shared checkout makes state
-ambiguous. The scan is validated against the pilot's three known cases before
-it replaces waking. Per-candidate judgment runs in subagents where they can use
-the CLI and `list_events`, keeping the steward's context small.
+**Chosen: triage without waking; wake every session before proposing it for
+archive.**
+
+- **Triage** (sorting open sessions into done, waiting and needs-you) uses the
+  steward's own judgment and mechanical checks, without waking.
+  `lrh steward evidence` resolves the repository from the session's folder and
+  branch, matches the PR to its head branch, and checks merge state, execution
+  records, worktree dirt and branch content on main. `lrh steward scan` reads
+  the transcript and reports:
+  - **hard stops** (never an archive candidate, whatever the steward's
+    reading; only the maintainer can override): an open question or offer in
+    the last turn (a question card such as a wrap-up ask, `AskUserQuestion` or
+    plan approval; a final "?"; offer phrases such as "waiting on your", "just
+    say so", "want me to"; or a turn the user interrupted); an open PR the
+    session acted on, in any repository; activity within about 2 days;
+  - **review flags** (read all the user's prompts, not just the tail, and state
+    why the session's standing task is finished): user prompts on 3 or more
+    days, which suggests a repeat-review loop; memory writes, including shell
+    writes; and self-initiated risky actions (`gh pr merge`, pushes to `main`,
+    `rm`, `git branch -D`, `reset --hard`, archive/delete calls), each with the
+    preceding user turn so the steward can judge approval.
+- **Before any session goes into an archive proposal**, the steward wakes it
+  with a read-only `/lrh-work-remains` request, verifies its report against
+  git and GitHub (a session's own report is input, not proof), and quotes the
+  session's last few lines in the proposal. Cost grows with the number of
+  archives, not the number of open sessions.
+- **If a session cannot be woken** (its folder or transcript is gone), the
+  steward falls back to its own judgment plus the maintainer's explicit yes,
+  and notes that in the close log.
+
+The scan is validated against nine known cases before skills rely on it: the
+pilot's three unapproved-action cases, the three misjudged live sessions above,
+and three question phrasings an early version of the check missed (an offer
+with no "?", "just say so", and a question followed by a user interrupt). A
+private prototype of the hard stops exists in the steward's store. Per-candidate
+triage runs in subagents where they can use the CLI and `list_events`, keeping
+the steward's context small.
 
 ### Decision 8: Handover
 
@@ -252,7 +288,7 @@ ready. Proposed order, each step useful on its own:
    `inbox add`, `log append`; leases and specificity resolution.
 2. `lrh steward evidence`.
 3. `lrh steward scan`, with synthetic-fixture tests and a private validation
-   against the pilot's three known cases.
+   against the nine known cases in Decision 7.
 4. `/lrh-session-triage` (and check whether subagents can call the app's
    session tools).
 5. `/lrh-steward-start` and `/lrh-steward-resume`; the first real handover is

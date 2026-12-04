@@ -2,10 +2,10 @@
 id: WI-EXPORT-SESSION-ID-DOCS-FOLLOWUPS
 title: "Fix the five PR #883 review follow-ups in the export and session-ID docs"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #887: five PR #883 review follow-ups fixed in the export and session-ID docs and skill.'
 owner: anthony
 contributors:
   - anthony

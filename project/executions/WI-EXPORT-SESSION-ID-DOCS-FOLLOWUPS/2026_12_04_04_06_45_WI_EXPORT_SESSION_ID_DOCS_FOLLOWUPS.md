@@ -2,13 +2,13 @@
 execution_id: 2026_12_04_04_06_45_WI_EXPORT_SESSION_ID_DOCS_FOLLOWUPS
 prompt_id: PROMPT(WI-EXPORT-SESSION-ID-DOCS-FOLLOWUPS:WI_EXPORT_SESSION_ID_DOCS_FOLLOWUPS)[2026-12-04T02:07:53+00:00]
 work_item: WI-EXPORT-SESSION-ID-DOCS-FOLLOWUPS
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/887
-commit:
+commit: 54d2c853b00d3d53a5c7a7c6fecb2073d0f33949
 agent: claude-code
 instruction_source: project/work_items/proposed/WI-EXPORT-SESSION-ID-DOCS-FOLLOWUPS.md
-session_transcript: pending
+session_transcript: claude-app:c27ef998-e04d-42a9-8a08-410a84652223
 created_at: 2026-12-04T04:06:45+00:00
 ---
 

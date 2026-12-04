@@ -2,13 +2,13 @@
 execution_id: 2026_12_04_01_42_56_WI_EXPORT_SESSION_ID_DOCS_FOLLOWUPS_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_EXPORT_SESSION_ID_DOCS_FOLLOWUPS_CONFIRM)[2026-12-04T01:42:56+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_04_00_46_56_WI_EXPORT_SESSION_ID_DOCS_FOLLOWUPS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/884
-commit:
+commit: 482e7d6fa602058c6d389375be9c2c9f3a2c4d43
 agent: claude-code
 instruction_source: "lrh-confirm-fixes, inlined by lrh-land for PR #884"
-session_transcript: pending
+session_transcript: claude-app:c27ef998-e04d-42a9-8a08-410a84652223
 created_at: 2026-12-04T01:42:56+00:00
 ---
 

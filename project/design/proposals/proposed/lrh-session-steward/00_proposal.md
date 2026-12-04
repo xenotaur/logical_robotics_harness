@@ -220,9 +220,11 @@ archive.**
   - **review flags** (read all the user's prompts, not just the tail, and state
     why the session's standing task is finished): user prompts on 3 or more
     days, which suggests a repeat-review loop; memory writes, including shell
-    writes; and self-initiated risky actions (`gh pr merge`, pushes to `main`,
-    `rm`, `git branch -D`, `reset --hard`, archive/delete calls), each with the
-    preceding user turn so the steward can judge approval.
+    writes; and self-initiated risky actions (merges, whether by `gh pr merge`
+    or by `lrh vcs merge`, the merge command `/lrh-land` uses, whose inner
+    `gh pr merge` call never appears as its own transcript tool call; pushes
+    to `main`; `rm`; `git branch -D`; `reset --hard`; archive/delete calls),
+    each with the preceding user turn so the steward can judge approval.
 - **Before any session goes into an archive proposal**, the steward wakes it
   with a read-only `/lrh-work-remains` request, verifies its report against
   git and GitHub (a session's own report is input, not proof), and quotes the

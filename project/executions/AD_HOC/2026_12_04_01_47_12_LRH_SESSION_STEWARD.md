@@ -4,10 +4,10 @@ prompt_id: PROMPT(AD_HOC:LRH_SESSION_STEWARD)[2026-12-04T01:28:56+00:00]
 work_item: AD_HOC
 status: in_progress
 rerun_of:
-pr: 885
+pr: "885"
 commit:
 created_at: 2026-12-04T01:47:12+00:00
-agent: claude-code
+agent: claude_app
 instruction_source: project/design/proposals/proposed/lrh-session-steward/00_proposal.md
 session_transcript: pending
 ---

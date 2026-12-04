@@ -2,13 +2,13 @@
 execution_id: 2026_12_04_15_50_16_WI_PROPOSALS_README_INDEX_SYNC_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_PROPOSALS_README_INDEX_SYNC_CONFIRM)[2026-12-04T15:50:12+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_04_08_11_01_WI_PROPOSALS_README_INDEX_SYNC
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/888
-commit:
+commit: 96e0d9fc94ce527cf2f041de8e78eb3b740ed331
 agent: claude-code
 instruction_source: "lrh-confirm-fixes, inlined from lrh-land Step 5 for PR #888"
-session_transcript: pending
+session_transcript: claude-app:c27ef998-e04d-42a9-8a08-410a84652223
 created_at: 2026-12-04T15:50:16+00:00
 ---
 

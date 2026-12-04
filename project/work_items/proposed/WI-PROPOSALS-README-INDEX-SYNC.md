@@ -33,7 +33,8 @@ artifacts_expected:
 acceptance:
   - "Every proposal set directory under project/design/proposals/proposed/ and adopted/ has exactly one entry in the README's Current proposal sets section."
   - "Every entry's link resolves to an existing path on the branch."
-  - "Every entry's Status line matches the linked proposal's own status and implementation_status frontmatter."
+  - "Every entry's Status line matches the linked proposal's own status and implementation_status frontmatter; a proposal with no implementation_status field shows its status alone."
+  - "The one-off check script in Required Changes item 5 exits 0."
   - "lrh validate reports 0 errors."
 ---
 
@@ -65,9 +66,10 @@ Proposed sets with no entry (12): `agent-targeted-review-response-templates`,
 Stale status: `proposed/ci-capability-scaffolding.md` is listed as
 `proposed` / `not_started`; its frontmatter says `proposed` / `partial`.
 
-Two listed entries have no `Status:` line at all
-(`proposed/workstream-execution-framework`,
-`adopted/lrh-export-session-id-skill-families`).
+Every listed entry already has a `Status:` line. One linked proposal,
+`proposed/workstream-execution-framework/00_proposal.md`, has no
+`implementation_status` field, so its entry correctly shows the status alone
+(``Status: `proposed` ``).
 
 The rejected, superseded and deferred buckets are empty on `main`, so they
 need no entries.
@@ -94,12 +96,55 @@ need no entries.
 2. Add one entry per missing set, in the existing entry format: a link to the
    set directory, a one-to-three sentence description drawn from the set's own
    `00_proposal.md` summary, and `Status: \`<status>\` / \`<implementation_status>\``
-   taken from its frontmatter.
-3. Correct the `ci-capability-scaffolding` status to match its frontmatter, and
-   add `Status:` lines to the two entries that lack one.
+   taken from its frontmatter. When the proposal has no `implementation_status`
+   field, show the status alone (`Status: \`<status>\``); do not invent a
+   second value.
+3. Correct the `ci-capability-scaffolding` status to match its frontmatter.
 4. Keep the section readable: group or order entries consistently (for example
    adopted before proposed, then alphabetical), and say in the PR which order
    was chosen.
+5. Save the one-off check script below as `tmp/check_proposals_index.py`
+   (`tmp/` is git-ignored) and run it from the repository root. It reads only
+   the `## Current proposal sets` section and exits non-zero on a missing set,
+   a duplicate entry, a broken link, or a `Status:` line that differs from the
+   proposal's frontmatter. On the README as filed it exits 1, listing the 25
+   missing sets and the `ci-capability-scaffolding` mismatch. Do not commit it;
+   a persistent validator is a Non-Goal.
+
+```python
+import pathlib, re, sys
+root = pathlib.Path("project/design/proposals")
+text = (root / "README.md").read_text()
+sec = text.split("## Current proposal sets", 1)[1].split("\n## ", 1)[0]
+entries = [e for e in re.split(r"\n\s*\n", sec) if e.startswith("[`")]
+links = [re.match(r"\[`[^`]+`\]\(([^)]+)\)", e).group(1) for e in entries]
+problems = []
+for link in sorted(set(links)):
+    if links.count(link) > 1:
+        problems.append(f"duplicate entry: {link}")
+for bucket in ("proposed", "adopted"):
+    for d in sorted(p for p in (root / bucket).iterdir() if p.is_dir()):
+        if f"{bucket}/{d.name}/" not in links:
+            problems.append(f"missing entry: {bucket}/{d.name}/")
+for e in entries:
+    m = re.match(r"\[`[^`]+`\]\(([^)]+)\)", e)
+    if not m:
+        continue
+    target = root / m.group(1)
+    if not target.exists():
+        problems.append(f"broken link: {m.group(1)}")
+        continue
+    doc = target / "00_proposal.md" if target.is_dir() else target
+    fm = doc.read_text().split("---")[1]
+    want = [re.search(rf"^{k}:\s*(\S+)", fm, re.M) for k in ("status", "implementation_status")]
+    want = [w.group(1) for w in want if w]
+    got = re.search(r"Status:\s*`(\w+)`(?:\s*/\s*`(\w+)`)?", " ".join(e.split()))
+    got = [g for g in got.groups() if g] if got else []
+    if got != want:
+        problems.append(f"status mismatch: {m.group(1)} README={got} frontmatter={want}")
+print("\n".join(problems) or "proposals README index OK")
+sys.exit(1 if problems else 0)
+```
 
 ## Non-Goals
 
@@ -116,15 +161,20 @@ need no entries.
   `adopted/` has exactly one entry in `## Current proposal sets`.
 - Every entry's link resolves to an existing path on the branch.
 - Every entry's `Status:` line matches the linked proposal's `status` and
-  `implementation_status` frontmatter.
+  `implementation_status` frontmatter; a proposal with no
+  `implementation_status` field shows its status alone.
+- `python tmp/check_proposals_index.py` exits 0.
 - `lrh validate` reports 0 errors.
 
 ## Validation
 
+- python tmp/check_proposals_index.py
 - lrh validate
 - scripts/format --check --diff
 - scripts/lint
-- for d in project/design/proposals/proposed/*/ project/design/proposals/adopted/*/; do grep -q "${d#project/design/proposals/}" project/design/proposals/README.md || echo "MISSING $d"; done
+
+`lrh validate` does not check the README index; the script from Required
+Changes item 5 is the check for the first three acceptance criteria.
 
 ## Risk Notes
 

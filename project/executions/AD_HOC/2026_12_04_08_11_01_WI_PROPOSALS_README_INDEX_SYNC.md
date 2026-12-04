@@ -25,7 +25,9 @@ confirm gate.
   (deliverable, no related workstream).
 - Research against `origin/main` found 25 of 44 proposal sets missing from
   `project/design/proposals/README.md` (13 adopted, 12 proposed), one stale
-  status (`ci-capability-scaffolding`), and two entries with no Status line.
+  status (`ci-capability-scaffolding`). Every listed entry has a Status line;
+  `workstream-execution-framework` has no `implementation_status`, so its
+  entry shows the status alone (corrected in review; see the `_REVIEW` record).
   The ID was widened from the initially minted `WI-PROPOSALS-README-ADOPTED-ENTRIES`
   to cover the proposed sets too; no record or file used the earlier ID.
 - PR #888.

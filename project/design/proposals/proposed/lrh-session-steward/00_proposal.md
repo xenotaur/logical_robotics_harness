@@ -145,12 +145,19 @@ requires in-session merge authorization.
 **Chosen: ready-to-type replies, gathered into one digest**, plus a separate
 feature request to the app vendor for attested approvals. The steward may alone:
 read sessions, send read-only requests, check git/GitHub, write its own store,
-export transcripts (confirmed once per steward session), and start a session for
-a queue row the maintainer approved. Archiving, gates in other sessions, filing
-in any repository, deleting branches or worktrees, discarding work and
-environment changes always need the maintainer. Each such write sits behind a
-confirm gate inside the skill, per the LRH skill pattern
+and start a session for a queue row the maintainer approved. Archiving, gates
+in other sessions, filing in any repository, deleting branches or worktrees,
+discarding work and environment changes always need the maintainer. Each such
+write sits behind a confirm gate inside the skill, per the LRH skill pattern
 (`src/lrh/skills/lrh-create-skill/references/lrh-skill-pattern.md:52-58`).
+
+Transcript exports are approved as part of the plan the maintainer approves:
+the batch table names each session and its export destination, and the
+steward exports only the approved rows. Before each export it checks the plan
+mechanically; if the set of sessions or a destination has changed, it asks
+again with the difference (`PROP-LRH-GATE-POLICY` Decision 3). An overwrite
+(`--force`) always needs its own explicit confirmation, as
+`/lrh-export-claude` requires.
 
 ### Decision 5: Runs, overlap and leases
 

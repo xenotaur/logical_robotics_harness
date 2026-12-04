@@ -72,9 +72,10 @@ origin/main at `06eb5a6f`:
    of `claude_export.md` (line 121), `antigravity_export.md` (line 118) and
    `codex_export.md` (lines 149-161).
 4. `docs/how-to/use-lrh-with-agent-assistants.md` lines 241 and 295 say only
-   `lrh-codex-session` is manual-only. The source currently marks four skills:
-   `lrh-antigravity-export`, `lrh-codex-export`, `lrh-codex-session` and
-   `lrh-create-skill`.
+   `lrh-codex-session` is manual-only. Three skills currently set
+   `disable-model-invocation: true` in their YAML frontmatter:
+   `lrh-antigravity-export`, `lrh-codex-export` and `lrh-codex-session`.
+   (`lrh-create-skill` mentions the flag only in its body text.)
 5. `project/design/proposals/README.md` line 88 links to
    `proposed/lrh-antigravity-conversation-exporter/` and line 139 links to
    `proposed/lrh-skills-target-aware-install/`. Both proposals are now under
@@ -113,7 +114,8 @@ origin/main at `06eb5a6f`:
    sentence explaining it. Use the same wording in all three.
 4. `docs/how-to/use-lrh-with-agent-assistants.md`: correct the manual-only list
    at lines 241 and 295 from the `disable-model-invocation: true` markers in
-   `src/lrh/skills/`, or describe manual-only skills without a hard-coded list.
+   each skill's YAML frontmatter under `src/lrh/skills/` (not a plain text
+   grep, which also matches body text), or describe manual-only skills without a hard-coded list.
 5. `project/design/proposals/README.md`: repoint the two links to `adopted/`,
    and add an entry for the adopted Claude conversation exporter proposal.
 

@@ -71,10 +71,24 @@ without weakening the existing private-by-default,
 `authority: non_authoritative_context`, sensitivity-scan, source-hash,
 metadata-only inspection, and archive-viewer safety boundaries.
 
-**Status:** Tracked, not yet designed. Do not block the Codex-specific
-`export-codex-thread` implementation on this, but do not implement umbrella
-`/lrh-export` or non-Codex export adapters on top of a Codex-only manifest
-contract.
+**Status:** Resolved — 2026-12-03, recorded by `WI-EXPORT-SESSION-ID-DOCS`.
+The manifest precondition is met: `ConversationExportManifest` now accepts
+every value in `SUPPORTED_SOURCE_TOOLS` (Codex, Antigravity, and Claude), with
+a per-vendor `kind` (`lrh_codex_conversation_export`,
+`lrh_antigravity_conversation_export`, `lrh_claude_conversation_export`), and
+`lrh conversation inspect-export` inspects all three. The umbrella was designed
+in
+[`PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`](proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md),
+which shipped the `/lrh-export` and `/lrh-session-id` dispatchers and renamed
+the per-vendor skills to the `lrh-export-<vendor>` and
+`lrh-session-id-<vendor>` scheme (`WI-EXPORT-SKILL-FAMILY-RENAME`,
+`WI-LRH-EXPORT-DISPATCHER`). User-facing docs are in
+`docs/reference/export-and-session-id-skills.md`.
+
+**Original status (2026-08-07):** Tracked, not yet designed. Do not block the
+Codex-specific `export-codex-thread` implementation on this, but do not
+implement umbrella `/lrh-export` or non-Codex export adapters on top of a
+Codex-only manifest contract.
 
 **Naming (added 2026-09-09, during `PROP-LRH-CLAUDE-CONVERSATION-EXPORTER`
 design):** when this umbrella is finally designed, its own work should also
@@ -95,7 +109,8 @@ up front, since nothing there was live yet to break.
 **Related:** PR #510; PR #514; `src/lrh/conversations/export_manifest.py`;
 `docs/reference/cli/conversation.md`;
 `project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md`;
-`project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md`;
+`project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md`;
+`project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md`;
 `project/work_items/resolved/WI-CODEX-CONVERSATION-EXPORT-APP-SERVER.md`.
 
 ---
@@ -1309,9 +1324,11 @@ burndown when any of:
 3. harness differentiation needs to reach into guidance *content*, not just
    skill packaging;
 4. prosoc cleans up its own `packet/loader.py`/`utils/cards/validate_status.py`
-   `FAMILIES`-dict duplication and/or makes `assemble.py`'s
-   guidance-composition step pluggable — either would lower the cost of a
-   future LRH adoption enough to reopen this.
+   `FAMILIES`-dict duplication (done: `WI-UNIFY-CARD-FAMILIES-REGISTRY`,
+   prosoc PR #144, merged 2026-11-11 — both now build their `FAMILIES`
+   dicts from a shared `family_registry.py` registry) and/or makes
+   `assemble.py`'s guidance-composition step pluggable — either would
+   lower the cost of a future LRH adoption enough to reopen this.
 
 If any of those fire, the recommended next step is prototyping directly in
 LRH — define LRH's own family registry and a from-scratch LRH `assemble`
@@ -2366,6 +2383,28 @@ would lock in choices the redesign should make together.
 stay CVD-safe (never red versus green alone); filters must never hide an
 unfinished item that a shown item needs.
 
+**Added from the L1 dogfood (2026-10-12, `project/evidence/EV-LRH-CONSOLE-L1-DOGFOOD.md`):**
+
+- **Filtered cards leave gaps** is now its own item, `WI-LRH-CONSOLE-MAP-FILTER-COLLAPSE`:
+  the owner hit it in three of four runs.
+- **Map width and scrollbar.** The LCATS worldcon-2026 map is wider than a
+  default window, and the horizontal scrollbar sits at the bottom of the page,
+  so the owner had to scroll down to reach it. Keep the map's own scrollbar in
+  view, or fit the map to the window. In the Chrome comparison the owner added:
+  "the bottom scrollbar only appears if the page is not super-wide, and when it
+  does appear you have to scroll all the way to the bottom to see it", so this
+  happens in Chrome as well as the app.
+- **Tangled lines.** "The square icons all seem to go through each other, and if
+  there is a partial order it isn't clear." This is the target of
+  `WI-LRH-CONSOLE-MAP-OUTLINE-LAYOUT`.
+- **Statusboard card height.** Statusboard cards "are rather tall and have some
+  information that might go in details". Move secondary fields behind a
+  disclosure so more projects fit on a screen.
+- **"Work remains" per lane (L2 idea).** A button that asks an agent to report
+  remaining work for a lane, as `/lrh-work-remains` does in a session. Agent
+  dispatch is switched off in Serve today (`agent_dispatch: false`), so this
+  waits for the L2 plan.
+
 ---
 
 ## LRH profiles: support `hybrid` and `local` profile modes
@@ -2383,6 +2422,85 @@ rather than a profile. Revisit if a real need appears.
 
 **Source:** `project/design/proposals/proposed/lrh-profiles/00_proposal.md`
 (Decision 3); owner decision recorded in this session.
+
+---
+
+## Open questions: how claude.ai account plugins reach Claude Code cloud sessions
+
+**Noted:** 2026-11-06, while dogfooding the `lrh` plugin marketplace from
+`WI-SKILLS-CLAUDE-PLUGIN-EXPORT` (PR #859) in claude.ai/code and in cloud
+sessions started from the Claude desktop app. Anthropic's documentation
+covers synced plugins only for Cowork and terminal sessions
+(`plugins/loading.md`, "Plugins synced from claude.ai"). Everything known
+about cloud sessions comes from our own observations, so this entry keeps
+the open questions in one place. When a plugin misbehaves later, start
+here.
+
+**What is established** (observed, 2026-11-06):
+
+- New cloud sessions, started from claude.ai/code or the desktop app, load
+  account plugins as `<name>@synced`. This holds with or without a
+  repository attached, and for marketplace-added as well as uploaded
+  plugins.
+- A desktop-started cloud session for `xenotaur/taurworks`, created
+  2026-09-21 and resumed repeatedly since, had current account skills
+  (they re-synced on resume, `CLAUDE_CODE_SYNC_SKILLS=1`). But
+  `~/.claude/plugins/synced/<org>_<account>/` was empty, and
+  `claude plugin list` said "No plugins installed". A new session on the
+  same repository had `lrh:` at once.
+- `/reload-plugins` is refused in cloud sessions ("isn't available over a
+  remote connection in this session"), however they were started.
+- Only the prefixed `/lrh:lrh-*` names run in a cloud session without the
+  repository's own LRH skills.
+
+**Open questions:**
+
+1. **Creation-time sync or pre-sync session?** The taurworks session
+   predates every plugin on the account (the probe plugins are from
+   2026-10-26), and its environment reported `CLAUDE_CODE_VERSION=2.1.42`.
+   Two explanations fit:
+   - (a) cloud sessions take account plugins only when created;
+   - (b) sessions created before plugin sync existed never get it, while
+     newer sessions might pick up later changes.
+
+   The docs say "start a new session", which is right under both.
+2. **Does a newly enabled plugin reach an existing, post-sync session?**
+   This would settle question 1. A session created after 2026-10-26 that
+   later gains a newly enabled account plugin would show which
+   explanation holds.
+3. **Does a running or new session pick up a change to an already-enabled
+   plugin?** For example, a skill edit merged to `main`.
+4. **Does a personally added GitHub marketplace with Sync automatically
+   re-sync on push?** Only the first sync after PR #859's merge was
+   observed. claude.ai labels the plugin `v1`, while `claude plugin list`
+   says "Version: unknown". Whether that label changes on later syncs is
+   also unknown.
+5. **Can a plugin toggle reach a running Claude Code cloud session by a
+   background path?** Anthropic describes this for cloud Cowork sessions.
+   It is untested for Claude Code cloud sessions.
+
+**Symptoms to match against:**
+
+- A plugin missing from an **older** cloud session, but present in a new
+  one: questions 1–2. Record the old session's creation date,
+  `CLAUDE_CODE_VERSION`, and whether
+  `~/.claude/plugins/synced/*/` is empty.
+- A skill change not showing up in **new** sessions after it merged:
+  question 4. Check the plugin's last-update time under Customize >
+  Plugins.
+- A skill change not showing up in an **existing** session: question 3.
+  Expected for now; start a new session.
+
+**Idea:** No work item yet. Answer these opportunistically as they come up,
+and record each observation here or in a dogfood execution record. If
+question 1 resolves to (b), soften the "created after you enabled the
+plugin" bullet in `docs/how-to/use-lrh-with-agent-assistants.md` §5.
+
+**Source:**
+- `project/executions/WI-SKILLS-CLAUDE-PLUGIN-EXPORT/2026_11_06_21_08_36_WI_SKILLS_CLAUDE_PLUGIN_EXPORT_DOGFOOD.md`
+- `project/executions/AD_HOC/2026_11_06_23_53_51_CLAUDE_PLUGIN_NEW_SESSION_CLOSEOUT.md`
+  (the PR #862 review notes)
+- PRs #859, #861, #862
 
 ---
 

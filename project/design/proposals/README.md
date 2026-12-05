@@ -85,8 +85,16 @@ to private-by-default, non-authoritative Markdown transcripts. Status: `proposed
 / `not_started` (documentation-only direction; no storage, chat UI, converter,
 scanner, MCP, GitHub, HTTP, model-provider, or run execution implementation).
 
-[`proposed/lrh-antigravity-conversation-exporter/`](proposed/lrh-antigravity-conversation-exporter/)
-— Defines the design and implementation model for exporting Google Antigravity agent conversation sessions into private-by-default, non-authoritative Markdown transcript artifacts backed by generalized `ConversationExportManifest` frontmatter metadata and heuristic sensitivity scanning. Status: `proposed` / `not_started` (documentation-only direction; no runtime implementation in this PR).
+[`adopted/lrh-antigravity-conversation-exporter/`](adopted/lrh-antigravity-conversation-exporter/)
+— Defines the design and implementation model for exporting Google Antigravity agent conversation sessions into private-by-default, non-authoritative Markdown transcript artifacts backed by generalized `ConversationExportManifest` frontmatter metadata and heuristic sensitivity scanning. Status: `adopted` / `implemented`.
+
+[`adopted/lrh-claude-conversation-exporter/`](adopted/lrh-claude-conversation-exporter/)
+— Defines the design and implementation model for exporting Claude Code session
+transcripts into private-by-default, non-authoritative Markdown transcript
+artifacts backed by the generalized `ConversationExportManifest` and heuristic
+sensitivity scanning, delivered as a Python API, the `lrh conversation
+export-claude-session` CLI, and the Claude export skill (now
+`/lrh-export-claude`). Status: `adopted` / `implemented`.
 
 
 [`proposed/lrh-console-visual-language/`](proposed/lrh-console-visual-language/)
@@ -136,19 +144,27 @@ only policy-checked, sandboxed, logged, and interruptible capabilities may
 execute. Status: `proposed` / `not_started` (documentation-only design;
 no runtime behavior changes).
 
-[`proposed/lrh-skills-target-aware-install/`](proposed/lrh-skills-target-aware-install/)
+[`adopted/lrh-skills-target-aware-install/`](adopted/lrh-skills-target-aware-install/)
 — Extends `lrh skills install` from a Claude-only installer into a target-aware Agent Skills
 installer, treating `.claude/skills/` and `.agents/skills/` (Codex) as parallel first-class local
 install targets rendered from a shared canonical skill source, with ChatGPT Skills deferred to a
-later, separately-researched export path. Status: `proposed` / `not_started` (documentation-only;
-no CLI, installer, or renderer code changes).
+later, separately-researched export path. Status: `adopted` / `implemented`.
 
-[`proposed/lrh-codex-app-server-conversation-export/`](proposed/lrh-codex-app-server-conversation-export/)
+[`adopted/lrh-export-session-id-skill-families/`](adopted/lrh-export-session-id-skill-families/)
+— Unifies conversation export and session identity into two skill families:
+`/lrh-export` and `/lrh-session-id` dispatchers that detect the vendor and run
+a per-vendor variant (`lrh-export-<vendor>`, `lrh-session-id-<vendor>`) for
+Claude Code, Codex, and Antigravity, with deprecated stubs for the old names.
+Delivered by `WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`; user-facing reference in
+[`docs/reference/export-and-session-id-skills.md`](../../../docs/reference/export-and-session-id-skills.md).
+Status: `adopted` / `implemented`.
+
+[`adopted/lrh-codex-app-server-conversation-export/`](adopted/lrh-codex-app-server-conversation-export/)
 — Extends the adopted Codex conversation exporter design with a production
 app-server-backed current-session export path: `lrh conversation
-export-codex-thread` first, then `/lrh-codex-export` and later target-aware
-`/lrh-export` wrappers after dogfood. Status: `proposed` / `not_started`
-(planning/control-plane only; no CLI or skill implementation in this PR).
+export-codex-thread` first, then the Codex export skill (now
+`/lrh-export-codex`) and later target-aware `/lrh-export` wrappers after
+dogfood. Status: `adopted` / `implemented`.
 
 [`adopted/dev-toolchain-env-resolution.md`](adopted/dev-toolchain-env-resolution.md)
 — Decides whether LRH-managed projects should rely on Taurworks

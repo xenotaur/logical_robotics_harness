@@ -8,6 +8,7 @@ import argparse
 import json
 import subprocess
 import sys
+import typing
 from pathlib import Path
 
 from lrh import (
@@ -26,10 +27,12 @@ from lrh import version as lrh_version
 from lrh.assist import request_cli, snapshot_cli, sourcetree_surveyor
 from lrh.cli import argcomplete_adapter
 from lrh.cli import github as github_cli
+from lrh.cli import pr_brief as pr_brief_cli
 from lrh.cli import vcs as vcs_cli
 from lrh.control import format_report, frontmatter_migration, validate_project
 from lrh.conversations import (
     antigravity_export,
+    antigravity_session,
     claude_export,
     claude_session,
     codex_app_server_export,
@@ -157,12 +160,20 @@ def main() -> None:
     conversation_subparsers.add_parser(
         "inspect-export",
         add_help=False,
-        help="Inspect a Codex conversation export Markdown artifact.",
+        help=(
+            "Inspect a Claude, Codex, or Antigravity conversation export "
+            "Markdown artifact."
+        ),
     )
     conversation_subparsers.add_parser(
         "export-antigravity-session",
         add_help=False,
         help="Convert a Google Antigravity session transcript log into Markdown.",
+    )
+    conversation_subparsers.add_parser(
+        "current-antigravity-conversation-id",
+        add_help=False,
+        help="Report the current Antigravity conversation id and session pointer.",
     )
     conversation_subparsers.add_parser(
         "export-claude-session",
@@ -184,6 +195,12 @@ def main() -> None:
         "github",
         add_help=False,
         help="Query GitHub pull request comments/threads.",
+    )
+
+    subparsers.add_parser(
+        "pr-brief",
+        add_help=False,
+        help="Gather facts for and render a visual pull request briefing.",
     )
 
     subparsers.add_parser(
@@ -282,8 +299,9 @@ def main() -> None:
         "--diff",
         action="store_true",
         help=(
-            "preview without writing files (implies --dry-run) and print a"
-            " unified diff for each locally modified skill"
+            "preview without writing files (implies --dry-run) and report how"
+            " each installed item differs from source (a unified diff for"
+            " changed text files)"
         ),
     )
     skills_status_parser = skills_subparsers.add_parser(
@@ -299,20 +317,25 @@ def main() -> None:
     skills_export_parser = skills_subparsers.add_parser(
         "export",
         help=(
-            "Export LRH skills as upload bundles for hosted assistants"
-            " (one deterministic ZIP per skill)."
+            "Export LRH skills for hosted assistants: one deterministic ZIP per"
+            " skill (chatgpt), or a Claude plugin marketplace tree"
+            " (claude-plugin)."
         ),
     )
     skills_export_parser.add_argument(
         "--target",
-        choices=("chatgpt",),
+        choices=("chatgpt", "claude-plugin"),
         required=True,
         help="hosted assistant to export for",
     )
     skills_export_parser.add_argument(
         "--out",
         required=True,
-        help="directory to write <skill-name>.zip bundles into",
+        help=(
+            "directory to write into: <skill-name>.zip bundles (chatgpt), or"
+            " .claude-plugin/marketplace.json and plugins/lrh/ (claude-plugin),"
+            " leaving anything else there untouched"
+        ),
     )
     skills_export_parser.add_argument(
         "--source",
@@ -329,8 +352,8 @@ def main() -> None:
         metavar="NAME",
         default=None,
         help=(
-            "export only this skill (repeatable); manual-only skills are exported"
-            " only when named here"
+            "chatgpt only: export only this skill (repeatable); manual-only"
+            " skills are exported only when named here"
         ),
     )
 
@@ -527,6 +550,14 @@ def main() -> None:
     chain_defaults_subparsers = chain_defaults_parser.add_subparsers(
         dest="chain_defaults_command"
     )
+    _plain_chain_defaults_error = chain_defaults_parser.error
+
+    def _chain_defaults_error(message: str) -> typing.NoReturn:
+        if "invalid choice" in message:
+            message = f"{message}\n{chain_defaults_status.capability_mismatch_hint()}"
+        _plain_chain_defaults_error(message)
+
+    chain_defaults_parser.error = _chain_defaults_error  # type: ignore[method-assign]
     chain_defaults_staleness_parser = chain_defaults_subparsers.add_parser(
         "check-staleness",
         help=(
@@ -1207,6 +1238,14 @@ def main() -> None:
             )
         )
 
+    if args.command == "pr-brief":
+        raise SystemExit(
+            pr_brief_cli.run_pr_brief_cli(
+                argv=passthrough_args,
+                prog="lrh pr-brief",
+            )
+        )
+
     if args.command == "vcs":
         raise SystemExit(
             vcs_cli.run_vcs_cli(
@@ -1302,9 +1341,17 @@ def main() -> None:
                     prog="lrh conversation current-claude-session-id",
                 )
             )
+        if args.conversation_command == "current-antigravity-conversation-id":
+            raise SystemExit(
+                antigravity_session.run_current_antigravity_conversation_id_cli(
+                    argv=passthrough_args,
+                    prog="lrh conversation current-antigravity-conversation-id",
+                )
+            )
         parser.error(
             "conversation requires a subcommand "
             "(try: lrh conversation export-antigravity-session, "
+            "lrh conversation current-antigravity-conversation-id, "
             "lrh conversation export-claude-session, "
             "lrh conversation current-claude-session-id, "
             "lrh conversation convert-codex-file, "

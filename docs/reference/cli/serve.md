@@ -37,8 +37,8 @@ lrh serve --desktop-protocol
     dependency-map card previews its upstream and downstream. Clicking selects
     it without a reload, opens its drawer, and updates `?item=` and the page's
     tab links. Escape closes it.
-  - **Filters:** checkboxes by state on the map and table. A filter never hides
-    an unfinished item that a shown item still needs.
+  - **Selection after a reload:** when the page opens with `?item=`, for
+    example after a filter change, the selected card is scrolled into view.
   - **Loading:** when a same-origin page takes longer than about 300 ms to
     load, the page dims and a "Loading…" status appears. Links that open
     elsewhere, downloads, and in-page selections never trigger it.
@@ -171,7 +171,9 @@ name.
 ## Work-item routes
 
 - `/project/<project_id>/work-items/<work_item_id>`: the work item's
-  readiness detail page in the named project.
+  readiness detail page in the named project: prompt-readiness, the
+  execution-ready flag, whether its run packet passes generation's own
+  validation (with the errors when it does not), and its blocked flag.
 - `/project/<project_id>/work-items/<work_item_id>/prompt`: a preview of the
   work item's generated prompt. Its Back links lead to the work item's
   detail page and to `/project/<project_id>`.
@@ -190,7 +192,9 @@ name.
   explanation of how to declare one.
 - `/project/<project_id>/dependency-maps/<view>`: the view as a script-free map
   in the frame. Lanes are columns and phases are rows. Each card shows the
-  item's ID, title, structural state (icon, text, and color), a "Not
+  item's ID, title, structural state (icon, text, color, and shape: Unblocked
+  pills are outlined, and abandoned cards are sunken with a struck-through
+  title), a "Not
   prompt-ready" flag when relevant, and why it is waiting or blocked. Solid
   lines are "depends on" and dashed lines are "blocked by"; they run from the
   prerequisite to the item that needs it.
@@ -200,6 +204,25 @@ name.
     modeled yet).
   - `?tab=table` shows every item as a table, and `?tab=blockers` lists each
     waiting or blocked item with what it needs.
+  - `?hide=<state>[,<state>...]` filters the map, list, and table by
+    structural state (`done`, `blocked`, `in_progress`, `waiting`, `unblocked`,
+    `abandoned`, `unknown`; unknown names are ignored). Hidden cards are
+    dropped before layout, so the map collapses: lanes and phases left empty
+    disappear and lines are re-routed. A filter never hides the selected item,
+    or an unfinished item that a shown item still needs; a note counts what is
+    hidden and offers **Show all**. The **Show** toggles above the map are
+    plain links that set `?hide=`, and every in-page link keeps it. The
+    Blockers tab has no filters.
+  - The map's default layout is the outline: lanes and phases stay as
+    columns and rows, but each cell lists its cards in dependency order (a
+    prerequisite above what needs it), indented by depth within the cell
+    (capped at four levels; cards keep their width and the lane widens).
+    Lines inside a cell run down a rail at its left edge; lines between cells
+    route through the gaps. `?layout=layered-grid` switches to the grid,
+    which orders cards in fixed cells to reduce crossings. The **Layout**
+    toggle beside the filters switches between Outline and Grid, every
+    in-page link keeps the choice, and an unknown name falls back to the
+    outline.
   - **Check for changes** reloads with `?since=<fingerprint>` and says whether
     the control files changed since the snapshot you were viewing.
   - Narrow screens show the map as a list grouped by phase.

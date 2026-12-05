@@ -44,7 +44,7 @@ window's** session:
   session (strip `local_`).
 - A PR number or URL selects **another** session by its `prNumber`.
 - A branch name selects **another** session by its `branch`.
-- A future `/lrh-session-id` dispatcher passes its remaining arguments
+- The `/lrh-session-id` dispatcher passes its remaining arguments
   through unchanged, so treat them exactly as above.
 
 The reported id is a Claude.app **host** session pointer. It is not the child

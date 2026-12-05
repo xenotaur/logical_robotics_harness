@@ -126,6 +126,10 @@ def _structure_errors(data: Any) -> list[str]:
     for key in ("checks", "reviews", "conflicts"):
         if status.get(key) is not None and not isinstance(status[key], dict):
             errors.append(f"status.{key} must be an object")
+    conflicts = status.get("conflicts")
+    if isinstance(conflicts, dict) and conflicts.get("files") is not None:
+        if not isinstance(conflicts["files"], list):
+            errors.append("status.conflicts.files must be a list")
     for key in ("ahead_by", "behind_by"):
         if status.get(key) is not None and not _is_count(status[key]):
             errors.append(f"status.{key} must be a non-negative integer or null")
@@ -275,7 +279,7 @@ def status_chips(data: dict[str, Any]) -> list[tuple[str, str]]:
     behind = status.get("behind_by")
     if _is_count(behind) and behind > 0:
         noun = "commit" if behind == 1 else "commits"
-        chips.append(("warn", f"{behind} {noun} behind {pr.get('base', 'base')}"))
+        chips.append(("warn", f"{behind} {noun} behind {pr.get('base') or 'base'}"))
     checks = status.get("checks") or {}
     total = int(checks.get("total") or 0)
     if total == 0:
@@ -333,7 +337,12 @@ def _header(data: dict[str, Any]) -> str:
     meta = [
         f"<span>By {by}</span>",
         f"<span><code>{html.escape(str(pr.get('head', '')))}</code> → "
-        f"<code>{html.escape(str(pr.get('base', '')))}</code></span>",
+        + (
+            f"<code>{html.escape(str(pr['base']))}</code>"
+            if pr.get("base")
+            else "base not reported"
+        )
+        + "</span>",
     ]
     if pr.get("created_at"):
         meta.append(f"<span>Opened <b>{inline(str(pr['created_at'])[:10])}</b></span>")
@@ -671,15 +680,15 @@ def _footer(data: dict[str, Any]) -> str:
     head = html.escape(str(pr.get("head_sha", ""))[:7])
     base = html.escape(str(pr.get("base_sha", ""))[:7])
     generated = html.escape(str(data.get("generated_at", ""))[:10])
-    base_name = html.escape(str(pr.get("base", "base")))
+    base_name = html.escape(str(pr.get("base") or "")) or "the base branch"
+    base_html = f" <code>{base}</code>" if base else ""
     if pr.get("base_sha_is_tip") is False:
         against = (
-            f"the PR's recorded {base_name} base <code>{base}</code> (the "
-            f"current tip of {base_name} could not be resolved, so this may be "
-            "stale)"
+            f"the PR's recorded base{base_html} (the current tip of "
+            f"{base_name} could not be resolved, so this may be stale)"
         )
     else:
-        against = f"{base_name} <code>{base}</code>"
+        against = f"{base_name}{base_html}"
     lines = [
         f"<span>Generated from head commit <code>{head}</code> against "
         f"{against} on {generated}.</span>"

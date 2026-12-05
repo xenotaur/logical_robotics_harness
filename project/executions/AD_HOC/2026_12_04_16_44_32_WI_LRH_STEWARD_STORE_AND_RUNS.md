@@ -22,6 +22,8 @@ run commands (`init`, `start`, `status`, `handover`, `inbox add`,
 
 - Created `project/work_items/proposed/WI-LRH-STEWARD-STORE-AND-RUNS.md` and
   opened PR #889. The maintainer confirmed the draft before it was written.
+- With the maintainer's approval, added the item to
+  `WS-LRH-SESSION-STEWARD`'s `work_items:` list on the same PR.
 - The draft was grounded in two sources:
   - `PROP-LRH-SESSION-STEWARD` Decisions 1, 5, 6 and 8;
   - the pilot store layout under `<archive-root>/claude/triage/`, read only:
@@ -40,7 +42,5 @@ run commands (`init`, `start`, `status`, `handover`, `inbox add`,
 
 # Follow-up
 
-- Add the work item to `WS-LRH-SESSION-STEWARD`'s `work_items:` list. This was
-  offered to the maintainer and needs their approval.
 - After #889 merges, implement the item with `/lrh-implement` or
   `/lrh-execute`.

@@ -2530,11 +2530,13 @@ cases give a poor result:
 4. **CRLF body whose H1 is its unterminated last line:** the section uses LF,
    because the newline is taken from the H1 line only.
 
-**Deferred because:** no canonical skill hits any of these. All open with
-`# <name> Skill`, use LF, and have no `## When to use` heading, and only three
-take the section path at all. Review round 1 of PR #810 deliberately narrowed
-placement to "first non-blank line", after three consecutive Markdown edge-case
-findings, rather than grow a partial CommonMark parser.
+**Deferred because:** no canonical skill hits any of these. Every canonical
+skill's body opens with an ATX H1 as its first non-blank line (most as
+`# <name> Skill`), uses LF, and has no `## When to use` heading, and only a few
+take the section path at all (four as of 2026-12-04). Review round 1 of
+PR #810 deliberately narrowed placement to "first non-blank line", after
+three consecutive Markdown edge-case findings, rather than grow a partial
+CommonMark parser.
 
 **Idea:**
 

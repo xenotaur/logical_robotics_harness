@@ -2,10 +2,10 @@
 execution_id: 2026_11_14_01_52_32_LRH_PER_FILE_BACKLOG_CONFIRM
 prompt_id: PROMPT(AD_HOC:LRH_PER_FILE_BACKLOG_CONFIRM)[2026-11-14T01:52:18+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_11_12_23_59_21_LRH_PER_FILE_BACKLOG
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/868
-commit: 7c833029
+commit: de9c6b504fc8602915c0cc95eb06433addd4201f
 created_at: 2026-11-14T01:52:32+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/868

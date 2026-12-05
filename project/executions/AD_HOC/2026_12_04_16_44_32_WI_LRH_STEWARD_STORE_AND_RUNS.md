@@ -2,9 +2,9 @@
 execution_id: 2026_12_04_16_44_32_WI_LRH_STEWARD_STORE_AND_RUNS
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_STORE_AND_RUNS)[2026-12-04T15:48:48+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/889
-commit:
+commit: f58bf3a2869a3d7df06cdc12b97dc7b028ddad8f
 created_at: 2026-12-04T16:44:32+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-STORE-AND-RUNS.md

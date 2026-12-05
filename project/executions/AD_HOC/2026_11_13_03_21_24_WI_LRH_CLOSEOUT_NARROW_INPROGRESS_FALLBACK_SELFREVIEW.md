@@ -2,14 +2,14 @@
 execution_id: 2026_11_13_03_21_24_WI_LRH_CLOSEOUT_NARROW_INPROGRESS_FALLBACK_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_CLOSEOUT_NARROW_INPROGRESS_FALLBACK_SELFREVIEW)[2026-11-13T03:21:19+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_11_13_03_25_16_WI_LRH_CLOSEOUT_NARROW_INPROGRESS_FALLBACK
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/873
-commit:
+commit: 505ccd6bdafc026392ef60f9f2d19face857c1e4
 created_at: 2026-11-13T03:21:24+00:00
 agent: claude_app
 instruction_source: lrh-self-review diff-mode from /lrh-implement Step 7.5 for WI-LRH-CLOSEOUT-NARROW-INPROGRESS-FALLBACK at 46f7e428
-session_transcript: pending
+session_transcript: claude-app:9b124995-6973-4902-a226-087b7086037c
 ---
 
 # Summary

@@ -2,14 +2,14 @@
 execution_id: 2026_11_13_03_25_16_WI_LRH_CLOSEOUT_NARROW_INPROGRESS_FALLBACK
 prompt_id: PROMPT(WI-LRH-CLOSEOUT-NARROW-INPROGRESS-FALLBACK:WI_LRH_CLOSEOUT_NARROW_INPROGRESS_FALLBACK)[2026-11-13T03:05:23+00:00]
 work_item: WI-LRH-CLOSEOUT-NARROW-INPROGRESS-FALLBACK
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/873
-commit:
+commit: 505ccd6bdafc026392ef60f9f2d19face857c1e4
 created_at: 2026-11-13T03:25:16+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CLOSEOUT-NARROW-INPROGRESS-FALLBACK.md
-session_transcript: pending
+session_transcript: claude-app:9b124995-6973-4902-a226-087b7086037c
 ---
 
 # Summary

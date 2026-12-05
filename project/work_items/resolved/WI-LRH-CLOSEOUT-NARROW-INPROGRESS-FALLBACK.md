@@ -2,10 +2,10 @@
 id: WI-LRH-CLOSEOUT-NARROW-INPROGRESS-FALLBACK
 title: Narrow /lrh-closeout's in_progress fallback to PR-relevant candidates
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #873 (commit 505ccd6b)'
 owner: anthony
 contributors:
   - anthony

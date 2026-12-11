@@ -38,9 +38,9 @@ forbidden_actions:
 acceptance:
   - "lrh steward evidence --folder <path> --branch <name> resolves the repository from the folder's origin remote (owner/name), reports a missing folder or non-git folder as a distinct status rather than an error, and accepts --repository to override or supply it"
   - "the PR is matched by head branch within the resolved repository only (gh pr list --repo <owner/name> --head <branch> --state all); the report names the repository it searched, the matched PR's URL, state, merge commit and base, and flags zero or multiple matches instead of guessing; --pr <url> is accepted only when its repository matches"
-  - "the report covers merge state, the PR's execution records on the default branch (path and status, found by pr: <url>; 'not an LRH project' when project/executions is absent), worktree dirt (modified/untracked counts), and branch content on the default branch (unique commits by patch id, plus whether a merged PR already covers the branch)"
+  - "the report covers merge state, the PR's execution records on the default branch (path and status, found by pr: <url>; 'not an LRH project' when project/executions is absent), worktree dirt (modified/untracked counts), and branch content on the default branch (unique commits by patch id, plus covered_by_merged_pr only when the branch tip has no commits after the PR's merged head and the PR's merge commit is reachable from the default branch, with the reason when coverage is refused)"
   - "--input <json-file> evaluates a list of {session_id, folder, branch} entries and emits one JSON array; every subcommand path supports --format json, and a failure on one entry is reported in that entry without aborting the batch"
-  - "Unit tests use temporary git repositories and a stubbed gh runner (no network), including the cross-repository case (same PR number in two repos must not match); scripts/test passes, lrh validate reports 0 errors, and docs/reference/cli/steward.md documents evidence"
+  - "Unit tests use temporary git repositories and a stubbed gh runner (no network), including the cross-repository case (same PR number in two repos must not match), a branch advanced after its PR was squash-merged (not covered), and a PR merged into a non-default branch (not covered); scripts/test passes, lrh validate reports 0 errors, and docs/reference/cli/steward.md documents evidence"
 required_evidence:
   - test_output
   - lrh_validate
@@ -110,7 +110,7 @@ values in, which is why the CLI takes them as arguments or an `--input` file.
    `owner/name`. `--repository` overrides; a mismatch between the override and
    the folder's origin is reported, not silently resolved.
 2. **PR matching.** `gh pr list --repo <owner/name> --head <branch> --state all
-   --json number,url,state,mergedAt,mergeCommit,baseRefName,headRefName`.
+   --json number,url,state,mergedAt,mergeCommit,baseRefName,headRefName,headRefOid`.
    Exactly one match → that PR; zero → `no_pr`; several → `ambiguous_pr`
    with all candidates listed (e.g. a reopened branch). `--pr <url>` is
    checked against the resolved repository and refused on mismatch. Use the
@@ -125,8 +125,18 @@ values in, which is why the CLI takes them as arguments or an `--input` file.
    worktree is no longer on the branch the app reports).
 5. **Branch content on the default branch.** Optional `git fetch` of origin;
    then commits on the branch not in `origin/<default>` by patch id
-   (`git cherry`), plus `covered_by_merged_pr` when the matched PR is merged
-   (squash merges change patch ids, so a merged PR is the stronger signal).
+   (`git cherry`). Squash merges change patch ids, so a merged PR can
+   override a non-empty patch-id result, but only for the revision it
+   actually merged. Set `covered_by_merged_pr` only when all of these hold:
+   - the PR is merged and its merge commit is reachable from
+     `origin/<default>` (`git merge-base --is-ancestor`), which also rules
+     out a PR merged into some other branch;
+   - the PR's head as merged (`headRefOid`) is present locally, and the
+     branch tip has no commits after it (`git rev-list <headRefOid>..<tip>`
+     is empty).
+   Otherwise the patch-id result stands and the report gives the reason
+   (`commits_after_merged_head`, `merged_into_other_branch`,
+   `merged_head_missing_locally`, `not_merged`).
 6. **Batch mode and errors.** `--input` takes a JSON list of
    `{session_id, folder, branch}`; each entry gets its own result object and
    any per-entry failure (gh auth, network, git error) is recorded in that
@@ -156,8 +166,12 @@ values in, which is why the CLI takes them as arguments or an `--input` file.
   branch are all reported.
 - `--input` batch mode emits one JSON array, isolating per-entry failures;
   `--format json` throughout.
+- A merged PR counts as covering the branch only when the branch has no
+  commits after the PR's merged head and the merge commit is reachable from
+  the default branch; otherwise the patch-id result stands, with a reason.
 - Unit tests with temporary git repositories and a stubbed gh runner,
-  including the cross-repository same-number case; `scripts/test` passes;
+  including the cross-repository same-number case, a branch advanced after a
+  squash merge, and a PR merged into a non-default branch; `scripts/test` passes;
   `lrh validate` reports 0 errors; `docs/reference/cli/steward.md` documents
   `evidence`.
 
@@ -177,7 +191,10 @@ values in, which is why the CLI takes them as arguments or an `--input` file.
   session's checkout. It never touches the working tree or local branches,
   but `--no-fetch` must be available and the report should say whether a
   fetch happened.
-- **Squash merges:** patch-id comparison can't see squashed content; the
-  merged-PR signal must take precedence, and the docs must say so.
+- **Squash merges:** patch-id comparison can't see squashed content, so a
+  merged PR may override it, but only for the revision it merged. A branch
+  that gained commits after the merge, or a PR merged into another branch,
+  must not be reported as on the default branch. Hiding unmerged work is the
+  failure this command exists to prevent. The docs must state the rule.
 - **Network and auth:** gh failures are expected in a sweep (rate limits,
   expired auth); report them per entry with the existing failure categories.

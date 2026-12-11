@@ -51,6 +51,8 @@ artifacts_expected:
   - src/lrh/skills/lrh-export-claude/SKILL.md
   - docs/reference/cli/conversation.md
   - docs/how-to/use-lrh-with-agent-assistants.md
+  - docs/conversations/claude_export.md
+  - docs/reference/export-and-session-id-skills.md
   - plugins/lrh/skills/lrh-export-claude/SKILL.md
 ---
 
@@ -120,6 +122,11 @@ actually set.
      `chmod 600 <file>` fallback.
 3. Document the new fields in `docs/reference/cli/conversation.md`, and the
    cloud behavior in `docs/how-to/use-lrh-with-agent-assistants.md` §5.
+   Qualify the "permanent" archive in `docs/conversations/claude_export.md`
+   (Where the export goes) and the `/lrh-export-claude` archive default in
+   `docs/reference/export-and-session-id-skills.md`: in a cloud session the
+   archive lives on the session's VM, so the skill delivers the file
+   instead.
 4. Regenerate rendered copies and the plugin tree.
 
 ## Non-Goals

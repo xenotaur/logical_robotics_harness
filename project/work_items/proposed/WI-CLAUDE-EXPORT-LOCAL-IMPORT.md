@@ -148,7 +148,7 @@ has the evidence.
      `source_byte_count`. Otherwise refuse.
 
    `--refresh`'s prefix check can't be reused here. It hashes a prefix of
-   the live transcript (`export_inspector.py:404-425`), and at import time
+   the live transcript (`export_inspector.py:405-426`), and at import time
    both files are exports, with the transcript left in the cloud container.
    So `--replace-older` is an explicit flag whose help text says it's a
    manifest-only check. The render-option fields, and their parsing in

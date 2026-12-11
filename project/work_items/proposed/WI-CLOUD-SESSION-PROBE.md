@@ -60,7 +60,9 @@ doesn't settle:
   script under the plugin's `scripts/` runs by that path;
 - whether the skill's own `allowed-tools` rule for that script avoids a
   prompt and classifier review in auto mode, for a skill inside a synced
-  plugin; whether a rule ending in ` *` still works; and whether the grant
+  plugin. The current docs say the classifier can block a command
+  `allowed-tools` lists, and list only local sessions for skills synced
+  from the account, so a review or no effect at all are both possible; whether a rule ending in ` *` still works; and whether the grant
   survives a confirming reply when the skill itself waits;
 - the Python and PyYAML runtime in the default image;
 - which session-ID environment variables are set;
@@ -157,10 +159,10 @@ precedent: the `lrh-cloud-probe` plugin probe recorded in
      3. Record in which turn the Skill tool was invoked, and whether the
         script then ran with no review.
 
-     Invoking a skill again re-applies its grant (`skills.md`), so a run
-     that follows a fresh invocation doesn't test this. The docs say the
-     grant clears at the user's next message, so the expected result is
-     that the run is reviewed;
+     A run that follows a fresh invocation doesn't test this, and the
+     docs no longer say whether a re-invocation renews the grant. The docs
+     say the grant clears when the user sends a message after the invoking
+     turn, so the expected result is that the run is reviewed;
    - the text Claude quoted from `references/path.md`: a literal
      `${CLAUDE_PLUGIN_ROOT}` confirms that supporting files aren't
      substituted;

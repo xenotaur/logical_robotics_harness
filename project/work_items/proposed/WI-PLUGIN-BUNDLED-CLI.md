@@ -100,6 +100,9 @@ Three documented facts shape the design (audit §1.1–1.2):
   session (`WI-SKILLS-CLAUDE-PLUGIN-EXPORT`).
 - **A skill can pre-approve its own script.** `allowed-tools` with the same
   variable "lets a skill run a bundled script without a permission prompt".
+  But in auto mode "the classifier can block a Bash or PowerShell command
+  listed in `allowed-tools`", so unlike a settings allow rule the grant
+  isn't documented to skip the classifier.
   Auto mode drops only broad allow rules. The grant lasts only "during the
   turn that invokes this skill" and "clears when you send your next
   message". So it doesn't reach a run that first waits for the user's
@@ -108,7 +111,7 @@ Three documented facts shape the design (audit §1.1–1.2):
   in for the account segment, because a `*` "matches any text, including
   spaces" (`permissions.md`).
 
-The package is small: about 2.7 MiB and 269 tracked files, against claude.ai's limits of
+The package is small: about 2.84 MiB and 287 tracked files (2026-12-10), against claude.ai's limits of
 200 MB and 5,000 files. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decisions 1–3.
 This item is gated on `WI-CLOUD-SESSION-PROBE`, because substitution and the
 grant are documented in general but not yet checked for a synced plugin in
@@ -290,7 +293,7 @@ a cloud session.
   copy's root itself. The tests above guard this.
 - Directory submission, which LRH doesn't use, would hold plugins over 512
   files or with any file over 256 KiB for review. The bundled plugin would
-  be about 256 files, with no file over 256 KiB.
+  be about 270 files, with no file over 256 KiB.
 - The copy must keep `src/lrh/skills/__init__.py`, `exporter.py` and
   `installer.py`. `lrh.cli.main` imports `lrh.agent_skills_status` at top
   level, and that imports `lrh.skills.installer`, so a copy without them

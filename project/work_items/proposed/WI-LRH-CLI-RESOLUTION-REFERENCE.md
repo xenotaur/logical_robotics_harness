@@ -37,7 +37,7 @@ acceptance:
   - "A single shared reference, with a master copy under src/lrh/skills/_shared/ and synced copies in each consuming skill's references/, defines the lrh resolution order: PYTHONPATH=src python3 -m lrh.cli.main only when the working directory is an LRH checkout; then the plugin's bundled launcher, using the launcher path written in the consuming SKILL.md, when that file exists; then lrh on PATH; otherwise stop. The reference never holds the launcher path itself, because Claude Code substitutes ${CLAUDE_PLUGIN_ROOT} only in SKILL.md content and allowed-tools rules, and reads references/ files as-is. It states why the launcher precedes PATH (a setup-script install can lag the plugin by about seven days) and the desktop trade-off (the launcher also beats a newer local install)"
   - "The stop path prints the exact setup-script install line and the docs anchor, and never discovers, clones or installs LRH on its own"
   - "Any one-time bootstrap clone is described only as a separate step the user confirms, named for what it does"
-  - "lrh-export-claude, lrh-codex-export and lrh-antigravity-export replace their inline 'Running lrh' sections with a pointer to the shared reference, plus one line in the SKILL.md body naming the bundled launcher path ${CLAUDE_PLUGIN_ROOT}/scripts/lrh_cli.py, which the reference's launcher step uses; outside the plugin, or before WI-PLUGIN-BUNDLED-CLI ships, that path doesn't exist and the step falls through"
+  - "lrh-export-claude, lrh-export-codex and lrh-export-antigravity (the renamed skills, not the deprecated lrh-codex-export and lrh-antigravity-export stubs, which have no such section) replace their inline 'Running lrh' sections with a pointer to the shared reference, plus one line in the SKILL.md body naming the bundled launcher path ${CLAUDE_PLUGIN_ROOT}/scripts/lrh_cli.py, which the reference's launcher step uses; outside the plugin, or before WI-PLUGIN-BUNDLED-CLI ships, that path doesn't exist and the step falls through"
   - "docs/how-to/use-lrh-with-agent-assistants.md states a pinned-ref setup-script install, and that the cloud environment's setup snapshot can lag the auto-synced plugin by up to about seven days"
   - "Rendered copies (.claude/skills, .agents/skills, .gemini/plugins/lrh/skills, plugins/lrh/skills) are regenerated without --force; the plugin sync test, lrh validate, scripts/test, scripts/lint and scripts/format --check --diff pass"
 required_evidence:
@@ -47,8 +47,8 @@ required_evidence:
 artifacts_expected:
   - src/lrh/skills/_shared/lrh-cli-resolution.md
   - src/lrh/skills/lrh-export-claude/SKILL.md
-  - src/lrh/skills/lrh-codex-export/SKILL.md
-  - src/lrh/skills/lrh-antigravity-export/SKILL.md
+  - src/lrh/skills/lrh-export-codex/SKILL.md
+  - src/lrh/skills/lrh-export-antigravity/SKILL.md
   - "src/lrh/skills/<each consuming skill>/references/lrh-cli-resolution.md"
   - docs/how-to/use-lrh-with-agent-assistants.md
   - plugins/lrh/skills/
@@ -65,7 +65,7 @@ agent improvise a discovery and clone.
 
 ## Problem / Context
 
-`lrh-export-claude`, `lrh-codex-export` and `lrh-antigravity-export` each
+`lrh-export-claude`, `lrh-export-codex` and `lrh-export-antigravity` each
 say: if `lrh` isn't on PATH, run `PYTHONPATH=src python3 -m lrh.cli.main`
 "from an LRH checkout". In a client repository's cloud session there's no
 checkout, so in the 2026-11-06 taurworks session the agent went looking for
@@ -81,7 +81,7 @@ snapshot-cache drift (audit §1.1).
 - Recommendation: Proceed
 
 ### Demand search
-- Work items: None found. Adjacent: `WI-EXPORT-SKILL-FAMILY-RENAME` renames `lrh-codex-export` and `lrh-antigravity-export`.
+- Work items: None found. Adjacent: `WI-EXPORT-SKILL-FAMILY-RENAME` (resolved) renamed `lrh-codex-export` and `lrh-antigravity-export` to `lrh-export-codex` and `lrh-export-antigravity`; the old names are stubs that hand off and carry no "Running `lrh`" section.
 - Proposals: Found: PROP-LRH-CLOUD-SESSION-CAPTURE (Decision 2)
 - Backlog: No matching entries
 - Recommendation: No action
@@ -123,7 +123,10 @@ snapshot-cache drift (audit §1.1).
   item only names the slot in the order.
 - Do not change any CLI behavior.
 - Do not touch skills other than the three export skills. Wider adoption of
-  the shared reference is a follow-up.
+  the shared reference is a follow-up. The first candidate is
+  `lrh-session-id-claude`, which also runs
+  `lrh conversation current-claude-session-id` and which `/lrh-closeout`,
+  `/lrh-land` and `/lrh-implement` rely on.
 
 ## Acceptance Criteria
 
@@ -145,7 +148,8 @@ snapshot-cache drift (audit §1.1).
 
 ## Risk Notes
 
-- If `WI-EXPORT-SKILL-FAMILY-RENAME` lands first, target the renamed skill
-  directories.
+- `WI-EXPORT-SKILL-FAMILY-RENAME` has landed. Edit the renamed skill
+  directories; the deprecated stubs have no section to replace, so
+  editing them would pass the acceptance check without the change.
 - Synced copies drift if edited separately. Follow the `_shared/` header
   convention.

@@ -51,6 +51,7 @@ artifacts_expected:
   - src/lrh/skills/lrh-export-claude/SKILL.md
   - docs/how-to/use-lrh-with-agent-assistants.md
   - docs/reference/cli/conversation.md
+  - docs/conversations/claude_export.md
   - plugins/lrh/skills/lrh-export-claude/SKILL.md
 ---
 
@@ -109,7 +110,9 @@ follows the umask. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decision 3.
    `tests/conversations_tests/claude_export_test.py`.
 2. In `src/lrh/skills/lrh-export-claude/SKILL.md` Step 4, replace the
    subshell blocks with plain commands. Note that the CLI now owns the file
-   and directory modes.
+   and directory modes. Update `docs/conversations/claude_export.md` the
+   same way: its private-directory example starts with `umask 077` and a
+   `mkdir -p`, which the CLI's 0700 directories make unnecessary.
 3. Document the settings snippet in
    `docs/how-to/use-lrh-with-agent-assistants.md` §5 (and, if it fits there,
    `docs/reference/cli/conversation.md`), with its limits stated. Exact

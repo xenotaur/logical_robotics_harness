@@ -13,7 +13,7 @@ related_design:
   - project/audits/2026-11-06-cloud-session-export-audit.md
   - project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
-  - project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md
+  - project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md
   - project/work_items/resolved/WI-SKILLS-CLAUDE-PLUGIN-EXPORT.md
   - docs/how-to/use-lrh-with-agent-assistants.md
 ---
@@ -91,18 +91,19 @@ The export skill's privacy and authority rules don't change:
     a plugin that has one. This proposal keeps that rule.
   - The setup-script note in `docs/how-to/use-lrh-with-agent-assistants.md` §5.
   - The checkout-only "Running `lrh`" fallback, copied into
-    `src/lrh/skills/lrh-{export-claude,codex-export,antigravity-export}/SKILL.md`.
+    `src/lrh/skills/lrh-export-{claude,codex,antigravity}/SKILL.md`.
 - Sibling repos: None identified.
 - External libraries: None identified. The capability is LRH's own exporter
   plus Claude Code's documented plugin and settings surfaces.
 - Recommendation: Proceed.
 
 ### Demand search
-- Work items: None found that request this. These are adjacent, and the
-  implementing items must coordinate with them:
-  - `WI-LRH-EXPORT-DISPATCHER` (`/lrh-export` dispatcher).
-  - `WI-EXPORT-SKILL-FAMILY-RENAME` (renames `lrh-codex-export` →
-    `lrh-export-codex`).
+- Work items: None found that request this. These are adjacent:
+  - `WI-LRH-EXPORT-DISPATCHER` (`/lrh-export` dispatcher) and
+    `WI-EXPORT-SKILL-FAMILY-RENAME` (renamed `lrh-codex-export` and
+    `lrh-antigravity-export` to `lrh-export-codex` and
+    `lrh-export-antigravity`, leaving the old names as stubs). Both have
+    resolved, and the items here target the renamed skills.
   - `WI-CLOSEOUT-EXPORT-SCOPE` (wording of the closeout Step 8 `/export`
     offer).
 - Proposals: `PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES` is adjacent. It
@@ -146,7 +147,7 @@ Options considered:
   Environment variables). A 2026-10-26 probe saw it resolve to
   `/root/.claude/plugins/synced/<account-id>/…` for a synced plugin in a
   cloud session (`WI-SKILLS-CLAUDE-PLUGIN-EXPORT`). The copy is small: about
-  2.7 MiB and 269 tracked files, against claude.ai's limits of 200 MB and 5,000 files.
+  2.84 MiB and 287 tracked files (2026-12-10), against claude.ai's limits of 200 MB and 5,000 files.
 
 **Chosen: bundle the CLI under `plugins/lrh/scripts/`, called by path, and
 keep a setup-script install as the other documented route.**
@@ -174,11 +175,13 @@ keep a setup-script install as the other documented route.**
   allow rule can't name it. A plugin skill can instead pre-approve its own
   launcher with `allowed-tools` rules that use `${CLAUDE_PLUGIN_ROOT}`. The
   docs say this lets "a skill run a bundled script without a permission
-  prompt" (Decision 3). Whether that holds in cloud auto mode is a probe
-  question. Until it is confirmed, teams that need pre-approved exports use
+  prompt" (Decision 3). They also say that in auto mode "the classifier can
+  block a Bash or PowerShell command listed in `allowed-tools`", so the
+  grant isn't documented to skip the classifier the way a settings allow
+  rule does. What it does in cloud auto mode is a probe question. Until it is confirmed, teams that need pre-approved exports use
   the setup-script route.
-  The grant covers less than it might seem: it "clears when you send your
-  next message" (`skills.md`). `lrh-export-claude` waits for confirmation
+  The grant covers less than it might seem: it "clears when you send a
+  message after the turn that invokes the skill ends" (`skills.md`). `lrh-export-claude` waits for confirmation
   on model-initiated invocations and on every `--force`, so the user's
   confirming reply clears the grant before the export runs. The grant
   therefore covers a user-typed invocation without `--force`, and not the
@@ -241,21 +244,23 @@ overwrite anything.
 
 Facts this decision rests on (sources in the audit, §1.2):
 
-- Allow rules skip the classifier.
+- Allow rules in settings resolve before the classifier.
 - Ask rules always prompt.
 - Cloud sessions read only the repository's `.claude/settings.json`, and
   only in single-repo sessions. Cloud threads in a project apply none of
   its permission rules.
 - A plugin's `settings.json` can't declare permissions, but a skill's
-  `allowed-tools` frontmatter can. It pre-approves the listed tools for the
-  turn that invokes the skill, and the grant clears when the user sends
-  their next message. Invoking the skill again re-applies it for that
-  turn. `${CLAUDE_PLUGIN_ROOT}` is substituted in its Bash rules. The docs
-  say a synced skill's grant "goes through the normal permission flow",
-  but "synced skill" there means a skill enabled on the claude.ai account.
-  Whether the same holds for a skill inside a synced plugin isn't stated,
-  so the probe tests it. Auto mode drops only broad allow rules, such as
-  blanket `Bash(*)` or wildcarded interpreters.
+  `allowed-tools` frontmatter can. It pre-approves the listed tools
+  without a prompt, and the grant clears when the user sends a message
+  after the invoking turn ends. In auto mode the classifier can still
+  block a command it lists. `${CLAUDE_PLUGIN_ROOT}` is substituted in its
+  Bash rules. For skills synced from the claude.ai account, the docs say
+  `allowed-tools` applies in terminal, VS Code and Agent SDK sessions on
+  the user's machine; cloud isn't listed, and skills inside a synced
+  plugin aren't covered, so the probe tests it. Whether re-invoking a skill
+  renews the grant is no longer documented. Auto mode drops broad allow
+  rules, such as blanket `Bash(*)`, wildcarded interpreters and some
+  wildcarded paths.
 - A `*` in a Bash rule "matches any text, including spaces"
   (`permissions.md`), so no rule can wildcard a single path segment.
 - Rules are evaluated deny, then ask, then allow, so a repository's ask
@@ -272,7 +277,9 @@ Options considered:
   permissions.
 - **The plugin skill's own `allowed-tools`.** Chosen for the plugin
   launcher, pending the probe. It needs no client-repository settings, so
-  it plausibly also works in multi-repo sessions and project threads. It
+  it plausibly also works in multi-repo sessions and project threads. Its
+  documented effect is no prompt; in auto mode the classifier may still
+  review the command, so it may not prevent a classifier denial. It
   applies only during the turn that invokes the skill, so it covers a
   user-typed invocation without `--force`, and not a run that waits for
   confirmation.
@@ -504,7 +511,7 @@ The precedent is `lrh conversation import-codex-exports`
 ## Non-Goals
 
 - Does not add Codex Cloud transcript export. That needs a transport LRH
-  doesn't have: `lrh-codex-export` depends on the local Codex app-server.
+  doesn't have: `lrh-export-codex` depends on the local Codex app-server.
   It is recorded under Open Questions.
 - Does not publish LRH to PyPI.
 - Does not relax any privacy rule. Exports are never committed, transcript
@@ -576,15 +583,22 @@ Open Questions.
    `lrh conversation import-claude-export` and the path helper it shares
    with the exporter, and fixes the stale `SKILL.md:296` line citation.
 
-Coordination: if `WI-EXPORT-SKILL-FAMILY-RENAME` lands first, items 2 and 6
-target the renamed skill paths.
+Coordination: `WI-EXPORT-SKILL-FAMILY-RENAME` has landed, so items 2 and 6
+target the renamed skill paths, never the deprecated stubs.
+
+Follow-up outside this proposal: `lrh-session-id-claude` also runs
+`lrh conversation current-claude-session-id`, and `/lrh-closeout`,
+`/lrh-land` and `/lrh-implement` rely on it, so it hits the same missing-CLI
+problem in cloud. Item 2 limits itself to the export skills; adopting the
+shared resolution reference in the session-ID skills is the first
+follow-up once it exists.
 
 ## Cross-References
 
 - Evidence: `project/audits/2026-11-06-cloud-session-export-audit.md`
 - Exporter design: `project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md`
 - Archive design: `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`
-- Naming and dispatch: `project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md`
+- Naming and dispatch: `project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md`
 - Plugin delivery: `project/work_items/resolved/WI-SKILLS-CLAUDE-PLUGIN-EXPORT.md`
 - User docs to update: `docs/how-to/use-lrh-with-agent-assistants.md` §5
 - Claude Code docs relied on: `env-vars`, `cloud-environments`,
@@ -606,13 +620,16 @@ target the renamed skill paths.
   cloud sessions, and does the bundled script run there? (The probe answers
   this; Decision 1 depends on it.)
 - Does the skill's own `allowed-tools` grant for the launcher hold in cloud
-  auto mode? (The probe answers this; Decision 3's plugin route depends on
-  it.)
+  auto mode, and does the classifier still review the command? (The probe
+  answers this; Decision 3's plugin route depends on it. The docs say the
+  classifier can block a command `allowed-tools` lists, and list only
+  local sessions for skills synced from the account.)
 - Should `lrh-export-claude` re-invoke itself after a confirmation, so
   that a confirmed run, such as the closeout refresh offer, gets the
-  `allowed-tools` grant again? Invoking a skill again re-applies its grant
-  (`skills.md`). Any design must keep a re-invocation from counting as its
-  own confirmation.
+  `allowed-tools` grant again? The docs no longer say whether a
+  re-invocation renews the grant; they say only that re-invoking a skill
+  whose content is already in context adds a short note. Any design must
+  keep a re-invocation from counting as its own confirmation.
 - Should the bundle include PyYAML, or rely on the image? Every CLI
   command imports it at startup, so a launcher without it crashes instead
   of falling through to `lrh` on PATH. The one taurworks

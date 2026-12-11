@@ -31,7 +31,7 @@ does not guess.
     (<https://claude.com/docs/plugins/platform-support>).
   - The repo already enforces this. `src/lrh/skills/exporter.py:596-597`
     refuses a top-level `bin/`, `tests/skills_exporter_test.py:1377` tests
-    it, and `docs/reference/cli/skills.md:258` documents it.
+    it, and `docs/reference/cli/skills.md:260` documents it.
   - No doc gives the reason. The likely one (inference): a synced plugin
     also loads into members' Claude Code sessions, and a `bin/` would add
     commands that run by bare name, even when no skill mentions them.
@@ -59,13 +59,13 @@ does not guess.
   - Directory submission, which LRH doesn't use, would add a 512-file and
     256 KiB-per-file review threshold
     (<https://claude.com/docs/plugins/pre-submission-checklist>). A bundled
-    plugin would be about 256 files: the 66 it has today, about 187 from
+    plugin would be about 270 files: the 74 it has today, about 193 from
   `src/lrh` outside `src/lrh/skills`, and the three Python modules in
   `src/lrh/skills` (`__init__.py`, `exporter.py`, `installer.py`). The
   copy needs those three: `lrh.cli.main` imports `lrh.agent_skills_status` at top level, and that imports `lrh.skills.installer`.
   It can leave out the rest of `src/lrh/skills`, the skill sources the
   plugin already carries. No `src/lrh` file exceeds 256 KiB.
-- **Bundling is small.** `src/lrh` is about 2.7 MiB and 269 tracked files. claude.ai's plugin
+- **Bundling is small.** `src/lrh` is about 2.84 MiB and 287 tracked files (2026-12-10). claude.ai's plugin
   limit is 5,000 files and 200 MB (same doc §5). The only runtime dependency is
   `PyYAML` (`pyproject.toml`), and every CLI command needs it.
   `lrh.cli.main` imports `lrh.agent_skills_status` at top level, and that
@@ -99,8 +99,10 @@ does not guess.
   `main` on every merge (doc §5, "Updating"). So a `pip install git+...@main`
   done by setup can be up to about a week older than the skills that call it.
 - **The skill's fallback assumes a checkout.** The "Running `lrh`" section,
-  repeated in `lrh-export-claude`, `lrh-codex-export` and
-  `lrh-antigravity-export`, says to run `PYTHONPATH=src python3 -m
+  repeated in `lrh-export-claude`, `lrh-export-codex` and
+  `lrh-export-antigravity` (renamed from `lrh-codex-export` and
+  `lrh-antigravity-export` by `WI-EXPORT-SKILL-FAMILY-RENAME`; the old
+  names are now stubs), says to run `PYTHONPATH=src python3 -m
   lrh.cli.main` "from an LRH checkout". In a client repo there is none. That
   pushed the agent to find and clone the repo itself.
 - **The docs already recommend a setup-script install**
@@ -127,15 +129,28 @@ does not guess.
   single-repo sessions, and cloud threads in a project apply none of its
   permission rules, "however many repositories the project has"
   (<https://code.claude.com/docs/en/settings.md#settings-in-cloud-sessions>).
-- **A plugin's `settings.json` can't grant permissions, but its skills can.**
+- **A plugin's `settings.json` can't grant permissions. Its skills can
+  pre-approve tools, with caveats.**
   The plugins reference fetched on 2026-11-12 said that in a plugin's
   `settings.json`, "Only `agent` and `subagentStatusLine` take effect". The
   pages fetched on 2026-11-13 no longer document plugin settings, and none
   lets them grant permissions. A skill's `allowed-tools` frontmatter is a
-  separate channel.
-  - It grants the listed tools "during the turn that invokes this skill.
-    The grant clears when you send your next message"; "invoking the skill
-    again re-applies it for that turn" (`skills.md`).
+  separate channel. The quotes below are from `skills.md` as re-read on
+  2026-12-10; the page changed after 2026-11-13.
+  - It lets Claude use the listed tools "without prompting you for
+    approval". In the main conversation, "the grant clears when you send a
+    message after the turn that invokes the skill ends" (Pre-approve tools
+    for a skill).
+  - In auto mode, "the classifier can block a Bash or PowerShell command
+    listed in `allowed-tools`" (same section). Unlike an allow rule in
+    settings, which resolves before the classifier, the grant isn't
+    documented to skip it. Its documented effect is no prompt in the
+    prompting modes. In auto mode the export may still be reviewed.
+  - Re-invoking a skill: an earlier draft quoted "invoking the skill again
+    re-applies it for that turn". The page no longer says that. It now
+    says only that re-invoking a skill whose content is already in context
+    adds a short note instead of a second copy. Whether a re-invocation
+    renews the grant is undocumented.
   - Consequence for `lrh-export-claude`: it waits for confirmation on
     model-initiated invocations and on every `--force`
     (`src/lrh/skills/lrh-export-claude/SKILL.md:20-22,291`), and the
@@ -145,16 +160,23 @@ does not guess.
     rules. "Using the same variable in both places lets a skill run a
     bundled script without a permission prompt"
     (<https://code.claude.com/docs/en/skills.md#available-string-substitutions>).
-  - A synced skill's grant "goes through the normal permission flow"
-    (same page, "How Claude Code handles the frontmatter of a synced
-    skill"). There, "synced skill" means a skill enabled on the claude.ai
-    account. The page doesn't say whether the rule covers skills inside a
-    synced plugin, so the probe tests it.
+  - Synced skills: for a skill synced from the claude.ai account,
+    `allowed-tools` "applies in terminal, VS Code, and Agent SDK sessions
+    on your machine" (How Claude Code handles the frontmatter of a synced
+    skill). Cloud sessions aren't listed. An earlier draft quoted "goes
+    through the normal permission flow", which the page no longer has.
+    The page doesn't say how skills inside a synced plugin are treated, so
+    the probe tests it.
   - A `*` in a Bash rule "matches any text, including spaces"
     (`permissions.md`). No rule can wildcard a single path segment.
-  - Auto mode drops only broad allow rules: blanket `Bash(*)`, wildcarded
-    interpreters, package-manager runs, and Agent and Monitor rules
-    (`permission-modes.md`).
+  - Auto mode drops broad allow rules: blanket `Bash(*)`, wildcarded
+    interpreters like `Bash(python*)`, a wrapper followed only by a
+    wildcard, rules that start with a wildcard, "some wildcarded paths,
+    like `Bash($HOME/bin/*)` or `PowerShell(C:\tools\x.exe *)`",
+    package-manager runs, and Agent and Monitor rules (`permission-modes.md`,
+    re-read 2026-12-10). The launcher rule, an interpreter plus an absolute
+    path plus a trailing ` *`, resembles two of these, so the probe tests
+    it.
   - Rules evaluate deny, then ask, then allow (`permissions.md`), so a
     repository's ask rule still prompts.
   - An earlier draft of this audit said there was no documented way for a
@@ -211,7 +233,7 @@ does not guess.
   (`cloud-environments.md#whats-available-in-cloud-sessions`,
   `#what-carries-over-from-your-setup`). Whether files survive after the VM
   is reclaimed is undocumented. The default archive
-  (`~/.local/share/lrh/session-archive`, `prompt_workflow_sessions.py:571`)
+  (`~/.local/share/lrh/session-archive`, `prompt_workflow_sessions.py:645`)
   should be treated as lost when the session ends.
 
 ### 1.4 Delivery
@@ -262,7 +284,7 @@ does not guess.
 - **The desktop app's session Export can't reach cloud sessions today.**
   Export writes a zip with the transcript and metadata, which
   `lrh sessions sync --exports-dir` already harvests for identity fields
-  (`src/lrh/prompt_workflow_sessions.py:970`). But none of the 40 most
+  (`src/lrh/prompt_workflow_sessions.py:1044`). But none of the 40 most
   recent sessions the desktop app listed on 2026-11-06 was a cloud session.
 
 ### 1.5 Snapshot timing
@@ -290,7 +312,7 @@ does not guess.
 
 ### 1.6 Other vendors
 
-- **Codex.** `lrh-codex-export` exports through the local Codex app-server's
+- **Codex.** `lrh-export-codex` exports through the local Codex app-server's
   `thread/read` (SKILL.md ~line 96). The repo has nothing that exports a
   Codex Cloud task. `/lrh-closeout` mentions a `codex-cloud:` pointer, but no
   resolver or exporter produces one (`grep codex-cloud: src/lrh` finds
@@ -334,7 +356,9 @@ Make re-export safe without `--force`.**
    - Still to settle: the exact file names, and whether to vendor PyYAML.
    - A repository's exact allow rule can't name the launcher, because its
      absolute path contains the account ID in cloud. The skill's own
-     `allowed-tools`, using `${CLAUDE_PLUGIN_ROOT}`, can (§1.2, §2.3).
+     `allowed-tools`, using `${CLAUDE_PLUGIN_ROOT}`, can (§1.2, §2.3), but
+     current docs say the classifier can still block a command it lists,
+     so in auto mode it may only remove the prompt, not the review.
    - Document a setup-script install pinned to a ref, with the roughly
      seven-day cache drift stated. It is the route whose commands can be
      pre-approved, and the fallback if the probe fails.
@@ -458,12 +482,17 @@ Make re-export safe without `--force`.**
   `scripts/`?
 - Does a plugin skill's `allowed-tools` rule, written with
   `${CLAUDE_PLUGIN_ROOT}`, run the bundled script without a prompt or
-  classifier check in cloud auto mode? Does the quoting of the path in the
+  classifier check in cloud auto mode? Current docs say the classifier can
+  block a command `allowed-tools` lists, so a review is a possible,
+  documented outcome; record whether it was reviewed and allowed or
+  denied. Does the quoting of the path in the
   SKILL.md command matter for the match?
 - Is `${CLAUDE_PLUGIN_ROOT}` left literal in a `references/` file, as the
   docs imply?
-- Does the `allowed-tools` grant hold for a skill inside a synced plugin,
-  and is it gone in the turn after a confirming reply?
+- Does the `allowed-tools` grant hold for a skill inside a synced plugin
+  in a cloud session (the docs list only local sessions for skills synced
+  from the account), and is it gone in the turn after a confirming
+  reply?
 - Are `python3 >= 3.11` and PyYAML always present in the default image?
 - Which of `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_HOST_SESSION_ID`, and
   `CLAUDE_CODE_REMOTE_SESSION_ID` are set in a cloud session? The taurworks

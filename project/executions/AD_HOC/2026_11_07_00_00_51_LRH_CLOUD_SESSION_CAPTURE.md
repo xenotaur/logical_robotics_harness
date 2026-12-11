@@ -263,6 +263,46 @@ all four:
 
 No code, skill, or documentation behavior changed.
 
+Ninth review fixes, 2026-12-10: an eighth `/lrh-confirm-fixes` run found
+no open threads and green CI at `71c6f22e`. Its substitute self-review
+(record `2026_12_05_02_16_23_LRH_CLOUD_SESSION_CAPTURE_SELFREVIEW`) found
+nothing blocking, but `main` had moved ahead, leaving drift. The user
+chose to fix all of it. Current `main` was merged into the branch first,
+with no conflicts, so citations match the merged tree:
+
+- **Renamed skills.** The Codex and Antigravity export skills are now
+  `lrh-export-codex` and `lrh-export-antigravity`; the old names are
+  stubs. `WI-LRH-CLI-RESOLUTION-REFERENCE` now targets the renamed
+  directories in its acceptance and `artifacts_expected`, and the audit
+  and proposal use the new names.
+- **Adopted proposal link.** The skill-families proposal moved to
+  `adopted/`; both links point there.
+- **Moved citations.** `docs/reference/cli/skills.md:260`,
+  `prompt_workflow_sessions.py:645` and `:1044`,
+  `export_inspector.py:405-426`.
+- **Sizes.** `src/lrh` is about 2.84 MiB and 287 files; the bundle about
+  270 files.
+- **Skills docs refreshed (2026-12-10).** The grant now "clears when you
+  send a message after the turn that invokes the skill ends"; in auto mode
+  "the classifier can block a Bash or PowerShell command listed in
+  `allowed-tools`"; the re-invocation and synced-skill "normal permission
+  flow" sentences are gone; and `allowed-tools` for skills synced from the
+  account applies only in local sessions. Auto mode's dropped rules now
+  include some wildcarded paths. The audit, Decisions 1 and 3, the open
+  questions, the probe and `WI-PLUGIN-BUNDLED-CLI` now say the plugin
+  route's grant may remove the prompt without skipping the classifier.
+- **Main-only docs.** `WI-EXPORT-ALLOWLIST-READY` now updates
+  `docs/conversations/claude_export.md`'s `umask 077` example;
+  `WI-EXPORT-CLAUDE-CLOUD-BRANCH` qualifies the "permanent" archive there
+  and in `docs/reference/export-and-session-id-skills.md`.
+- **Session-ID follow-up.** `lrh-session-id-claude` has the same
+  missing-CLI problem in cloud; the proposal and the resolution WI name it
+  as the first follow-up.
+- **PR description.** It now lists `WI-EXPORT-ALLOWLIST-READY` among
+  `WI-PLUGIN-BUNDLED-CLI`'s dependencies.
+
+No code, skill, or documentation behavior changed.
+
 # Validation
 
 - `lrh validate`: 0 errors, 0 warnings, after the proposal and again after

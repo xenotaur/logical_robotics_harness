@@ -21,6 +21,7 @@ related_design:
   - "project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md"
 work_items:
   - WI-LRH-STEWARD-STORE-AND-RUNS
+  - WI-LRH-STEWARD-SNAPSHOT-SCHEMA
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"
   - "lrh steward scan has been validated privately against the nine known cases in PROP-LRH-SESSION-STEWARD Decision 7 (three unapproved actions, three misjudged live sessions, three missed question phrasings) before any skill relies on it for triage"
@@ -127,6 +128,9 @@ step numbers that other work items cite stay stable.
 - **D4 Snapshot build:** `lrh steward snapshot build`, from a session-list
   dump plus evidence, scan, inbox, the Parked list and threads. After D1, D3
   and steps 2-3.
+
+D2 and D4 land before step 7, whose digest writes the snapshot and publishes
+the dashboard.
 
 Later, outside this workstream's exit criteria: a `/lrh-steward` dispatcher,
 `/lrh-steward-queue`, a scheduled read-only digest, moving the store to the

@@ -162,7 +162,9 @@ def load_threads(path: pathlib.Path) -> typing.Any:
         raise LoadError(f"could not read {path}: {err}") from err
     try:
         return yaml.safe_load(text)
-    except (yaml.YAMLError, RecursionError) as err:
+    except (yaml.YAMLError, ValueError, RecursionError) as err:
+        # PyYAML raises ValueError for an implicitly typed value it cannot
+        # convert, such as the date 2026-99-99.
         raise LoadError(f"{path} is not valid YAML: {err}") from err
 
 
@@ -539,6 +541,10 @@ def _check_session(
         _check_ask(ask, f"{where}.ask", report, pr_keys)
     _check_lifecycle_detail(session, lifecycle, where, report)
 
+    for field in ("work_items", "inbox", "hard_stops", "review_flags"):
+        if session.get(field) is not None:
+            _check_list(session[field], f"{where}.{field}", report)
+
     if session.get("prs") is not None and _check_list(
         session["prs"], f"{where}.prs", report
     ):
@@ -576,7 +582,17 @@ def _check_assignment(
     report: _Report,
     thread_ids: set[str],
 ) -> None:
-    """A session's ``thread``: ``{id, assigned_by, candidates}``."""
+    """A session's ``thread``: ``{id, assigned_by, candidates}``.
+
+    ``id`` and ``assigned_by`` must be present even when null (Unsorted).
+    """
+    for field in ("id", "assigned_by"):
+        if field not in thread:
+            report.error(
+                "missing_field",
+                f"{where}.{field}",
+                f"{field} is required (null for an Unsorted session)",
+            )
     thread_id = thread.get("id")
     assigned_by = thread.get("assigned_by")
     if (thread_id is None) != (assigned_by is None):
@@ -655,7 +671,26 @@ def _check_ask(
 def _check_lifecycle_detail(
     session: dict[str, typing.Any], lifecycle: object, where: str, report: _Report
 ) -> None:
-    """Each lifecycle value that needs detail must carry it."""
+    """Check detail objects whenever present, then lifecycle requirements.
+
+    A ``parked``, ``done`` or ``work_remains`` object is validated even when
+    the lifecycle no longer needs it, so retained detail cannot carry bad
+    values past the validator.
+    """
+    parked = session.get("parked")
+    if parked is not None and _check_object(parked, f"{where}.parked", report):
+        _check_timestamp(parked, "since", f"{where}.parked", report)
+        if parked.get("fired") is not None and not isinstance(parked["fired"], bool):
+            report.error("wrong_type", f"{where}.parked.fired", "must be true or false")
+    done = session.get("done")
+    if done is not None and _check_object(done, f"{where}.done", report):
+        if done.get("reason") is not None:
+            _check_vocab(done["reason"], DONE_REASONS, f"{where}.done.reason", report)
+    work_remains = session.get("work_remains")
+    if work_remains is not None and _check_object(
+        work_remains, f"{where}.work_remains", report
+    ):
+        _check_timestamp(work_remains, "checked_at", f"{where}.work_remains", report)
 
     def missing(field: str, why: str) -> None:
         report.error("lifecycle_detail", f"{where}.{field}", why)
@@ -663,33 +698,22 @@ def _check_lifecycle_detail(
     if lifecycle == "waiting_on_user" and not isinstance(session.get("ask"), dict):
         missing("ask", "a waiting_on_user session needs an ask")
     elif lifecycle == "parked":
-        parked = session.get("parked")
         if not isinstance(parked, dict):
             missing("parked", "a parked session needs parked.waits_on and trigger")
         else:
             for field in ("waits_on", "trigger"):
                 if not _is_text(parked.get(field)):
                     missing(f"parked.{field}", f"a parked session needs {field}")
-            _check_timestamp(parked, "since", f"{where}.parked", report)
     elif lifecycle == "done":
-        done = session.get("done")
         if not isinstance(done, dict):
             missing("done", "a done session needs done.reason and done.evidence")
         else:
             if done.get("reason") is None:
                 missing("done.reason", "a done session needs a reason")
-            else:
-                _check_vocab(
-                    done["reason"], DONE_REASONS, f"{where}.done.reason", report
-                )
             if not _is_text(done.get("evidence")):
                 missing("done.evidence", "a done session needs evidence")
     elif lifecycle == "archived" and not _is_text(session.get("close_log_row")):
         missing("close_log_row", "an archived session needs its close_log_row")
-
-    work_remains = session.get("work_remains")
-    if isinstance(work_remains, dict):
-        _check_timestamp(work_remains, "checked_at", f"{where}.work_remains", report)
 
 
 # ---------------------------------------------------------------------------

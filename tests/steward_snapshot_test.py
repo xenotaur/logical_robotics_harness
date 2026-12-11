@@ -283,6 +283,45 @@ class SnapshotRuleTest(unittest.TestCase):
         errors = [f for f in self.errors() if f.code == "parent_cycle"]
         self.assertEqual(len(errors), 1)
 
+    def test_assignment_keys_must_be_present(self) -> None:
+        self.session(1)["thread"] = {}
+        errors = self.errors()
+        self.assertEqual(_codes(errors), {"missing_field"})
+        self.assertEqual(
+            sorted(finding.location for finding in errors),
+            ["sessions[0].thread.assigned_by", "sessions[0].thread.id"],
+        )
+        self.setUp()
+        del self.session(12)["thread"]["assigned_by"]  # Unsorted, id null
+        self.assertOnlyError("missing_field", "sessions[11].thread.assigned_by")
+
+    def test_optional_containers_are_type_checked(self) -> None:
+        cases = {
+            "work_remains": [],
+            "work_items": {},
+            "inbox": "INBOX-1",
+            "hard_stops": True,
+            "review_flags": {"a": 1},
+        }
+        original = copy.deepcopy(self.data)
+        for field, value in cases.items():
+            with self.subTest(field=field):
+                self.data = copy.deepcopy(original)
+                self.session(9)[field] = value
+                self.assertOnlyError("wrong_type", f"sessions[8].{field}")
+
+    def test_retained_detail_is_validated_after_lifecycle_change(self) -> None:
+        session = self.session(9)  # cleanup
+        session["done"] = {"reason": "bored", "evidence": "x"}
+        self.assertOnlyError("vocabulary", "sessions[8].done.reason")
+        self.setUp()
+        self.session(9)["parked"] = {"waits_on": "x", "since": "last week"}
+        self.assertOnlyError("timestamp", "sessions[8].parked.since")
+
+    def test_parked_fired_must_be_boolean(self) -> None:
+        self.session(7)["parked"]["fired"] = "false"
+        self.assertOnlyError("wrong_type", "sessions[6].parked.fired")
+
     def test_schema_version_float_is_not_one(self) -> None:
         self.data["schema_version"] = 1.0
         self.assertOnlyError("schema_version")
@@ -462,6 +501,12 @@ class LoadTest(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
                 with self.assertRaises(steward_snapshot.LoadError):
                     steward_snapshot.load_snapshot(path)
+
+    def test_unconvertible_yaml_value_is_a_load_error(self) -> None:
+        path = self.root / "bad_date.yaml"
+        path.write_text("metadata: 2026-99-99\nthreads: []\n", encoding="utf-8")
+        with self.assertRaises(steward_snapshot.LoadError):
+            steward_snapshot.load_threads(path)
 
     def test_missing_file_is_a_load_error(self) -> None:
         with self.assertRaises(steward_snapshot.LoadError):

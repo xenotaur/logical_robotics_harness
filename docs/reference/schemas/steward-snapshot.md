@@ -163,7 +163,7 @@ Unsorted session has no thread, so it has none either.
 | `trigger` | yes | string | The event that wakes it. |
 | `check` | no | string | How to check whether the trigger fired. |
 | `since` | no | timestamp | When it was parked. |
-| `fired` | no | boolean | Whether the trigger has fired. |
+| `fired` | no | boolean | Whether the trigger has fired. Must be `true` or `false`, not a string. |
 
 #### `done`
 
@@ -299,9 +299,9 @@ Each finding has a stable `code`.
 | `schema` | `schema` is not `lrh.steward.snapshot`. |
 | `schema_version` | `schema_version` is not `1`. |
 | `missing_field` | A required field is missing or `null`, or a required text field is empty or not text. |
-| `wrong_type` | A field that must be an object, a list or a boolean has another type, such as a list where an object belongs. Other scalar types are not checked. |
+| `wrong_type` | A field that must be an object, a list or a boolean has another type, such as a list where an object belongs. This covers every documented object, list and boolean field when it is present and not `null`; other scalar types are not checked. |
 | `vocabulary` | A value is outside its vocabulary: `lifecycle`, `triage`, `ask.kind`, `ask.gate`, `done.reason`, `generator.kind` or `assigned_by`. |
-| `lifecycle_detail` | A lifecycle lacks its required detail (see [Lifecycle](#lifecycle)). |
+| `lifecycle_detail` | A lifecycle lacks its required detail (see [Lifecycle](#lifecycle)). A `parked`, `done` or `work_remains` object is checked whenever it is present, even when the lifecycle no longer needs it. |
 | `ready_reply` | A `simple_yes` or `choose` ask has no non-empty `ready_reply`. |
 | `assignment` | `thread.id` and `thread.assigned_by` are not both set or both `null`. |
 | `unknown_thread` | `thread.id` or a `thread.candidates` entry names no declared thread. |

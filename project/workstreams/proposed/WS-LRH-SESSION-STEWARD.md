@@ -119,8 +119,8 @@ Filed one at a time like the steps above. These are lettered separately so the
 step numbers that other work items cite stay stable.
 
 - **D1 Snapshot schema:** the steward snapshot (schema version 1) and the
-  `threads.yaml` reference, `lrh steward snapshot validate`, and synthetic
-  fixtures. After step 1.
+  `threads.yaml` reference, `lrh steward snapshot validate` and
+  `lrh steward threads validate`, and synthetic fixtures. After step 1.
 - **D2 Render:** `lrh steward snapshot render [--check]` and the packaged
   dashboard page. After D1.
 - **D3 Thread resolution:** `lrh steward threads resolve`, which assigns

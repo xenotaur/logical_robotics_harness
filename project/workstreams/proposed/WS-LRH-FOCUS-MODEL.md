@@ -19,7 +19,7 @@ work_items:
 - "WI-LRH-FOCUS-STATUS-SEMANTICS"
 exit_criteria:
 - "An active leaf work item appears in core state's active_leaf_work_items, planning.active_leaves, and the dashboard active-work count whether or not it links to the current focus, and active_leaf_ids and active_leaves agree."
-- "A non-active current focus resolves as no active focus identically in core state, the precedence resolver (including when a runtime focus_id matches it), and the focus-scoped snapshot, with a test for each."
+- "A non-active current focus resolves as no active focus identically in core state, the dashboard project summary, the precedence resolver (including when a runtime focus_id matches it), and the focus-scoped snapshot, with a test for each."
 - "precedence_semantics.md records the focus-status rule, updated in the same change as the resolver."
 - "The no-active-focus state (a paused current_focus.md) is documented as supported."
 - "Each deferred item (focus registry and lrh serve focus views, resolver disposition, multi-active foci) is either scheduled as a new work item or explicitly dropped, with the reason recorded in this workstream."
@@ -45,7 +45,8 @@ directly: a stale `current_focus.md` hid new-thread work.
 
 - Decouple "active leaf" from focus (proposal Decision 2).
 - Give a non-active current focus one meaning across core state, the
-  precedence resolver and focus-scoped snapshots, and document the paused
+  dashboard project summary, the precedence resolver and focus-scoped
+  snapshots, and document the paused
   `current_focus.md` as the supported no-active-focus state (proposal
   Decisions 3 and 4).
 

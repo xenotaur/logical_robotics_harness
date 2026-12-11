@@ -145,6 +145,15 @@ edit `src/lrh/core_state.py` near lines 642-676.
   grow in projects whose focus link is stale, which is the intended effect.
   Check that any existing test asserting the old, smaller count is updated for
   the right reason rather than loosened.
+- `active_leaf_work_items` has other consumers that change with it, which is
+  also intended. `_execution_summary` in `src/lrh/serve.py` (around line
+  3566) builds `execution.active_leaf_count`, `ready_count` and
+  `ready_work_items` from it, so unlinked active items can newly appear as
+  ready to execute, and the project cards derive counts from those fields
+  (`serve.py` around line 1661). The dashboard's `_has_active_work`
+  (`src/lrh/ux/dashboard.py:549`) also reads it, so a project's operational
+  status can move to a different lane. Update tests for these for the right
+  reason, and mention both effects in the PR.
 
 ## Related Workstream and Designs
 

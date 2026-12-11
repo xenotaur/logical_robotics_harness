@@ -120,10 +120,13 @@ values in, which is why the CLI takes them as arguments or an `--input` file.
    frontmatter `pr:` equals the matched PR URL, with path and `status`, read
    with `git grep`/`git show` against the ref (not the working tree). If the
    directory is absent, report `not_lrh_project`.
-4. **Worktree dirt.** `git status --porcelain=v1` counts of modified and
+4. **Worktree dirt.** `git --no-optional-locks status --porcelain=v1`
+   (plain `git status` can rewrite the session's index) counts of modified and
    untracked paths, and the current branch (to flag a session whose
    worktree is no longer on the branch the app reports).
-5. **Branch content on the default branch.** Optional `git fetch` of origin;
+5. **Branch content on the default branch.** Optional
+   `git fetch --no-auto-maintenance` of origin (no gc or maintenance in the
+   inspected repository);
    then commits on the branch not in `origin/<default>` by patch id
    (`git cherry`). Squash merges change patch ids, so a merged PR can
    override a non-empty patch-id result, but only for the revision it
@@ -134,9 +137,13 @@ values in, which is why the CLI takes them as arguments or an `--input` file.
    - the PR's head as merged (`headRefOid`) is present locally, and the
      branch tip has no commits after it (`git rev-list <headRefOid>..<tip>`
      is empty).
-   Otherwise the patch-id result stands and the report gives the reason
-   (`commits_after_merged_head`, `merged_into_other_branch`,
-   `merged_head_missing_locally`, `not_merged`).
+   `git merge-base --is-ancestor` exiting 128 (merge commit not in the
+   local object store, e.g. under `--no-fetch`) is not proof of another
+   base branch. A PR match that is `no_pr` or `ambiguous_pr` never sets
+   coverage. Otherwise the patch-id result stands and the report gives the
+   reason (`commits_after_merged_head`, `merged_into_other_branch`,
+   `merge_commit_missing_locally`, `merged_head_missing_locally`,
+   `not_merged`, `no_unique_pr`).
 6. **Batch mode and errors.** `--input` takes a JSON list of
    `{session_id, folder, branch}`; each entry gets its own result object and
    any per-entry failure (gh auth, network, git error) is recorded in that
@@ -190,7 +197,9 @@ values in, which is why the CLI takes them as arguments or an `--input` file.
 - **Fetch side effects:** `git fetch` updates remote-tracking refs in another
   session's checkout. It never touches the working tree or local branches,
   but `--no-fetch` must be available and the report should say whether a
-  fetch happened.
+  fetch happened. Use `--no-auto-maintenance`, and run status with
+  `--no-optional-locks`, so evidence never writes the session's index or
+  repacks its repository.
 - **Squash merges:** patch-id comparison can't see squashed content, so a
   merged PR may override it, but only for the revision it merged. A branch
   that gained commits after the merge, or a PR merged into another branch,

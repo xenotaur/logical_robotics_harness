@@ -200,6 +200,7 @@ The decisions this item encodes:
 
 ## Validation
 
+- scripts/version tools
 - scripts/format --check --diff
 - scripts/lint
 - scripts/test

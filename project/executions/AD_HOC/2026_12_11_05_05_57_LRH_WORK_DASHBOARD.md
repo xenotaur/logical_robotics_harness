@@ -2,10 +2,10 @@
 execution_id: 2026_12_11_05_05_57_LRH_WORK_DASHBOARD
 prompt_id: PROMPT(AD_HOC:LRH_WORK_DASHBOARD)[2026-12-11T05:02:35+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/893
-commit: ff69b7de
+commit: 5a9df85528226075af1e0640b8d32465713e71bc
 created_at: 2026-12-11T05:05:57+00:00
 agent: claude_app
 instruction_source: project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md

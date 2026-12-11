@@ -88,7 +88,8 @@ The decisions this item encodes:
   `question`, `ready_reply`, `locks` and `after_reply`.
 - **Decision 4:** the top-level fields, provenance (`verified`, `checked_at`,
   `run_id` null until runs exist), `owner/repo#n` PR keys, a 300-character
-  `question`, no stored counts, and the evolution rules.
+  `question`, no stored dashboard aggregates (per-PR `ci` results are
+  stored as observed), and the evolution rules.
 
 ### Prior art check
 
@@ -121,6 +122,13 @@ The decisions this item encodes:
      `generated_at`, `generator`, `sources`, `threads`, `user_actions`,
      `sessions`, `prs`, `ready_to_start`) and for each nested object;
    - the lifecycle, `ask.kind` and `ask.gate` vocabularies;
+   - the `assigned_by` vocabulary, one value per assigning rule of the
+     proposal's Decision 2: `pin`, `work_item`, `workstream`, `pr_author`,
+     `repo`, `sidebar_group`. Title keywords only suggest a thread, and an
+     Unsorted session has no thread, so neither has an `assigned_by` value;
+   - whether each field is required or optional, including the fields this
+     item adds beyond the proposal's text: `parked.waits_on`,
+     `parked.trigger`, `done.evidence` and `close_log_row`;
    - the action-batch mapping (sections 0 and A–F);
    - content limits and evolution rules;
    - a section on the `threads.yaml` format;
@@ -146,17 +154,19 @@ The decisions this item encodes:
    Warnings for each of these:
    - a session's `prs` entry is missing from `prs`;
    - `verified.at` is older than `generated_at` by more than 24 hours;
-   - nesting deeper than three.
+   - thread nesting deeper than three.
 
    Unknown fields are ignored.
 3. **Threads validation.** Errors for each of these:
-   - an unknown or duplicate thread id;
+   - a duplicate thread id;
    - a missing `title`;
    - an unknown `parent`, or a cycle;
    - a `match` key outside `repos`, `workstreams`, `work_items`,
      `pr_authors` and `sidebar_groups`;
    - a pin to an unknown thread, or a pin whose key does not start with
      `local_`.
+
+   Warning: nesting deeper than three (Decision 1 recommends at most three).
 4. **CLI.**
    - Wire `lrh steward snapshot validate` and `lrh steward threads validate`
      next to the subcommands from `WI-LRH-STEWARD-STORE-AND-RUNS`.
@@ -210,13 +220,15 @@ The decisions this item encodes:
 
 ## Risk Notes
 
-- **Order of landing:** this item needs the `lrh steward` command group from
-  PR #892, and the proposal it cites (PR #893) must merge first.
+- **Order of landing:** the `lrh steward` command group (PR #892) and the
+  proposal this item cites (PR #893) have both merged.
 - **Strictness:**
   - Too strict, and the hand-run steward can't write snapshots in Phase 1.
   - Too loose, and D2–D4 meet surprises.
 
-  Keep checks to structure, identity and vocabulary. Treat freshness and
-  missing cross-references as warnings.
+  Keep checks to structure, identity and vocabulary. Freshness and a
+  session's `prs` entry missing from `prs` are warnings. A `thread.id` or an
+  `ask.locks[].pr` that names nothing is an error, because the dashboard
+  cannot place the session or show the lock.
 - **Privacy:** fixtures must be synthetic. Don't copy real session ids,
   titles or questions from the private store into the repository.

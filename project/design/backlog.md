@@ -2550,3 +2550,55 @@ CommonMark parser.
 `project/executions/AD_HOC/2026_10_11_01_25_43_WI_SKILLS_CHATGPT_EXPORT_HARDENING_IMPL_CLOSEOUT_NOTE.md`;
 `project/executions/AD_HOC/2026_10_10_05_51_39_WI_SKILLS_CHATGPT_EXPORT_HARDENING_IMPL_DELTA_SELFREVIEW.md`;
 PR #810.
+
+---
+
+## Review the interim "sessions that create planning artifacts stay open" rule for generalization
+
+**Noted:** 2026-12-11, in session triage. The triage controller called the
+work-dashboard design session done once its planning PRs (#893, #895) merged,
+although `WI-LRH-STEWARD-SNAPSHOT-SCHEMA` was still `proposed`. The maintainer's
+practice is the opposite: a session that created a design, proposal, workstream
+or work item stays open until that work is done or explicitly handed off.
+
+**Interim decision:** a rule in the maintainer's user-level `~/.claude/CLAUDE.md`
+(local, not in this repo). If a session created a planning artifact that is
+still open, it must not propose closing or archiving itself; merging the
+planning PR does not finish it. It offers instead to (1) implement it in the
+same session (`/lrh-execute <WI>`), (2) write a handoff prompt for a new
+session, or (3) in the Claude desktop app, start sub-sessions, one per
+independent work item, in `depends_on` order.
+
+**Deferred because:** the user-level file was the fastest way to reach every
+Claude Code session in every repository. It has known limits: it is
+Claude-only (not Codex or Gemini), advisory, and not version-controlled.
+Moving it into the skills needs a work item.
+
+**Idea:** review the rule after some use and decide whether to generalize it:
+
+- Add a closing "who carries this forward" step to `/lrh-design` Step 4
+  (`src/lrh/skills/lrh-design/SKILL.md:125-129`), `/lrh-proposal`,
+  `/lrh-workstream` (`src/lrh/skills/lrh-workstream/SKILL.md:405-407`) and
+  `/lrh-work-item` (`references/lrh-work-item-workflow.md:99-128`), plus a
+  `/lrh-work-remains` check that an artifact this session created is still
+  open.
+- Keep sub-session spawning conditional on the backend: skills are rendered
+  to `.agents/` and `.gemini/` too
+  (`src/lrh/skills/lrh-create-skill/SKILL.md:8-9`), and starting sessions is
+  a Claude desktop app tool. A handoff prompt is the portable fallback.
+- Spawn per-work-item sub-sessions only for independent items. For example,
+  `WI-LRH-STEWARD-SNAPSHOT-SCHEMA` and `WI-LRH-STEWARD-EVIDENCE` both edit
+  `src/lrh/cli/main.py` and `docs/reference/cli/steward.md`.
+- Consider having `lrh steward evidence` report this fact for each session,
+  so steward triage stops classifying such sessions as done.
+- Fold this into `WI-SKILLS-LRH-NEXT-STEP-REPORTING` (still proposed), which
+  already covers how skills report next steps, rather than filing a
+  duplicate.
+
+**Status:** Open.
+
+**Related:** `project/work_items/proposed/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`
+and the backlog entry "Agents suggesting premature WI/proposal/workstream
+implementation while the filing PR is still unmerged";
+`project/design/proposals/proposed/lrh-session-steward/00_proposal.md`;
+`project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md`.

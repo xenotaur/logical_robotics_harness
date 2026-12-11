@@ -2,10 +2,10 @@
 execution_id: 2026_12_11_21_22_14_WI_LRH_STEWARD_SNAPSHOT_SCHEMA
 prompt_id: PROMPT(WI-LRH-STEWARD-SNAPSHOT-SCHEMA:WI_LRH_STEWARD_SNAPSHOT_SCHEMA)[2026-12-11T21:01:11+00:00]
 work_item: WI-LRH-STEWARD-SNAPSHOT-SCHEMA
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/900
-commit:
+commit: c2db30c197882009d3bea4e6557cf75ed1210249
 created_at: 2026-12-11T21:22:14+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-SNAPSHOT-SCHEMA.md

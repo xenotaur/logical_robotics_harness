@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-SNAPSHOT-SCHEMA
 title: "Steward snapshot schema v1 and threads.yaml format, with lrh steward snapshot/threads validate"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #900 (merge c2db30c1): steward snapshot schema v1 and the threads.yaml format documented in docs/reference/schemas/steward-snapshot.md, lrh steward snapshot validate and lrh steward threads validate, synthetic fixtures and tests.'
 owner: anthony
 contributors:
   - anthony

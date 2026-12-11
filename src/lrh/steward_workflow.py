@@ -637,6 +637,20 @@ def renew_run(
     return record
 
 
+def _ancestors(store: pathlib.Path, record: RunRecord) -> set[str]:
+    """Run ids reachable through ``record``'s predecessor links."""
+
+    seen: set[str] = set()
+    current = record.predecessor
+    while current and current not in seen:
+        seen.add(current)
+        try:
+            current = load_run(store, current).predecessor
+        except StewardError:
+            break
+    return seen
+
+
 def handover_run(
     archive_root: pathlib.Path,
     run_id: str,
@@ -663,10 +677,20 @@ def handover_run(
                 f"run {claimed[0]} already continues run {run_id}; "
                 f"it can't also hand over to {successor}"
             )
+        explicit = successor is not None
         if successor:
             if successor == run_id:
                 raise StewardError("a run can't be its own successor")
+            if successor in _ancestors(store, record):
+                raise StewardError(
+                    f"run {successor} comes before run {run_id} in its handover "
+                    "chain and can't be its successor"
+                )
             next_run = load_run(store, successor)
+            if explicit and next_run.status == "closed":
+                raise StewardError(
+                    f"run {successor} is closed and can't take over run {run_id}"
+                )
             if next_run.predecessor not in (None, run_id):
                 raise StewardError(
                     f"run {successor} already has predecessor {next_run.predecessor}"

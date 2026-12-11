@@ -141,7 +141,7 @@ run.
 | Option | Behavior |
 |---|---|
 | `--handoff-file` | Markdown for the handoff: what's in flight, linked sessions, last questions asked. |
-| `--successor RUN_ID` | The run taking over. Its `predecessor` is set to this run. It is refused if that run already has a different predecessor, or if another run was already started with `--predecessor` pointing at this run. Without it, that run, if any, is linked as the successor. |
+| `--successor RUN_ID` | The run taking over. Its `predecessor` is set to this run. It is refused if that run already has a different predecessor, if another run was already started with `--predecessor` pointing at this run, if it is closed, or if it comes earlier in this run's handover chain (which would make a cycle). Without it, that run, if any, is linked as the successor. |
 
 Sets `status: closed` and `closed_at`, replaces the `## Handoff` section with
 the file's contents, and records the successor. Handing over an already

@@ -362,6 +362,27 @@ class RunTest(StewardTestCase):
         )
         self.assertEqual(closed.successor, b.run_id)
 
+    def test_handover_refuses_successor_from_earlier_in_the_chain(self) -> None:
+        a = self.start("session:a", suffix="aaaa")
+        b = self.start("session:b", suffix="bbbb", predecessor=a.run_id)
+        with self.assertRaises(steward_workflow.StewardError):
+            steward_workflow.handover_run(
+                self.root, b.run_id, handoff="x", now=NOW, successor=a.run_id
+            )
+        self.assertEqual(
+            steward_workflow.load_run(self.store, b.run_id).status, "active"
+        )
+        self.assertIsNone(steward_workflow.load_run(self.store, a.run_id).predecessor)
+
+    def test_handover_refuses_closed_explicit_successor(self) -> None:
+        a = self.start("session:a", suffix="aaaa")
+        c = self.start("session:c", suffix="cccc")
+        steward_workflow.handover_run(self.root, c.run_id, handoff="x", now=NOW)
+        with self.assertRaises(steward_workflow.StewardError):
+            steward_workflow.handover_run(
+                self.root, a.run_id, handoff="x", now=NOW, successor=c.run_id
+            )
+
     def test_renew_refuses_stale_run_whose_scope_was_taken(self) -> None:
         old = self.start("folder:/w/r", suffix="aaaa")
         later = NOW + datetime.timedelta(hours=25)

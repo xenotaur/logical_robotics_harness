@@ -29,9 +29,9 @@ forbidden_actions:
   - change_canonical_skill_sources
   - change_codex_renderer_output
 acceptance:
-  - 'A present-but-null policy key in agents/openai.yaml (for example a bare "policy:" line, "policy: ~", or "policy:" whose only child line is commented out) fails lrh skills export validation with an error that says how to fix it, while an absent policy key or an empty mapping ("policy: {}") still means no policy'
+  - 'A present-but-null policy key in agents/openai.yaml (for example a bare "policy:" line, "policy: ~", or "policy:" whose only child line is commented out) fails lrh skills export --target chatgpt validation with an error that says how to fix it, while an absent policy key or an empty mapping ("policy: {}") still means no policy'
   - 'lrh skills check and lrh skills status report a present-but-null policy, and a present policy.allow_implicit_invocation that is not true or false, as invalid_codex_metadata issues'
-  - 'The canonical export result is unchanged from origin/main at implementation time (20 exported and 6 manual-only skipped when this item was written), and no canonical skill gains a new check issue'
+  - 'The canonical lrh skills export --target chatgpt result is unchanged from origin/main at implementation time (23 exported and 9 manual-only skipped on origin/main 1876cf61, 2026-12-11), the --target claude-plugin output is unchanged, and no canonical skill gains a new check issue'
   - 'scripts/format --check --diff, scripts/lint, scripts/test, and lrh validate complete successfully'
 required_evidence:
   - lrh_validate
@@ -49,9 +49,9 @@ artifacts_expected:
 
 Close the last null-value gap in manual-only detection. PR #810
 (`WI-SKILLS-CHATGPT-EXPORT-HARDENING`) made a blank
-`policy.allow_implicit_invocation:` fail `lrh skills export` instead of
-reading as "no marker". A blank `policy:` one level up still reads as "no
-policy", so a manual-only skill whose only marker lives in
+`policy.allow_implicit_invocation:` fail `lrh skills export --target chatgpt`
+instead of reading as "no marker". A blank `policy:` one level up still reads
+as "no policy", so a manual-only skill whose only marker lives in
 `agents/openai.yaml` can silently become auto-selectable in a ChatGPT bundle.
 Make a present-but-null `policy` fail export validation, and make
 `lrh skills check` and `status` report the same malformed values the
@@ -71,8 +71,8 @@ YAML parses all of these as `None`:
 - `policy: ~`
 - `policy:` followed only by a commented-out child line
 
-**Why it matters.** On origin/main (2026-10-11), five canonical skills are
-manual-only **only** through `agents/openai.yaml`
+**Why it matters.** On origin/main `1876cf61` (2026-12-11), six canonical
+skills are manual-only **only** through `agents/openai.yaml`
 (`policy.allow_implicit_invocation: false`, with no `disable-model-invocation`
 in `SKILL.md`):
 
@@ -80,13 +80,27 @@ in `SKILL.md`):
 - `lrh-execute`
 - `lrh-confirm-fixes`
 - `lrh-self-review`
-- `lrh-codex-export`
+- `lrh-export`
+- `lrh-export-codex`
 
-Reproduced against origin/main: replacing `lrh-land`'s or `lrh-codex-export`'s
-`openai.yaml` with a bare `policy:` makes the default `lrh skills export`
-bundle the skill with no error. It also emits no manual-only notice. These are
-exactly the skills the manual-only rule exists to keep out of automatic
-ChatGPT selection.
+When this item was first written (2026-10-11) the list had five entries and
+included `lrh-codex-export`. That skill is now a deprecated stub that also
+carries `disable-model-invocation: true`. Re-measure at implementation time.
+
+Reproduced against origin/main `1876cf61`: replacing `lrh-land`'s or
+`lrh-export`'s `openai.yaml` with a bare `policy:` makes the default
+`lrh skills export --target chatgpt` bundle the skill with no error. It also
+emits no manual-only notice. These are exactly the skills the manual-only
+rule exists to keep out of automatic ChatGPT selection.
+
+**Only `--target chatgpt` is affected.** `lrh skills export` also has a
+`--target claude-plugin` target (`WI-SKILLS-CLAUDE-PLUGIN-EXPORT`). That
+target bundles every skill, manual-only ones included, and excludes
+`agents/`. Its `_prepare_plugin_skill` validates only the Claude marker
+(`_claude_manual_only`), never `_codex_manual_only`, and
+`docs/reference/cli/skills.md` states that it does not read the Codex
+`agents/openai.yaml` policy. Tightening `_codex_manual_only` therefore changes
+only the ChatGPT target.
 
 **Codex install has a related reporting gap.**
 
@@ -120,7 +134,8 @@ as is.
 
 ## Scope
 
-- `exporter.py`: a present-but-null `policy` key fails export validation.
+- `exporter.py` `_codex_manual_only`: a present-but-null `policy` key fails
+  `--target chatgpt` export validation.
 - `installer.py` `_compatibility_issues`:
   - report a present-but-null `policy` as `invalid_codex_metadata`;
   - report a present `allow_implicit_invocation` that is not a boolean the
@@ -138,7 +153,8 @@ as is.
      policy" and fail the skill;
    - an absent `policy` key, or `policy: {}`, still means "no policy";
    - keep the existing order: both markers are validated before they are
-     combined.
+     combined;
+   - leave `_prepare_plugin_skill` (`--target claude-plugin`) unchanged.
 2. In `src/lrh/skills/installer.py`, `_compatibility_issues`:
    - report a present-but-null `policy` as an `invalid_codex_metadata` issue;
    - report a present `policy.allow_implicit_invocation` that is not `true`
@@ -148,14 +164,17 @@ as is.
    - `tests/skills_exporter_test.py`:
      - each null form (`policy:`, `policy: ~`, commented-out child) fails;
      - a skill that also has `disable-model-invocation: true` still fails;
-     - absent `policy` and `policy: {}` export normally.
+     - absent `policy` and `policy: {}` export normally;
+     - a null `policy` does not fail `--target claude-plugin`, which does not
+       read `agents/openai.yaml`.
    - `tests/skills_installer_test.py`:
      - `inspect_skills` reports `invalid_codex_metadata` for a null `policy`
        and for a non-boolean `allow_implicit_invocation`;
      - valid canonical-style metadata reports no issue.
-4. `docs/reference/cli/skills.md`: in the export validation list and the
-   `check` description, state that a present `policy` must be a mapping, and
-   that a blank one fails rather than meaning "no policy".
+4. `docs/reference/cli/skills.md`: in the ChatGPT (`--target chatgpt`)
+   validation list and the `check` description, state that a present
+   `policy` must be a mapping, and that a blank one fails rather than meaning
+   "no policy".
 
 ## Non-Goals
 
@@ -163,21 +182,24 @@ as is.
 - Do not change `CodexSkillRenderer` rendering, or make `lrh skills install`
   refuse to write. Install keeps its current behavior; `check` and `status`
   report the issue.
-- Do not add `disable-model-invocation` to the five openai.yaml-only skills.
+- Do not add `disable-model-invocation` to the openai.yaml-only skills.
   That is a separate design choice about redundant markers.
+- Do not change `--target claude-plugin` behavior. It deliberately ignores
+  `agents/openai.yaml`.
 - Do not address the `## When to use` placement edge cases (tracked in
   `project/design/backlog.md`).
 
 ## Acceptance Criteria
 
 - A present-but-null `policy` (`policy:`, `policy: ~`, or a commented-out
-  child) fails `lrh skills export` validation with a fix hint. An absent
-  `policy` key or `policy: {}` does not fail.
+  child) fails `lrh skills export --target chatgpt` validation with a fix
+  hint. An absent `policy` key or `policy: {}` does not fail.
 - `lrh skills check` and `status` report a present-but-null `policy`, and a
   non-boolean `policy.allow_implicit_invocation`, as `invalid_codex_metadata`.
-- The canonical export result is unchanged from origin/main at implementation
-  time (20 exported and 6 manual-only skipped when written), and no canonical
-  skill gains a check issue.
+- The canonical `--target chatgpt` export result is unchanged from
+  origin/main at implementation time (23 exported and 9 manual-only skipped
+  on `1876cf61`, 2026-12-11). The `--target claude-plugin` output is
+  unchanged, and no canonical skill gains a check issue.
 - `scripts/format --check --diff`, `scripts/lint`, `scripts/test`, and
   `lrh validate` complete successfully.
 
@@ -189,6 +211,7 @@ as is.
 - `scripts/test`
 - `lrh validate`
 - `lrh skills export --target chatgpt --source current-repo --out <temporary-directory>`
+- `lrh skills export --target claude-plugin --source current-repo --out <temporary-directory>`
 - `lrh skills check --target codex --source current-repo --local`
 
 ## Risk Notes
@@ -199,6 +222,7 @@ as is.
 - **Third-party skill sources** with a deliberately empty `policy:` will now
   fail export and get a `check` issue. The fix hint (remove the key) makes
   this a one-line change for them.
-- **Canonical counts drift.** The 20/6 export figures were measured on
-  2026-10-11 and will change as skills are added. Compare against
+- **Canonical counts drift.** The 23/9 export figures were measured on
+  2026-12-11 (they were 20/6 on 2026-10-11) and will change as skills are
+  added. Compare against
   origin/main at implementation time, not these literal numbers.

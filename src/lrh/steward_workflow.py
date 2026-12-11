@@ -161,48 +161,60 @@ class InitResult:
 
 
 def init_store(archive_root: pathlib.Path, *, now: datetime.datetime) -> InitResult:
-    """Create missing store pieces; never touch a file that already exists."""
+    """Create missing store pieces; never touch a file that already exists.
+
+    Directory creation tolerates a concurrent ``init``. The file checks and
+    template writes hold the store lock, the same one the append commands
+    hold, so a slower ``init`` can't replace a file another writer has
+    already created and filled.
+    """
 
     store = store_path(archive_root)
     created: list[str] = []
     adopted: list[str] = []
-    if store.exists() and not store.is_dir():
-        raise StewardError(f"store path exists and is not a directory: {store}")
-    if not store.exists():
-        store.mkdir(parents=True)
+    if _make_dir(store, parents=True):
         created.append(".")
     for name in STORE_DIRS:
-        path = store / name
-        if path.is_dir():
-            adopted.append(f"{name}/")
-        elif path.exists():
-            raise StewardError(f"expected a directory, found a file: {path}")
-        else:
-            path.mkdir()
+        if _make_dir(store / name, parents=False):
             created.append(f"{name}/")
-    date = now.astimezone(datetime.timezone.utc).date().isoformat()
-    for name, template in (
-        (INBOX_NAME, _INBOX_TEMPLATE),
-        (CLOSE_LOG_NAME, _CLOSE_LOG_TEMPLATE),
-    ):
-        path = store / name
-        if path.exists():
-            adopted.append(name)
         else:
-            atomic_write.atomic_write(path, template.format(date=date))
-            created.append(name)
-    known = set(STORE_DIRS) | {INBOX_NAME, CLOSE_LOG_NAME, LOCK_NAME}
-    other = sorted(
-        entry.name + ("/" if entry.is_dir() else "")
-        for entry in store.iterdir()
-        if entry.name not in known
-    )
+            adopted.append(f"{name}/")
+    date = now.astimezone(datetime.timezone.utc).date().isoformat()
+    with _store_lock(store):
+        for name, template in (
+            (INBOX_NAME, _INBOX_TEMPLATE),
+            (CLOSE_LOG_NAME, _CLOSE_LOG_TEMPLATE),
+        ):
+            path = store / name
+            if path.exists():
+                adopted.append(name)
+            else:
+                atomic_write.atomic_write(path, template.format(date=date))
+                created.append(name)
+        known = set(STORE_DIRS) | {INBOX_NAME, CLOSE_LOG_NAME, LOCK_NAME}
+        other = sorted(
+            entry.name + ("/" if entry.is_dir() else "")
+            for entry in store.iterdir()
+            if entry.name not in known
+        )
     return InitResult(
         store=store,
         created=tuple(created),
         adopted=tuple(adopted),
         other=tuple(other),
     )
+
+
+def _make_dir(path: pathlib.Path, *, parents: bool) -> bool:
+    """Create ``path``; return ``False`` if a directory was already there."""
+
+    try:
+        path.mkdir(parents=parents)
+    except FileExistsError:
+        if not path.is_dir():
+            raise StewardError(f"expected a directory, found a file: {path}") from None
+        return False
+    return True
 
 
 def _require_store(archive_root: pathlib.Path) -> pathlib.Path:
@@ -643,9 +655,14 @@ def handover_run(
         if record.status == "closed":
             raise StewardError(f"run {run_id} is already closed")
         next_run = None
-        if not successor and not record.successor:
-            claimed = [r.run_id for r in load_runs(store) if r.predecessor == run_id]
-            successor = claimed[0] if claimed else None
+        claimed = [r.run_id for r in load_runs(store) if r.predecessor == run_id]
+        if not successor:
+            successor = record.successor or (claimed[0] if claimed else None)
+        elif claimed and successor not in claimed:
+            raise StewardError(
+                f"run {claimed[0]} already continues run {run_id}; "
+                f"it can't also hand over to {successor}"
+            )
         if successor:
             if successor == run_id:
                 raise StewardError("a run can't be its own successor")

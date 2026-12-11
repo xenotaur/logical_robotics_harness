@@ -57,10 +57,14 @@ Other files already in the store, such as a pilot `controller.md`, `tools/`
 or dated folders, are left untouched and reported by `init` under
 `left untouched` (`other` in JSON).
 
-Commands that read, change and write shared state (`start`, `renew`,
-`handover`, `inbox add`, `log append`) hold an advisory lock on
-`.steward.lock` in the store where the platform supports one, and every
-write is atomic.
+Commands that write to the store (`init`, `start`, `renew`, `handover`,
+`inbox add`, `log append`) hold an advisory lock on `.steward.lock` in the
+store where the platform supports one, and every write is atomic. `init`
+holds it while it checks for and creates `inbox.md` and
+`session-close-log.md`, so two `init` runs, or an `init` racing an append,
+can't replace a file that already has rows. Filesystem and decoding errors
+(an unwritable archive root, a file that isn't UTF-8) are reported as
+`error: ...` with exit `2`.
 
 ## `init`
 
@@ -137,7 +141,7 @@ run.
 | Option | Behavior |
 |---|---|
 | `--handoff-file` | Markdown for the handoff: what's in flight, linked sessions, last questions asked. |
-| `--successor RUN_ID` | The run taking over. Its `predecessor` is set to this run. It is refused if that run already has a different predecessor. Without it, a run started with `--predecessor` pointing at this run is linked as the successor. |
+| `--successor RUN_ID` | The run taking over. Its `predecessor` is set to this run. It is refused if that run already has a different predecessor, or if another run was already started with `--predecessor` pointing at this run. Without it, that run, if any, is linked as the successor. |
 
 Sets `status: closed` and `closed_at`, replaces the `## Handoff` section with
 the file's contents, and records the successor. Handing over an already

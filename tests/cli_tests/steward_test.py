@@ -126,6 +126,38 @@ class StewardCliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("unknown scope kind", result.stderr)
 
+    def test_undecodable_inbox_is_a_clean_error(self) -> None:
+        self._json("init")
+        run = self._json("start", "--scope", "machine:m", "--steward-session", "s")
+        inbox = self.root / "claude" / "triage" / "inbox.md"
+        inbox.write_bytes(b"---\nnext_id: INBOX-001\n---\n\xff\xfe\n")
+        result = self._lrh(
+            "inbox",
+            "add",
+            "--run",
+            run["run_id"],
+            "--destination",
+            "d",
+            "--summary",
+            "s",
+            "--source",
+            "x",
+            "--archive-root",
+            str(self.root),
+            "--format",
+            "json",
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue(result.stderr.startswith("error:"), result.stderr)
+
+    def test_unwritable_archive_root_is_a_clean_error(self) -> None:
+        blocker = self.root / "blocker"
+        blocker.write_text("not a directory", encoding="utf-8")
+        result = self._lrh("init", "--archive-root", str(blocker / "sub"))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(result.stderr.startswith("error:"), result.stderr)
+
     def test_requires_subcommand(self) -> None:
         self.assertEqual(self._lrh().returncode, 2)
         self.assertEqual(self._lrh("inbox").returncode, 2)

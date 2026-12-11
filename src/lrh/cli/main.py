@@ -2627,6 +2627,8 @@ def _run_steward(
     except (
         steward_workflow.StewardError,
         prompt_workflow_sessions.ArchiveRootResolutionError,
+        OSError,
+        UnicodeDecodeError,
     ) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2

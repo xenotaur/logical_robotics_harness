@@ -147,7 +147,39 @@ class InitTest(StewardTestCase):
             result.adopted, ("rescued/", "inbox.md", "session-close-log.md")
         )
         self.assertEqual(result.other, ("2026/", "controller.md", "tools/"))
-        self.assertEqual(_tree_digest(self.store), before)
+        after = _tree_digest(self.store)
+        self.assertEqual({name: after[name] for name in before}, before)
+        self.assertEqual(set(after) - set(before), {steward_workflow.LOCK_NAME})
+
+    def test_init_holds_the_store_lock_while_writing_files(self) -> None:
+        self.store.mkdir(parents=True)
+        held: list[bool] = []
+        real_lock = steward_workflow._store_lock
+
+        def spy_lock(store):
+            held.append(True)
+            return real_lock(store)
+
+        writes: list[int] = []
+
+        def spy_write(path, content):
+            writes.append(len(held))
+            (path).write_text(content, encoding="utf-8")
+
+        with (
+            mock.patch.object(steward_workflow, "_store_lock", spy_lock),
+            mock.patch.object(steward_workflow.atomic_write, "atomic_write", spy_write),
+        ):
+            self.init()
+        self.assertEqual(writes, [1, 1])
+
+    def test_init_adopts_file_created_after_directory_check(self) -> None:
+        self.init()
+        (self.store / "inbox.md").write_text("filled\n", encoding="utf-8")
+        self.init()
+        self.assertEqual(
+            (self.store / "inbox.md").read_text(encoding="utf-8"), "filled\n"
+        )
 
     def test_file_where_directory_expected_is_an_error(self) -> None:
         self.store.mkdir(parents=True)
@@ -312,6 +344,23 @@ class RunTest(StewardTestCase):
             self.root, old.run_id, handoff="x", now=NOW
         )
         self.assertEqual(closed.successor, new.run_id)
+
+    def test_handover_refuses_successor_that_forks_a_continuation(self) -> None:
+        a = self.start("session:a", suffix="aaaa")
+        b = self.start("session:b", suffix="bbbb", predecessor=a.run_id)
+        c = self.start("session:c", suffix="cccc")
+        with self.assertRaises(steward_workflow.StewardError):
+            steward_workflow.handover_run(
+                self.root, a.run_id, handoff="x", now=NOW, successor=c.run_id
+            )
+        self.assertEqual(
+            steward_workflow.load_run(self.store, a.run_id).status, "active"
+        )
+        self.assertIsNone(steward_workflow.load_run(self.store, c.run_id).predecessor)
+        closed = steward_workflow.handover_run(
+            self.root, a.run_id, handoff="x", now=NOW, successor=b.run_id
+        )
+        self.assertEqual(closed.successor, b.run_id)
 
     def test_renew_refuses_stale_run_whose_scope_was_taken(self) -> None:
         old = self.start("folder:/w/r", suffix="aaaa")

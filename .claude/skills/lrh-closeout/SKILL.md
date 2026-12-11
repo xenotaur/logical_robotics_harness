@@ -274,33 +274,37 @@ PR may belong to stays unresolved on this path; note it as a pending offer.
   Show the result under the new record's row: "no prior run", or the
   matched `execution_id` and its status. A `failed`, `reverted`, or
   `superseded` match (exit `0`) becomes the new record's `rerun_of`; show
-  that value. Exit `1` has three cases, and the printed output tells them
-  apart (each match line ends `source=local` or `source=PR#<N>`). Check
-  them in this order, and act on the first that applies to any match:
-  - A `planned` or unrecognized status, or "BLOCKING (unresolved recency)"
-    (a missing or malformed `created_at`): stop and ask the user to
-    reconcile that record first. Do not adopt it as this PR's record, since
-    `lrh prompt update-execution` only moves `in_progress` to `landed`, and
-    do not create a new record around it.
-  - A `landed` or `in_progress` match with `source=PR#<N>` lives only on
-    another open PR's head, so this checkout cannot land it. First confirm
-    the checkout contains this PR's merge, since a local copy of a record
-    always hides the remote copy at the same path: if
-    `git merge-base --is-ancestor <merge-commit-sha> HEAD` fails, update
-    the checkout and re-run Step 2. Then read the remote record's `pr:`:
-    ```bash
-    git fetch origin refs/pull/<N>/head
-    git show FETCH_HEAD:<path> | grep -m1 '^pr:'
-    ```
-    If it names this PR, PR #N is most likely a pending closeout PR for
-    this one: stop and report that, rather than creating a second record.
-    Otherwise the match belongs to other work: propose a distinct slug and
-    re-run the check, without asking whether it is this PR's record.
-  - A `landed` or `in_progress` match with `source=local` may be this PR's
-    own record that the searches above missed. Show it and ask the user
-    whether it is. If it is, treat it as a matched record (land it if
-    `in_progress`, skip it if already `landed`) instead of creating one. If
-    it is not, propose a distinct slug and re-run the check.
+  that value. On exit `1` the output can list several matches at once,
+  local and remote together (each match line ends `source=local` or
+  `source=PR#<N>`). Classify every match before acting; never let one
+  unrelated match decide the slug while another still needs checking:
+  1. If any match has a `planned` or unrecognized status, or the output says
+     "BLOCKING (unresolved recency)" (a missing or malformed `created_at`):
+     stop and ask the user to reconcile that record first. Do not adopt it
+     as this PR's record, since `lrh prompt update-execution` only moves
+     `in_progress` to `landed`, and do not create a new record around it.
+  2. For every `landed` or `in_progress` match with `source=PR#<N>`: the
+     record lives only on another open PR's head, so this checkout cannot
+     land it. First confirm the checkout contains this PR's merge, since a
+     local copy of a record always hides the remote copy at the same path:
+     if `git merge-base --is-ancestor <merge-commit-sha> HEAD` fails,
+     update the checkout and re-run Step 2. Then read each remote record's
+     `pr:`:
+     ```bash
+     git fetch origin refs/pull/<N>/head
+     git show FETCH_HEAD:<path> | grep -m1 '^pr:'
+     ```
+     If any names this PR, that PR #N is most likely a pending closeout PR
+     for this one: stop and report it, rather than creating a second
+     record. A remote match whose `pr:` names other work is never this
+     PR's record and needs no question.
+  3. For every `landed` or `in_progress` match with `source=local`: it may
+     be this PR's own record that the searches above missed (for example a
+     `landed` record with a blank `pr:`). Show each one and ask the user
+     whether it is. If one is, treat it as a matched record (land it if
+     `in_progress`, skip it if already `landed`) instead of creating one.
+  4. Only when no match belongs to this PR: propose a distinct slug and
+     re-run the check.
 
   Exit `2` or `3` means the check did not run: report it and do not read it
   as "no prior run". Step 5 always re-runs this check on the confirmed
@@ -587,13 +591,13 @@ and `work_item`:
 - A different result (the user changed `slug` or `work_item` at Step 4, or
   a record appeared since Step 2): stop, show the new result and the
   `rerun_of` value it implies, and re-ask before creating the record. Handle
-  an exit `1` the way Step 2's "Prior run under this slug" does, in the
-  same order: a `planned`, unrecognized, or unresolved-recency match stops
-  for the user to reconcile it, and is never adopted or built around; a
-  `landed` or `in_progress` match with `source=PR#<N>` stops as a pending
-  closeout PR if its `pr:` names this PR, and otherwise means a distinct
-  slug; one with `source=local` is this PR's record if the user says so,
-  otherwise pick a distinct slug and re-confirm.
+  an exit `1` the way Step 2's "Prior run under this slug" does, checking
+  every match: a `planned`, unrecognized, or unresolved-recency match stops
+  for the user to reconcile it, and is never adopted or built around; any
+  `landed` or `in_progress` match with `source=PR#<N>` whose `pr:` names
+  this PR stops as a pending closeout PR; any such match with
+  `source=local` is this PR's record if the user says so. Pick a distinct
+  slug and re-confirm only when no match belongs to this PR.
 - `2` (usage error) or `3` (the check itself failed): stop and report. Do not
   read either as "no prior record".
 

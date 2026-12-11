@@ -146,7 +146,7 @@ rows into the plan.
 | `agent` | Backend that did the work (ask if not this session) |
 | `instruction_source` | WI path, or e.g. `Ad-hoc user request (no /lrh-implement run); see PR #N` |
 | `session_transcript` | Resolved per Step 3 for that `agent` |
-| Prior run under the slug | Step 2's pre-mint slug-check result: none, or the matched record and its `source`; a `failed`/`reverted`/`superseded` match becomes `rerun_of`, and a `landed`/`in_progress` match from another PR (`source=PR#<N>`) means a distinct slug, unless its `pr:` names this PR (then stop: a closeout PR is pending) |
+| Prior run under the slug | Step 2's pre-mint slug-check result: none, or every matched record and its `source`; a `failed`/`reverted`/`superseded` match becomes `rerun_of`; a `landed`/`in_progress` match means a distinct slug only after every match is checked and none belongs to this PR (a remote one whose `pr:` names this PR stops the run: a closeout PR is pending) |
 
 ### Commands
 
@@ -170,25 +170,29 @@ never match an earlier run (`DEC-PRE-MINT-SLUG-IDEMPOTENCE-DEFAULT`). Step 2
 runs it first so the gate shows its result; Step 5 re-runs it on the
 confirmed slug and work item. Exit `0` with no match proceeds; `0` with a
 `failed`/`reverted`/`superseded` match proceeds with
-`--rerun-of <its execution_id>`. Exit `1` cases are checked in this order:
+`--rerun-of <its execution_id>`. Exit `1` can list several matches, local
+and remote together; classify every one before acting, so an unrelated
+match never decides the slug while another still needs checking:
 
-1. A `planned` or unrecognized status, or unresolved recency, is a
+1. Any `planned` or unrecognized status, or unresolved recency, is a
    stop-and-reconcile: the user fixes that record first, since
    `update-execution` cannot land it and a new record around it would hide
    it.
-2. A `landed` or `in_progress` match tagged `source=PR#<N>` exists only on
-   another open PR's head, so this checkout cannot land it. First confirm the
-   checkout contains the merge (`git merge-base --is-ancestor
+2. Every `landed` or `in_progress` match tagged `source=PR#<N>` exists only
+   on another open PR's head, so this checkout cannot land it. First confirm
+   the checkout contains the merge (`git merge-base --is-ancestor
    <merge-commit-sha> HEAD`; if it fails, update the checkout and re-run
    Step 2), because a local copy of a record hides the remote copy at the
-   same path. Then read the remote record's `pr:` (`git fetch origin
-   refs/pull/<N>/head`, then `git show FETCH_HEAD:<path>`). If it names this
-   PR, PR #N is most likely a pending closeout PR for it (closeout PRs such
-   as #675 carry another PR's records): stop and report. Otherwise use a
-   distinct slug, without asking.
-3. A `landed` or `in_progress` match tagged `source=local` is either this
-   PR's own record, which the user then confirms as a matched record, or an
-   unrelated one, which needs a distinct slug.
+   same path. Then read each remote record's `pr:` (`git fetch origin
+   refs/pull/<N>/head`, then `git show FETCH_HEAD:<path>`). If any names
+   this PR, that PR #N is most likely a pending closeout PR for it (closeout
+   PRs such as #675 carry another PR's records): stop and report. A remote
+   match naming other work needs no question.
+3. Every `landed` or `in_progress` match tagged `source=local` may be this
+   PR's own record (for example a `landed` one with a blank `pr:`); the user
+   confirms or rejects each one.
+4. Only when no match belongs to this PR does the record get a distinct
+   slug.
 
 Exit `2` or `3` means stop and report. A Step 5 result that differs
 from what the gate showed means re-ask before creating the record.

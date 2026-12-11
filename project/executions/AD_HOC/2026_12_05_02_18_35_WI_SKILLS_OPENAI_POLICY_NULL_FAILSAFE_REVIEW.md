@@ -2,14 +2,14 @@
 execution_id: 2026_12_05_02_18_35_WI_SKILLS_OPENAI_POLICY_NULL_FAILSAFE_REVIEW
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_OPENAI_POLICY_NULL_FAILSAFE_REVIEW)[2026-10-28T08:05:26+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_10_12_00_41_34_WI_SKILLS_OPENAI_POLICY_NULL_FAILSAFE
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/830
-commit:
+commit: 7220118c4b3377d7f04bf85ec3b3c3c7c64d4873
 created_at: 2026-12-05T02:18:35+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/830
-session_transcript: pending
+session_transcript: claude-app:9a96d262-76e5-4e8e-92e0-0e30d7776fbf
 ---
 
 # Summary

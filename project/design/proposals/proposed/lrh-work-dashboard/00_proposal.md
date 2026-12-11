@@ -155,15 +155,22 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
 `threads[]`, `user_actions[]`, `sessions[]`, `prs{}`, `ready_to_start[]`.
 
 - **Provenance.** Each session has `verified: {at, by, method}`; each PR has
-  `head_sha`, CI counts, open review threads, mergeability and `checked_at`;
-  `run_id` stays `null` until steward runs exist (`WI-LRH-STEWARD-STORE-AND-RUNS`).
+  `head_sha`, its CI result as observed (`ci: {passed, total}`), open review
+  threads, mergeability and `checked_at`; `run_id` stays `null` until
+  steward runs exist (`WI-LRH-STEWARD-STORE-AND-RUNS`).
 - **Identity.** PR keys are always `owner/repo#n`; session ids are copied from
   tool output, never typed.
 - **Content limits.** `question` is a quote of at most 300 characters with no
-  code or diffs; nothing else from transcripts is stored. Counts are not
-  stored; readers derive them.
-- **Evolution.** Readers ignore unknown fields; adding fields or enum values
-  does not change the version; renaming or removing does.
+  code or diffs; nothing else from transcripts is stored. Dashboard
+  aggregates (status counts per thread, the number of sessions waiting on the
+  maintainer) are not stored; readers derive them from `sessions`. Observed
+  per-PR facts such as the CI result above are stored as reported.
+- **Evolution.** Readers ignore unknown fields. Adding an optional field does
+  not change the version. Adding a value to a fixed vocabulary (`lifecycle`,
+  `triage`, `ask.kind`, `ask.gate`, `done.reason`, `generator.kind`,
+  `assigned_by`), or renaming or removing a field, increments
+  `schema_version`, so a validator for one version rejects the next instead
+  of misreading it.
 - **Files.** `snapshots/<UTC-timestamp>.json` plus `snapshots/latest.json`.
 - **Documentation.** `docs/reference/schemas/steward-snapshot.md`, with the
   `threads.yaml` format.

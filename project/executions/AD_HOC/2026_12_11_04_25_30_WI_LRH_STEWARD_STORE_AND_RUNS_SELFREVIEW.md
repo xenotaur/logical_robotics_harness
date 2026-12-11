@@ -3,8 +3,8 @@ execution_id: 2026_12_11_04_25_30_WI_LRH_STEWARD_STORE_AND_RUNS_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_STORE_AND_RUNS_SELFREVIEW)[2026-12-11T04:25:30+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
-pr:
+rerun_of: 2026_12_11_04_26_08_WI_LRH_STEWARD_STORE_AND_RUNS
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/892
 commit:
 created_at: 2026-12-11T04:25:30+00:00
 agent: claude_app

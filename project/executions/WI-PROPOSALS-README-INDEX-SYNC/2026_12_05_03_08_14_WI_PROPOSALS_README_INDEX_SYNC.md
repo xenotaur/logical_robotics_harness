@@ -2,13 +2,13 @@
 execution_id: 2026_12_05_03_08_14_WI_PROPOSALS_README_INDEX_SYNC
 prompt_id: PROMPT(WI-PROPOSALS-README-INDEX-SYNC:WI_PROPOSALS_README_INDEX_SYNC)[2026-12-05T02:18:59+00:00]
 work_item: WI-PROPOSALS-README-INDEX-SYNC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/891
-commit:
+commit: 8ad8cdb7617f6a6b2bd035c45630f57d742458ab
 agent: claude-code
-instruction_source: project/work_items/proposed/WI-PROPOSALS-README-INDEX-SYNC.md
-session_transcript: pending
+instruction_source: project/work_items/resolved/WI-PROPOSALS-README-INDEX-SYNC.md
+session_transcript: claude-app:c27ef998-e04d-42a9-8a08-410a84652223
 created_at: 2026-12-05T03:08:14+00:00
 ---
 

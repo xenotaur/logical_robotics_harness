@@ -2,10 +2,10 @@
 id: WI-PROPOSALS-README-INDEX-SYNC
 title: "Bring the design proposals README index in line with the proposal sets on main"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #891: proposals README index now lists all 48 proposal sets, grouped by bucket, with the ci-capability-scaffolding status corrected.'
 owner: anthony
 contributors:
   - anthony

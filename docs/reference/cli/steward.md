@@ -1,7 +1,8 @@
 # `lrh steward`
 
 `lrh steward` owns the session steward's store: its run records, their
-leases, and the run-tagged rows in the shared inbox and close log. The
+leases, and the run-tagged rows in the shared inbox and close log. It also
+gathers read-only evidence about individual sessions (`evidence`). The
 steward skills read and write the store only through these commands, so
 nothing in it is hand-edited. See `PROP-LRH-SESSION-STEWARD` for the design
 and `WS-LRH-SESSION-STEWARD` for the build order.
@@ -19,6 +20,8 @@ lrh steward renew RUN_ID [options]
 lrh steward handover RUN_ID --handoff-file PATH [--successor RUN_ID] [options]
 lrh steward inbox add --run RUN_ID --destination D --summary TEXT --source TEXT [options]
 lrh steward log append --run RUN_ID --session TEXT [options]
+lrh steward evidence --folder PATH --branch NAME [options]
+lrh steward evidence --input FILE [options]
 ```
 
 | Subcommand | Behavior |
@@ -30,8 +33,10 @@ lrh steward log append --run RUN_ID --session TEXT [options]
 | `handover` | Closes a run, writes its handoff section, and links the successor both ways. |
 | `inbox add` | Allocates the next `INBOX-NNN` from `next_id` and appends a run-tagged row. |
 | `log append` | Appends one run-tagged row to the append-only close log. |
+| `evidence` | Read-only. Reports a session's repository, PR, merge state, execution records, worktree dirt and whether its branch is on the default branch. Does not touch the store. |
 
-Every subcommand takes these options:
+Every store subcommand takes these options (`evidence` takes only
+`--format`):
 
 | Option | Behavior |
 |---|---|
@@ -183,3 +188,94 @@ matching columns by header name. If the table has no `Run` column, the run
 tag goes in the `Session` cell. Earlier rows are never edited.
 
 JSON fields: `path`, `row`.
+
+## `evidence`
+
+Gathers the mechanical facts a steward needs to triage a session, without
+waking it. The session list (folder, branch) comes from the desktop app's
+session tools, which only skills can call, so the skill passes the values in.
+
+| Option | Behavior |
+|---|---|
+| `--folder`, `--branch` | The session's working folder and branch (single-session mode). |
+| `--session-id` | Optional id echoed in the result. |
+| `--repository OWNER/NAME` | Overrides, or supplies, the repository the folder's `origin` resolves to. A mismatch with the folder's origin is reported (`repository.mismatch`), not silently resolved. |
+| `--pr URL` | Use this PR instead of matching by head branch. Refused (`pr.status: refused`, `reason: pr_repository_mismatch`) unless it is in the resolved repository; a different head branch is flagged (`head_mismatch`). |
+| `--input FILE` | Batch mode: a JSON list of `{"session_id", "folder", "branch"}` objects (optionally `repository` and `pr`). Prints one JSON array. Not combinable with `--folder`, `--branch`, `--session-id`, `--pr` or `--repository`. |
+| `--fetch` / `--no-fetch` | Whether to fetch `origin` before reading the default branch (default: fetch). |
+| `--format` | `text` (default) or `json`. |
+
+What it checks, in order:
+
+1. **Folder.** `folder_status` is `ok`, `folder_missing` or
+   `not_a_git_repo`. Without a git folder the git-based sections are
+   `not_checked`, but `--repository` still lets the PR be matched.
+2. **Repository.** The raw `remote.origin.url` (not `git remote get-url`,
+   so `insteadOf` rewrites don't change the answer), normalized from GitHub
+   HTTPS or SSH form to `owner/name`. `origin_status` is `ok`, `no_origin`
+   or `non_github_remote`; no repository is guessed.
+3. **PR.** `gh pr list --repo <owner/name> --head <branch> --state all`.
+   Only PRs whose URL is in that repository and whose head is that branch
+   count, so a PR with the same number in another repository can never
+   match. `pr.status` is `matched`, `no_pr`, `ambiguous_pr` (with
+   `candidates`), `refused`, `not_checked` or `error`.
+4. **Execution records.** On `origin/<default>`, not the working tree:
+   records under `project/executions/` whose frontmatter `pr:` equals the
+   matched PR's URL, with their `status`. `records.status` is `ok`,
+   `no_pr`, `not_lrh_project` (no `project/executions/`) or
+   `default_branch_unknown`.
+5. **Worktree.** Counts of modified and untracked paths, the current branch,
+   and `on_branch` (whether the worktree is still on the reported branch).
+6. **Branch content.** The branch tip (local branch, else
+   `origin/<branch>`; `branch_missing` if neither exists) compared with
+   `origin/<default>` by patch id (`git cherry`): `unique_commits`.
+
+The default branch is `origin/HEAD`, falling back to `origin/main` and then
+`origin/master`.
+
+### Merged-PR coverage
+
+Squash merges change patch ids, so a squash-merged branch still shows unique
+commits. A merged PR can override that, but only for the revision it
+merged. `covered_by_merged_pr` is true only when all of these hold:
+
+- exactly one PR matched (else `coverage_reason: no_unique_pr`) and it is
+  merged (else `not_merged`);
+- its merge commit is in the local clone (else
+  `merge_commit_missing_locally`, typical under `--no-fetch`) and reachable
+  from `origin/<default>` (else `merged_into_other_branch`);
+- its head as merged is in the local clone (else
+  `merged_head_missing_locally`) and the branch tip has no commits after it
+  (else `commits_after_merged_head`).
+
+`on_default_branch` is true when `unique_commits` is 0 or the branch is
+covered. A branch that gained commits after its PR merged, or whose PR merged
+into another branch, is never reported as on the default branch.
+
+### Side effects
+
+Evidence never changes the inspected checkout's working tree, index or
+branches. Every git call sets `GIT_OPTIONAL_LOCKS=0` and
+`GIT_TERMINAL_PROMPT=0`, and status runs as `git --no-optional-locks
+status`. The fetch runs as `git fetch --no-auto-maintenance
+--no-write-commit-graph origin`: it updates remote-tracking refs and writes
+the fetched objects and `FETCH_HEAD`, and nothing else. `--no-fetch` skips
+it; the result's `fetched` field says whether it ran.
+
+### Errors and exit codes
+
+A failure on one session (gh authentication, network, a git error) is
+recorded in that session's `errors` list as `{step, category, message}` and
+never stops the batch. gh failures keep `gh`'s own categories (`network`,
+`authentication`, `api`, `command`). Exit `0` when every session produced a
+result, even with negative findings; `2` for usage or input-file errors.
+
+JSON fields per session: `session_id`, `folder`, `branch`, `folder_status`,
+`repository` (`name`, `source`, `folder_repository`, `origin_status`,
+`mismatch`), `fetched`, `pr` (`status`, `searched_repository`, and for a
+match `number`, `url`, `state`, `merged_at`, `merge_commit`, `base`, `head`,
+`head_oid`, `source`), `default_branch`, `records` (`status`, `ref`,
+`items[]` of `path` and `status`), `worktree` (`status`, `modified`,
+`untracked`, `current_branch`, `on_branch`), `branch_content` (`status`,
+`default_ref`, `tip_ref`, `tip`, `unique_commits`, `covered_by_merged_pr`,
+`coverage_reason`, `on_default_branch`), and `errors`.

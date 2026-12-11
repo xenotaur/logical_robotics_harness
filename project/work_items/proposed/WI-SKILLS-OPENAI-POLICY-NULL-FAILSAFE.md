@@ -30,7 +30,7 @@ forbidden_actions:
   - change_codex_renderer_output
 acceptance:
   - 'A present-but-null policy key in agents/openai.yaml (for example a bare "policy:" line, "policy: ~", or "policy:" whose only child line is commented out) fails lrh skills export --target chatgpt validation with an error that says how to fix it, while an absent policy key or an empty mapping ("policy: {}") still means no policy'
-  - 'lrh skills check and lrh skills status report a present-but-null policy, and a present policy.allow_implicit_invocation that is not true or false, as invalid_codex_metadata issues'
+  - 'lrh skills check --target codex and lrh skills status --target codex report a present-but-null policy, and a present policy.allow_implicit_invocation that is not true or false, as invalid_codex_metadata issues'
   - 'The canonical lrh skills export --target chatgpt result is unchanged from origin/main at implementation time (23 exported and 9 manual-only skipped on origin/main 1876cf61, 2026-12-11), the --target claude-plugin output is unchanged, and no canonical skill gains a new check issue'
   - 'scripts/format --check --diff, scripts/lint, scripts/test, and lrh validate complete successfully'
 required_evidence:
@@ -117,16 +117,21 @@ values export now rejects (verified: a blank `policy:` installs verbatim and
 `_render_openai_yaml` already turns a null `policy` into
 `{allow_implicit_invocation: false}` for skills with
 `disable-model-invocation: true`. That is the fail-safe direction, and it stays
-as is.
+as is. It is fail-safe only for a null `policy`: a blank
+`allow_implicit_invocation:` under a mapping `policy` renders as
+`allow_implicit_invocation: null` (`setdefault` keeps the existing `None`).
+This item leaves that rendering unchanged too; the new `check` issue in
+Required Change 2 surfaces it instead.
 
 **Prior art check.**
 
 - **Duplication: none found.** The only related code is the two functions
   above, which this item tightens. No existing work item, proposal, or
   backlog entry covers a null `policy`.
-  `WI-EXPORT-SKILL-FAMILY-RENAME` may reduce an old skill's
-  `agents/openai.yaml` "to the same stub". This item makes a blank stub fail
-  loudly rather than silently change invocation policy.
+  `WI-EXPORT-SKILL-FAMILY-RENAME` (resolved, PR #865) kept the deprecated
+  `lrh-codex-export` stub's `allow_implicit_invocation: false`. This item
+  makes any future stub reduced to a blank `policy:` fail loudly rather than
+  silently change invocation policy.
 - **Demand: found.** Deferred follow-up 1 in
   `project/executions/AD_HOC/2026_10_11_01_25_43_WI_SKILLS_CHATGPT_EXPORT_HARDENING_IMPL_CLOSEOUT_NOTE.md`
   (PR #810 closeout) requests exactly this. Link that record from the
@@ -194,8 +199,9 @@ as is.
 - A present-but-null `policy` (`policy:`, `policy: ~`, or a commented-out
   child) fails `lrh skills export --target chatgpt` validation with a fix
   hint. An absent `policy` key or `policy: {}` does not fail.
-- `lrh skills check` and `status` report a present-but-null `policy`, and a
-  non-boolean `policy.allow_implicit_invocation`, as `invalid_codex_metadata`.
+- `lrh skills check --target codex` and `status --target codex` report a
+  present-but-null `policy`, and a non-boolean
+  `policy.allow_implicit_invocation`, as `invalid_codex_metadata`.
 - The canonical `--target chatgpt` export result is unchanged from
   origin/main at implementation time (23 exported and 9 manual-only skipped
   on `1876cf61`, 2026-12-11). The `--target claude-plugin` output is
@@ -212,7 +218,10 @@ as is.
 - `lrh validate`
 - `lrh skills export --target chatgpt --source current-repo --out <temporary-directory>`
 - `lrh skills export --target claude-plugin --source current-repo --out <temporary-directory>`
-- `lrh skills check --target codex --source current-repo --local`
+- `lrh skills check --target codex --source current-repo --local` (already
+  exits non-zero on canonical skills because of existing `argument-hint`
+  `unsupported_metadata` issues; compare the issue list against origin/main
+  rather than reading the exit code)
 
 ## Risk Notes
 

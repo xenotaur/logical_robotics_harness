@@ -28,6 +28,8 @@ command that gathers per-session triage facts as JSON:
 
 - Created `project/work_items/proposed/WI-LRH-STEWARD-EVIDENCE.md` and
   opened PR #896. The maintainer confirmed the draft before it was written.
+- With the maintainer's approval, added the item to
+  `WS-LRH-SESSION-STEWARD`'s `work_items:` list on the same PR.
 - **Grounded in:**
   - `PROP-LRH-SESSION-STEWARD` Decisions 1 and 7, including the pilot's
     LCATS #502 / LRH #502 evidence error;
@@ -49,7 +51,5 @@ command that gathers per-session triage facts as JSON:
 
 # Follow-up
 
-- Offered: add the item to `WS-LRH-SESSION-STEWARD`'s `work_items:` list on
-  this PR.
 - After #896 merges, implement the item with `/lrh-implement` or
   `/lrh-execute`.

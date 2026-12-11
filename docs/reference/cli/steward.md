@@ -19,6 +19,8 @@ lrh steward renew RUN_ID [options]
 lrh steward handover RUN_ID --handoff-file PATH [--successor RUN_ID] [options]
 lrh steward inbox add --run RUN_ID --destination D --summary TEXT --source TEXT [options]
 lrh steward log append --run RUN_ID --session TEXT [options]
+lrh steward snapshot validate PATH [--format text|json]
+lrh steward threads validate PATH [--format text|json]
 ```
 
 | Subcommand | Behavior |
@@ -30,8 +32,11 @@ lrh steward log append --run RUN_ID --session TEXT [options]
 | `handover` | Closes a run, writes its handoff section, and links the successor both ways. |
 | `inbox add` | Allocates the next `INBOX-NNN` from `next_id` and appends a run-tagged row. |
 | `log append` | Appends one run-tagged row to the append-only close log. |
+| `snapshot validate` | Read-only. Checks a steward snapshot JSON file against schema v1. |
+| `threads validate` | Read-only. Checks a `threads.yaml` thread map. |
 
-Every subcommand takes these options:
+Every subcommand except `snapshot validate` and `threads validate` takes
+these options (the two validators take a path and `--format` only):
 
 | Option | Behavior |
 |---|---|
@@ -183,3 +188,42 @@ matching columns by header name. If the table has no `Run` column, the run
 tag goes in the `Session` cell. Earlier rows are never edited.
 
 JSON fields: `path`, `row`.
+
+## `snapshot validate`
+
+```bash
+lrh steward snapshot validate PATH [--format text|json]
+```
+
+Checks one steward snapshot JSON file against schema v1, documented in
+[Steward Snapshot](../schemas/steward-snapshot.md). It reads only the file at
+`PATH`: it never opens the store, the app's sessions or GitHub, so it works
+on a hand-written snapshot as well as on one a command wrote.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Valid. Warnings may still be reported. |
+| `1` | Invalid: at least one error. |
+| `2` | Usage error, or the file could not be read or is not valid JSON. The message goes to stderr and nothing goes to stdout. |
+
+Text output is a verdict line, then one line per finding:
+
+```text
+snapshots/latest.json: invalid (1 error(s), 1 warning(s))
+error [unknown_lock_pr] sessions[1].ask.locks[0].pr: example-org/alpha#99 has no entry in prs
+warning [missing_pr] sessions[0].prs[0]: example-org/alpha#40 has no entry in prs
+```
+
+JSON fields: `path`, `valid`, `errors`, `warnings`. Each finding is
+`{code, location, message}`; the codes are listed in the schema reference's
+[Validation rules](../schemas/steward-snapshot.md#validation-rules).
+
+## `threads validate`
+
+```bash
+lrh steward threads validate PATH [--format text|json]
+```
+
+Checks one `threads.yaml` thread map: thread ids, titles, parents, match keys
+and pins. Exit codes, text output and JSON fields are the same as for
+`snapshot validate`; `2` covers a file that is not valid YAML.

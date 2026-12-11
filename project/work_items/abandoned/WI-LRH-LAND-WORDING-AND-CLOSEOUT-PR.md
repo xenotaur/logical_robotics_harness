@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: "Superseded by WI-LRH-CLOSEOUT-PRIVATE-WORKTREE (2026-12-11 /lrh-design pass). Closeout-PR-by-default is dropped: direct pushes to main work again in this environment and in the downstream repo, and the closeout PR needed a verifier and a new merge-authorization decision that a PR-only-when-required route does not. The premature-merge-reply and mergeable-check wording fixes carry over to the new item; the other clarification and stale-text items were not carried over and can be re-filed if still wanted."
 blocked_reason: null
 blocked: false
 id: WI-LRH-LAND-WORDING-AND-CLOSEOUT-PR
 title: Clarify /lrh-land wording and land closeout via a closeout PR
 type: deliverable
-status: proposed
+status: abandoned
 owner: anthony
 contributors:
   - anthony
@@ -53,6 +53,13 @@ artifacts_expected:
   - .agents/skills/
   - .gemini/plugins/lrh/skills/
 ---
+
+## Superseded
+
+Superseded by [`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`](../proposed/WI-LRH-CLOSEOUT-PRIVATE-WORKTREE.md).
+The closeout-PR-by-default design, `DEC-DERIVATIVE-PR-MERGE-PREAUTHORIZATION`
+and the records-only exemption below are not being built. The body that
+follows is kept as the record of that design.
 
 ## Summary
 

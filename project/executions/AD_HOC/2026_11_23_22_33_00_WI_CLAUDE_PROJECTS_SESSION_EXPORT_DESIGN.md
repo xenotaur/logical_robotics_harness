@@ -2,10 +2,10 @@
 execution_id: 2026_11_23_22_33_00_WI_CLAUDE_PROJECTS_SESSION_EXPORT_DESIGN
 prompt_id: PROMPT(AD_HOC:WI_CLAUDE_PROJECTS_SESSION_EXPORT_DESIGN)[2026-11-23T22:29:37+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/877
-commit:
+commit: 65c5bac2afe752226fe463f87829f4a5858126cb
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CLAUDE-PROJECTS-SESSION-EXPORT-DESIGN.md
 session_transcript: claude-app:67830d77-705f-4389-a55e-77757767ff7e

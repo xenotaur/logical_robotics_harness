@@ -18,6 +18,7 @@ related_design:
   - "project/design/proposals/proposed/lrh-session-steward/00_proposal.md"
   - "project/design/proposals/proposed/invocation-and-gate-reset/00_proposal.md"
   - "project/design/proposals/adopted/lrh-assistants/00_proposal.md"
+  - "project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md"
 work_items:
   - WI-LRH-STEWARD-STORE-AND-RUNS
 exit_criteria:
@@ -47,6 +48,9 @@ own, so the hand-run pilot procedure can be replaced piece by piece.
   transcript scan (hard stops and review flags).
 - Build the `/lrh-steward-start`, `/lrh-steward-resume`, `/lrh-steward-triage`
   and `/lrh-steward-digest` skills and the reusable `/lrh-session-triage`.
+- Build the work dashboard track from `PROP-LRH-WORK-DASHBOARD`: the steward
+  snapshot schema, the thread map and its resolution, and the snapshot build
+  and render commands.
 - Validate the design in real use: a batch close and a handover between
   steward sessions.
 - Document how to run a steward.
@@ -101,14 +105,33 @@ Work items are filed one at a time as each becomes ready, in this order:
    table per project quoting each session's last lines, rescue of each
    session's scratchpad deliverables before its close, and gated archiving.
 7. **`/lrh-steward-digest`:** the needs-you digest with ready-to-type replies.
+   It also writes the steward snapshot and, behind a gate, renders and
+   publishes the work dashboard (`PROP-LRH-WORK-DASHBOARD`).
 8. **Documentation:** how-to and reference for the steward skills and CLI.
 
 Each steward skill checks that a current `lrh steward` is available before
 acting, as the proposal's implementation plan requires.
 
+### Dashboard track (`PROP-LRH-WORK-DASHBOARD`)
+
+Filed one at a time like the steps above. These are lettered separately so the
+step numbers that other work items cite stay stable.
+
+- **D1 Snapshot schema:** the steward snapshot (schema version 1) and the
+  `threads.yaml` reference, `lrh steward snapshot validate`, and synthetic
+  fixtures. After step 1.
+- **D2 Render:** `lrh steward snapshot render [--check]` and the packaged
+  dashboard page. After D1.
+- **D3 Thread resolution:** `lrh steward threads resolve`, which assigns
+  sessions to threads by precedence and reports ties. After D1.
+- **D4 Snapshot build:** `lrh steward snapshot build`, from a session-list
+  dump plus evidence, scan, inbox, the Parked list and threads. After D1, D3
+  and steps 2-3.
+
 Later, outside this workstream's exit criteria: a `/lrh-steward` dispatcher,
-`/lrh-steward-queue`, a scheduled read-only digest, and moving the store to the
-LRH meta workspace.
+`/lrh-steward-queue`, a scheduled read-only digest, moving the store to the
+LRH meta workspace, and a live-refresh spike for the work dashboard
+(`PROP-LRH-WORK-DASHBOARD` Decision 8).
 
 ## Exit Criteria
 

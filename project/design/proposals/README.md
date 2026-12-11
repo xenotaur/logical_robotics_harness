@@ -366,6 +366,13 @@ the maintainer's approval, gathers waiting sessions into a digest of
 ready-to-type replies, and starts queued tasks, delivered as `/lrh-steward-*`
 skills over a thin `lrh steward` CLI. Status: `proposed` / `not_started`.
 
+[`proposed/lrh-work-dashboard/`](proposed/lrh-work-dashboard/)
+— Proposes a private work dashboard showing the maintainer's workflows,
+nested threads and the Claude Code desktop sessions on each, with lifecycle
+status, next step, and copyable ready replies first, rendered from a versioned
+steward snapshot that the hand-run steward writes now and `lrh steward` writes
+later. Status: `proposed` / `not_started`.
+
 [`proposed/meta-operational-triage-semantics/`](proposed/meta-operational-triage-semantics/)
 — Companion semantics proposal for the LRH meta operational triage dashboard,
 defining action-oriented lane meaning, deterministic precedence, evidence-backed

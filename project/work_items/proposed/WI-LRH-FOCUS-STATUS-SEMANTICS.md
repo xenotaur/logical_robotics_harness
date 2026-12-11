@@ -155,13 +155,11 @@ change.
 
 ## Validation
 
-```bash
-scripts/version tools
-scripts/format --check --diff
-scripts/lint
-scripts/test
-lrh validate
-```
+- `scripts/version tools`
+- `scripts/format --check --diff`
+- `scripts/lint`
+- `scripts/test`
+- `lrh validate`
 
 ## Dependencies / Order
 

@@ -293,7 +293,7 @@ dataset can reach a local MCP server).
 
 - Governing steward design: `project/design/proposals/proposed/lrh-session-steward/00_proposal.md`
 - Delivery: `project/workstreams/proposed/WS-LRH-SESSION-STEWARD.md`
-- Store and runs: `project/work_items/proposed/WI-LRH-STEWARD-STORE-AND-RUNS.md`
+- Store and runs: `project/work_items/resolved/WI-LRH-STEWARD-STORE-AND-RUNS.md`
 - Snapshot principles: `project/design/proposals/proposed/activity-lanes-and-observational-dashboard.md`
 - Later consumers: `project/design/proposals/proposed/lrh-console-local-dogfood/00_proposal.md`, `project/design/proposals/proposed/lrh-serve-operational-triage-mvp/00_proposal.md`
 - Render-and-publish precedent: `src/lrh/skills/lrh-pr-explain/SKILL.md`

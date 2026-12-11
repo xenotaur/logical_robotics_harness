@@ -2,10 +2,10 @@
 execution_id: 2026_12_11_04_26_08_WI_LRH_STEWARD_STORE_AND_RUNS
 prompt_id: PROMPT(WI-LRH-STEWARD-STORE-AND-RUNS:WI_LRH_STEWARD_STORE_AND_RUNS)[2026-12-11T04:06:09+00:00]
 work_item: WI-LRH-STEWARD-STORE-AND-RUNS
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/892
-commit:
+commit: 1a005280374e50e4d62e656f5c481b174fae0354
 created_at: 2026-12-11T04:26:08+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-STORE-AND-RUNS.md

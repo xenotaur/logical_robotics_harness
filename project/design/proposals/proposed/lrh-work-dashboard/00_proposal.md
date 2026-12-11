@@ -71,7 +71,7 @@ emits JSON and skills that keep judgment (`:97-99`). This proposal gives
   repositories (including ones without LRH), and keeps private state. The
   gather → judge → render → private-artifact pattern already exists in
   `/lrh-pr-explain` and `lrh pr-brief gather|render`
-  (`src/lrh/skills/lrh-pr-explain/SKILL.md:27-28`;
+  (`src/lrh/skills/lrh-pr-explain/SKILL.md:24-28`;
   `src/lrh/skills/lrh-pr-explain/references/data-schema.md:1-3`).
 - Sibling repos: None identified. Taurworks (a CLI task switcher) is one of the
   dashboard's threads, not an implementation of it.
@@ -106,7 +106,7 @@ carries manual `pins` (session id → thread). Rationale: threads span
 repositories and include repositories without a control plane, so they can't
 live in any one repo; sidebar groups mix concerns and can't nest; the meta
 workspace excludes agent orchestration today
-(`project/design/meta_control_plane_mvp_spec.md:16-17`). Declared threads exist
+(`project/design/meta_control_plane_mvp_spec.md:17-18`). Declared threads exist
 with or without sessions. The maintainer curates the map; the steward edits it
 only with the maintainer's yes.
 
@@ -260,7 +260,7 @@ one work item at a time:
 4. **D4 `WI-LRH-STEWARD-SNAPSHOT-BUILD`:** `lrh steward snapshot build`.
    Depends on D1, D3 and the workstream's evidence and scan steps.
 5. `/lrh-steward-digest` (workstream step 7) also writes the snapshot and,
-   behind a gate, renders and publishes the dashboard.
+   behind a gate, renders and publishes the dashboard. Depends on D2 and D4.
 
 Phase 1 runs before D2 lands: the hand-run steward writes snapshots to this
 schema and publishes a prototype page that reads its embedded snapshot, which D2

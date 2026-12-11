@@ -21,6 +21,7 @@ related_design:
   - "project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md"
 work_items:
   - WI-LRH-STEWARD-STORE-AND-RUNS
+  - WI-LRH-STEWARD-SNAPSHOT-SCHEMA
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"
   - "lrh steward scan has been validated privately against the nine known cases in PROP-LRH-SESSION-STEWARD Decision 7 (three unapproved actions, three misjudged live sessions, three missed question phrasings) before any skill relies on it for triage"

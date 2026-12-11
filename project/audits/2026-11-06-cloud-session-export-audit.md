@@ -60,11 +60,13 @@ does not guess.
     256 KiB-per-file review threshold
     (<https://claude.com/docs/plugins/pre-submission-checklist>). A bundled
     plugin would be about 270 files: the 74 it has today, about 193 from
-  `src/lrh` outside `src/lrh/skills`, and the three Python modules in
-  `src/lrh/skills` (`__init__.py`, `exporter.py`, `installer.py`). The
-  copy needs those three: `lrh.cli.main` imports `lrh.agent_skills_status` at top level, and that imports `lrh.skills.installer`.
-  It can leave out the rest of `src/lrh/skills`, the skill sources the
-  plugin already carries. No `src/lrh` file exceeds 256 KiB.
+    `src/lrh` outside `src/lrh/skills`, and the three Python modules in
+    `src/lrh/skills` (`__init__.py`, `exporter.py`, `installer.py`). The
+    copy needs those three: `lrh.cli.main` imports
+    `lrh.agent_skills_status` at top level, and that imports
+    `lrh.skills.installer`. It can leave out the rest of `src/lrh/skills`,
+    the skill sources the plugin already carries. No `src/lrh` file
+    exceeds 256 KiB.
 - **Bundling is small.** `src/lrh` is about 2.84 MiB and 287 tracked files (2026-12-10). claude.ai's plugin
   limit is 5,000 files and 200 MB (same doc §5). The only runtime dependency is
   `PyYAML` (`pyproject.toml`), and every CLI command needs it.
@@ -94,10 +96,12 @@ does not guess.
     `pip install "git+https://…"` form, which the taurworks session showed
     can clone LRH, and not a source-archive URL.
 - **The setup-script route drifts.** Setup results under about five minutes
-  are snapshotted and reused until the script changes or about seven days
-  pass (`cloud-environments.md#environment-caching`). The plugin syncs from
+  are snapshotted and reused until the script or allowed hosts change, or
+  the cache expires "after roughly two days"
+  (`cloud-environments.md#environment-caching`, re-read 2026-12-11; an
+  earlier draft said about seven days). The plugin syncs from
   `main` on every merge (doc §5, "Updating"). So a `pip install git+...@main`
-  done by setup can be up to about a week older than the skills that call it.
+  done by setup can be up to about two days older than the skills that call it.
 - **The skill's fallback assumes a checkout.** The "Running `lrh`" section,
   repeated in `lrh-export-claude`, `lrh-export-codex` and
   `lrh-export-antigravity` (renamed from `lrh-codex-export` and
@@ -111,15 +115,18 @@ does not guess.
 
 ### 1.2 Permissions
 
-- **Allow rules skip the classifier, with listed exceptions.** In the
+- **Allow rules skip the classifier, apart from listed cases.** In the
   classifier's decision order, actions matching allow, ask, or deny rules
-  "resolve immediately, with these exceptions". None of the exceptions
-  applies to an `lrh conversation` command: protected-path writes,
-  critical-path removals, `requiresUserInteraction` MCP tools, shell
-  commands with per-command allowed domains, content-matching ask rules
-  (which prompt), symlinked protected writes, and network-path reads
+  "resolve immediately apart from cases such as these". The list is given
+  as examples, not as a complete set. None of the listed cases applies to
+  an `lrh conversation` command: protected-path writes, critical-path
+  removals, `requiresUserInteraction` MCP tools and connectors an
+  organization set to `ask`, shell commands with per-command allowed
+  domains, Claude in Chrome actions, content-matching ask rules (which
+  prompt), symlinked protected writes, network-path reads, and first file
+  transfers to a connector
   (<https://code.claude.com/docs/en/permission-modes.md#how-the-classifier-evaluates-actions>,
-  re-read 2026-11-13; an earlier draft quoted wording the page no longer
+  re-read 2026-12-11; earlier drafts quoted wording the page no longer
   has).
   Ask rules always prompt, even in auto mode
   (<https://code.claude.com/docs/en/auto-mode-config.md#add-a-human-checkpoint>).
@@ -129,6 +136,36 @@ does not guess.
   single-repo sessions, and cloud threads in a project apply none of its
   permission rules, "however many repositories the project has"
   (<https://code.claude.com/docs/en/settings.md#settings-in-cloud-sessions>).
+- **Its allow rules don't apply in a hosted cloud session.** In an
+  Anthropic-hosted environment, the repo's `.claude/settings.json` `allow`
+  rules don't carry over: "These need workspace trust, which the session
+  starts without" (`cloud-environments.md`, What carries over from your
+  setup, re-read 2026-12-11). Project `allow` rules apply only after the
+  workspace trust dialog is accepted, while "`deny` and `ask` rules aren't
+  affected, since they only restrict" (`permissions.md`, Project allow
+  rules and workspace trust). So in a hosted cloud session a repository
+  can make the export prompt, through an `ask` rule, but can't
+  pre-approve it. An earlier draft treated the repo's allow rules as the
+  setup-script route's cloud pre-approval; a substitute review on
+  2026-12-11 corrected that.
+- **A project skill's grant doesn't wait for trust.** "Claude Code applies
+  a project skill's `allowed-tools` even in a `-p` run in a folder you've
+  never trusted" (`skills.md`, Pre-approve tools for a skill). A skill
+  committed to the repository's `.claude/skills/`, which is where
+  `lrh skills install` puts LRH's skills, may therefore carry
+  pre-approval into a cloud session where the repo's allow rules don't.
+  The docs don't say this for cloud sessions specifically, so the probe
+  tests it. An organization's `allowManagedPermissionRulesOnly` setting
+  turns the field off for project skills.
+- **Hosted cloud sessions use server-side review.** In auto mode, a cloud
+  session in an Anthropic-hosted environment asks the server to review
+  the actions the decision order sends for review, in place of Claude
+  Code's own classifier requests. In such a session, read-only shell
+  commands, file edits and sandboxed shell commands also wait for that
+  review (`permission-modes.md`, Server-side classifier review, and step 2
+  of the decision order). Actions that match a rule still resolve at
+  step 1. A probe result of "no review" has to be read with this in
+  mind.
 - **A plugin's `settings.json` can't grant permissions. Its skills can
   pre-approve tools, with caveats.**
   The plugins reference fetched on 2026-11-12 said that in a plugin's
@@ -199,13 +236,16 @@ does not guess.
   a taurworks session. Installing in setup, or shipping a copy in the
   plugin, removes the clone. The second denial was for running the cloned CLI
   against `~/.claude` session data. An exact allow rule for the three
-  commands would skip the classifier for that.
+  commands would skip the classifier for that in a local session in a
+  trusted repository. In a hosted cloud session the repo's allow rules
+  don't apply (above), so only a skill's `allowed-tools` grant could.
 - **The skill's command shape defeats narrow allow rules.** Step 4 wraps the
   export in `( umask 077 \n lrh conversation export-claude-session ... )`. A
   rule like `Bash(lrh conversation export-claude-session *)` is written for a
   plain command. `permissions.md` (Compound commands) lists newlines among
   the command separators and says "Every subcommand must be allowed", and
-  `umask` isn't in the read-only set. So the subshell form isn't covered
+  `umask` isn't among the read-only commands the page lists (the list is
+  given as examples, so this can't be confirmed from the docs alone). So the subshell form isn't covered
   by that rule, or by a plugin skill's `allowed-tools` rule for the
   launcher. The wrapper exists for directories only: the export file is
   already opened `0o600` (`src/lrh/conversations/claude_export.py:180`), but
@@ -279,7 +319,9 @@ does not guess.
   - Requirements: clean git state, a checkout of the same repository, a
     pushed branch, and the same account.
   - Compacted messages "aren't copied".
-  - Whether teleport writes a local transcript file, and under which
+  - "The terminal gets its own copy of the session" (same page, re-read
+    2026-12-11), which suggests a local copy. Whether that copy is a
+    transcript file `export-claude-session` can read, and under which
     session ID, is undocumented.
 - **The desktop app's session Export can't reach cloud sessions today.**
   Export writes a zip with the transcript and metadata, which
@@ -315,8 +357,10 @@ does not guess.
 - **Codex.** `lrh-export-codex` exports through the local Codex app-server's
   `thread/read` (SKILL.md ~line 96). The repo has nothing that exports a
   Codex Cloud task. `/lrh-closeout` mentions a `codex-cloud:` pointer, but no
-  resolver or exporter produces one (`grep codex-cloud: src/lrh` finds
-  nothing in code). This is a bigger gap than Claude's: the transport itself
+  resolver or exporter produces one. `grep codex-cloud: src/lrh` finds the
+  skill docs and one data entry,
+  `src/lrh/conversations/session_links.json:70`, which lists
+  `codex-cloud:task_123` under `reject_pointers`. This is a bigger gap than Claude's: the transport itself
   is missing, not just the setup. The repo already sets the Codex Cloud setup
   convention: run `scripts/develop` at environment setup
   (`src/lrh/assist/templates/request/ci_implement_workflow.md:27`).
@@ -331,8 +375,9 @@ does not guess.
 
 **Make `lrh` already present (CLI bundled in the plugin's `scripts/` and
 called by path, with a setup-script route as well). Make the export
-commands pre-approved: the launcher by the skill's own `allowed-tools`, and
-the setup-script route by exact repository rules. Make the
+commands pre-approved: by the skill's own `allowed-tools` in cloud, for
+both the launcher and the setup-script form, and by exact repository rules
+in local, trusted sessions. Make the
 skill detect cloud and deliver the export instead of trusting the archive.
 Make re-export safe without `--force`.**
 
@@ -360,7 +405,7 @@ Make re-export safe without `--force`.**
      current docs say the classifier can still block a command it lists,
      so in auto mode it may only remove the prompt, not the review.
    - Document a setup-script install pinned to a ref, with the roughly
-     seven-day cache drift stated. It is the route whose commands can be
+     roughly two-day cache drift stated. It is the route whose commands can be
      pre-approved, and the fallback if the probe fails.
 2. **Missing-CLI recovery never discovers or clones on its own.** Replace the
    three copied "Running `lrh`" sections with one shared reference:
@@ -369,38 +414,49 @@ Make re-export safe without `--force`.**
      written in the SKILL.md body exists. The path has to live in each
      SKILL.md, because `references/` files aren't substituted. Outside the
      plugin the placeholder isn't substituted either, so the test fails and
-     the order falls through. It comes before PATH because a setup-script install can lag
-     the plugin by about seven days, and should not shadow the bundle.
+     the order falls through. It comes before PATH because a setup-script
+     install can lag the plugin by about two days, and should not shadow
+     the bundle.
    - Else use `lrh` when it is on PATH.
    - Else stop, and print the exact setup-script line and the docs anchor. A
      one-time bootstrap clone is allowed only as an explicit, separately
      confirmed step, named for what it does (for example "clone LRH into the
      scratchpad"), never hidden behind a read-only-sounding command.
-3. **Permissions: exact allow rules, an ask rule for `--force`, and no
-   subshell.**
+3. **Permissions: skill grants in cloud, exact repository rules locally,
+   an ask rule for `--force`, and no subshell.** (Revised 2026-12-11: a
+   hosted cloud session doesn't apply the repository's allow rules.)
    - CLI: create export and archive directories `0700` itself, so the skill
      can drop the `( umask 077 ... )` wrapper and run plain commands. Both
      routes need this, since neither channel's rules cover the subshell's
      `umask` subcommand.
-   - Publish a settings snippet for client repos' `.claude/settings.json`:
-     allow `lrh conversation current-claude-session-id *`,
+   - Local sessions: publish a settings snippet for client repos'
+     `.claude/settings.json`: allow
+     `lrh conversation current-claude-session-id *`,
      `lrh conversation export-claude-session *` and
      `lrh conversation inspect-export *`, plus an `ask` rule matching
-     `--force`.
+     `--force`. The allow rules apply only once the repository is trusted.
    - `/lrh-config-skills`, or a sibling command, can offer to write the
      snippet, with confirmation.
-   - For the plugin launcher, `lrh-export-claude` declares matching
-     `allowed-tools` rules instead, pending the probe. Once the launcher
-     comes first, the repository rules stop matching, so a team that relied
-     on them loses pre-approval for confirmed runs, which run after the
-     skill grant has cleared.
+   - Hosted cloud sessions: the repo's allow rules don't apply there, but
+     its `ask` rule for `--force` does. Pre-approval can only come from
+     `lrh-export-claude`'s own `allowed-tools`, pending the probe: rules
+     for the three `lrh conversation …` commands, which a project-installed
+     copy (`lrh skills install`) or the plugin copy carries, and, for the
+     plugin launcher, matching launcher rules. In auto mode the classifier
+     may still review them, and the grant covers only a user-typed
+     invocation without `--force`.
+   - Once the launcher comes first, the repository rules stop matching in
+     a local trusted session, so a team that relied on them there loses
+     pre-approval for confirmed runs, which run after the skill grant has
+     cleared.
    - Known limits, stated in the docs:
-     - Multi-repo cloud sessions and cloud threads in a project don't
-       apply the repo's permission rules.
+     - Hosted cloud sessions don't apply the repo's allow rules.
+       Multi-repo cloud sessions and cloud threads in a project don't apply
+       its permission rules at all.
      - A plugin's `settings.json` can't declare permissions.
-     - The rules cover only the `lrh conversation …` form. They don't match
-       the `PYTHONPATH=src python3 -m lrh.cli.main` checkout form, or the
-       plugin launcher's absolute, account-specific path.
+     - The repository rules cover only the `lrh conversation …` form. They
+       don't match the `PYTHONPATH=src python3 -m lrh.cli.main` checkout
+       form, or the plugin launcher's absolute, account-specific path.
 4. **Cloud detection lives in the CLI, not the skill.**
    `current-claude-session-id --format json` gains two metadata-only fields:
    - `cloud_session` (from `CLAUDE_CODE_REMOTE == "true"`)
@@ -459,7 +515,8 @@ Make re-export safe without `--force`.**
 | Option | Why not (or not alone) |
 |---|---|
 | Publish to PyPI | Not published, and publishing is explicitly unsupported (`scripts/publish`). It still drifts from auto-synced skills. Revisit when LRH is published. |
-| Setup script only | Documented and classifier-free. But each environment must configure it, it drifts up to about 7 days behind the snapshot, and nothing helps a user who hasn't set it up. Keep it as the fallback. |
+| Repository allow rules as the cloud pre-approval | They need workspace trust, which a hosted cloud session starts without, so they don't apply there (`cloud-environments.md`). Kept for local, trusted sessions; in cloud only the repo's `ask` rule applies. |
+| Setup script only | Documented and classifier-free. But each environment must configure it, it drifts up to about 2 days behind the snapshot, and nothing helps a user who hasn't set it up. Keep it as the fallback. |
 | Skill does a one-time scratchpad clone and bootstrap | Triggers "Code from External". A read-only-sounding export step would be quietly cloning. Allowed only as an explicit, confirmed, honestly named step. |
 | SessionEnd hook auto-export | 1.5 s default budget, teardown behavior undocumented, and the output would land in the ephemeral container. |
 | Commit exports to a private branch for durability | Violates "never commit exports". |
@@ -473,7 +530,7 @@ Make re-export safe without `--force`.**
 | A folder watcher that files downloads on arrival | A background process moving files silently, and Mac-only. |
 | Ship the CLI in the plugin's top-level `bin/`, on PATH | claude.ai and Cowork won't install a plugin with a top-level `bin/` (§1.1), so the whole plugin would stop reaching cloud sessions. The repo's exporter already refuses one. |
 | Desktop app session Export of the cloud session | None of the 40 most recent sessions the desktop app listed was a cloud session. |
-| Teleport, then export locally | Would skip the download, but compacted messages aren't copied, there are checkout prerequisites, and local transcript storage is undocumented. Probe it. |
+| Teleport, then export locally | Would skip the download, but compacted messages aren't copied, there are checkout prerequisites, and the docs don't say whether the terminal's "own copy" is a transcript file the exporter can read. Probe it. |
 
 ### Open questions for the probe
 
@@ -497,10 +554,13 @@ Make re-export safe without `--force`.**
 - Which of `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_HOST_SESSION_ID`, and
   `CLAUDE_CODE_REMOTE_SESSION_ID` are set in a cloud session? The taurworks
   session showed that `CLAUDE_CODE_SESSION_ID` resolved.
-- Does a narrow `Bash(lrh conversation export-claude-session *)` allow rule
-  actually suppress the classifier there? The test needs a control: the
-  same command run in auto mode without the rule must be denied first, or
-  a pass shows nothing.
+- The docs say a repo's allow rules don't apply in a hosted cloud
+  session. Does a narrow `Bash(lrh conversation export-claude-session *)`
+  rule in `.claude/settings.json` indeed have no effect there, and does
+  the same rule in a project skill's `allowed-tools` run the command
+  without a denial? The test needs a control: the same command run in
+  auto mode without either must be denied first, or a pass shows
+  nothing.
 - Does `claude --teleport` write a complete local transcript under
   `~/.claude/projects/`, and under which session ID? If it does, exporting
   locally after teleport skips the download.

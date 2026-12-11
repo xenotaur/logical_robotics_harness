@@ -28,10 +28,11 @@ Make `/lrh-export-claude` work in Claude Code cloud sessions
 - `lrh` is already present when the skill runs. A copy ships inside the
   plugin, which skills call by path through `${CLAUDE_PLUGIN_ROOT}`, and a
   setup-script install is the other route.
-- The export commands can be pre-approved: the plugin launcher by
-  `lrh-export-claude`'s own `allowed-tools`, pending a probe, and the
-  setup-script route's `lrh conversation …` commands by exact allow rules
-  in the repository.
+- The export commands can be pre-approved. In cloud, where a repository's
+  allow rules don't apply, that comes from `lrh-export-claude`'s own
+  `allowed-tools`, pending a probe, for both the plugin launcher and the
+  setup-script `lrh conversation …` form. In a local, trusted session,
+  exact repository allow rules also cover the setup-script form.
 - The CLI reports whether the session is a cloud session.
 - In a cloud session the skill writes the export straight to a location
   the session can deliver from, and offers it for download.
@@ -125,8 +126,8 @@ Options considered:
 - **A setup script only.** It's documented, and the classifier never sees
   it: setup runs before Claude Code launches, and `github.com` and
   `pypi.org` are on the default allowlist. But every environment has to
-  configure it. Its snapshot cache lasts about seven days, so the CLI can
-  lag the skills by up to a week. And it does nothing for a user who hasn't
+  configure it. Its snapshot cache expires after roughly two days, so the
+  CLI can lag the skills by up to about two days. And it does nothing for a user who hasn't
   set it up.
 - **The skill clones and bootstraps LRH itself.** This triggers the
   classifier's "Code from External" denial. It also turns an export command
@@ -218,19 +219,20 @@ Options considered:
 
   The launcher comes before `lrh` on PATH because it ships from the same
   commit as the plugin's skills, while a setup-script install can lag them
-  by up to about seven days. Putting PATH first would let that stale
+  by up to about two days. Putting PATH first would let that stale
   install shadow the bundle and undo Decision 1. Because the launcher is
   called by path, not found on PATH, skill text controls this order. The
   order has two costs:
   - In a desktop session with the plugin enabled, the launcher also beats
     a newer local install.
-  - A team with the synced plugin, a setup-script `lrh` and the published
-    repository allow rules loses pre-approval for confirmed runs. Those
-    rules match only `lrh conversation …`, so once the skill picks the
-    launcher they never fire. A model-initiated or `--force` run waits for
-    the user's reply, which clears the skill grant, so in auto mode it
-    goes to the classifier. Before the bundle, the repository rule covered
-    it.
+  - In a local session in a trusted repository, a team with the plugin,
+    an `lrh` on PATH and the published repository allow rules loses
+    pre-approval for confirmed runs. Those rules match only
+    `lrh conversation …`, so once the skill picks the launcher they never
+    fire. A model-initiated or `--force` run waits for the user's reply,
+    which clears the skill grant, so in auto mode it goes to the
+    classifier. In a hosted cloud session this cost doesn't arise: the
+    repository's allow rules don't apply there either way.
 
   `WI-PLUGIN-BUNDLED-CLI` confirms or revises the order and records both
   trade-offs.
@@ -249,6 +251,15 @@ Facts this decision rests on (sources in the audit, §1.2):
 - Cloud sessions read only the repository's `.claude/settings.json`, and
   only in single-repo sessions. Cloud threads in a project apply none of
   its permission rules.
+- In an Anthropic-hosted cloud session, the repository's `allow` rules
+  don't apply at all: they need workspace trust, "which the session starts
+  without" (`cloud-environments.md`). Its `deny` and `ask` rules still
+  apply.
+- A project skill's `allowed-tools` applies "even in a `-p` run in a
+  folder you've never trusted" (`skills.md`). Whether that holds in a
+  cloud session isn't stated, so the probe tests it.
+- Hosted cloud sessions in auto mode use server-side classifier review,
+  which also reviews read-only commands; rule matches still resolve first.
 - A plugin's `settings.json` can't declare permissions, but a skill's
   `allowed-tools` frontmatter can. It pre-approves the listed tools
   without a prompt, and the grant clears when the user sends a message
@@ -280,7 +291,7 @@ Options considered:
   it plausibly also works in multi-repo sessions and project threads. Its
   documented effect is no prompt; in auto mode the classifier may still
   review the command, so it may not prevent a classifier denial. It
-  applies only during the turn that invokes the skill, so it covers a
+  clears when the user sends a message after the invoking turn ends, so it covers a
   user-typed invocation without `--force`, and not a run that waits for
   confirmation.
 - **A repository allow rule for the launcher's path, with a wildcard for
@@ -291,9 +302,15 @@ Options considered:
 - **`autoMode.environment` trusted sources.** Not read from project
   settings, and user settings don't reach cloud sessions.
 - **Exact allow rules in the client repository's `.claude/settings.json`.**
-  Chosen for the setup-script route.
+  Chosen for local sessions in a trusted repository. They don't apply in a
+  hosted cloud session, so they can't be the cloud channel.
+- **`allowed-tools` rules for the `lrh conversation …` form in
+  `lrh-export-claude` itself.** Chosen for the setup-script route in
+  cloud, pending the probe. A project-installed copy of the skill
+  (`lrh skills install` into `.claude/skills/`) and the plugin copy both
+  carry them. Same scope and classifier caveat as the launcher rules.
 
-**Chosen: two channels, one per route.**
+**Chosen: skill grants in cloud, plus repository rules locally.**
 
 - **Both routes: plain commands.** The CLI creates export and archive
   directories with mode 0700. Today `claude_export.py:144` uses a plain
@@ -301,8 +318,8 @@ Options considered:
   directories. The skill then drops the subshell and runs one plain
   command. Claude Code splits compound commands on newlines, and "Every
   subcommand must be allowed" (`permissions.md`, Compound commands).
-  `umask` isn't in the read-only set, so neither route's rules would
-  cover the subshell form. `WI-EXPORT-ALLOWLIST-READY` makes this change,
+  `umask` isn't among the read-only commands the docs list, so no rule
+  or grant here would cover the subshell form. `WI-EXPORT-ALLOWLIST-READY` makes this change,
   and `WI-PLUGIN-BUNDLED-CLI` depends on it.
 - **Plugin launcher route:** `lrh-export-claude` declares `allowed-tools`
   rules for exactly three commands:
@@ -324,15 +341,27 @@ Options considered:
     confirms that a rule of this shape matches and survives cloud auto
     mode. The shape is an interpreter, an absolute path and a trailing
     ` *`, and auto mode drops "wildcarded interpreters".
-- **Setup-script route:** publish an exact-rule settings snippet:
+- **Setup-script route:**
 
-  - **Snippet:** allow `lrh conversation current-claude-session-id *`,
+  - **Cloud:** `lrh-export-claude` also declares `allowed-tools` rules for
+    `lrh conversation current-claude-session-id *`,
     `lrh conversation export-claude-session *` and
-    `lrh conversation inspect-export *`, plus an `ask` rule for `--force`.
+    `lrh conversation inspect-export *`. `WI-EXPORT-ALLOWLIST-READY` adds
+    them once the probe shows that a project skill's or the plugin skill's
+    grant holds in a hosted cloud session. The grant's scope and the
+    classifier caveat are the same as for the launcher rules.
+  - **Local, trusted repository:** publish an exact-rule settings snippet
+    with the same three allow rules, plus an `ask` rule for `--force`.
     `/lrh-config-skills`, or a sibling command, may offer to write it, with
     confirmation.
+  - The `ask` rule for `--force` applies in hosted cloud sessions too,
+    since `ask` rules don't need workspace trust.
 - **Docs:** state the snippet's limits:
-  - Multi-repo sessions, and cloud threads in a project, still prompt.
+  - Its allow rules apply only in a trusted repository. A hosted cloud
+    session doesn't apply them, so there the skill's own grant is the
+    only pre-approval.
+  - Multi-repo sessions, and cloud threads in a project, apply none of
+    its rules.
   - It covers only the `lrh conversation …` form, which is the
     setup-script route. Inside an LRH checkout, Decision 2 runs
     `PYTHONPATH=src python3 -m lrh.cli.main …`, which these rules don't
@@ -475,8 +504,9 @@ Options considered:
   - It needs a clean checkout of the same repository, a pushed branch, and
     the same account.
   - Compacted messages "aren't copied".
-  - Whether it writes a local transcript file, and under which session ID,
-    is undocumented.
+  - The docs say "The terminal gets its own copy of the session", but not
+    whether that copy is a transcript file the exporter can read, or under
+    which session ID.
 
   Added to `WI-CLOUD-SESSION-PROBE`.
 - **The desktop app's session Export.** Not viable now. None of the 40 most
@@ -544,9 +574,11 @@ Open Questions.
    - whether `python3 >= 3.11` and PyYAML are present;
    - which of `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_HOST_SESSION_ID` and
      `CLAUDE_CODE_REMOTE_SESSION_ID` are set;
-   - whether a narrow `lrh conversation …` allow rule actually skips the
-     classifier, tested against a command the classifier denies without the
-     rule;
+   - whether a narrow `lrh conversation …` allow rule in the repository
+     has no effect in a hosted cloud session, as the docs say, and whether
+     the same rule in a project skill's `allowed-tools` skips the
+     classifier, tested against a command the classifier denies without
+     either;
    - whether teleporting the session writes a complete local transcript
      that `export-claude-session` can read, and under which session ID.
 
@@ -554,11 +586,14 @@ Open Questions.
 2. **`WI-LRH-CLI-RESOLUTION-REFERENCE`** — independent. One shared
    CLI-resolution reference for the three export skills, the stop-with-remedy
    path, and setup-script docs that state the cache drift.
-3. **`WI-EXPORT-ALLOWLIST-READY`** — independent:
+3. **`WI-EXPORT-ALLOWLIST-READY`** — after the probe:
    - CLI creates directories with mode 0700;
    - the skill drops the subshell;
-   - the allow/ask settings snippet, optionally offered by
-     `/lrh-config-skills`.
+   - the allow/ask settings snippet for local, trusted sessions,
+     optionally offered by `/lrh-config-skills`;
+   - `allowed-tools` rules for the `lrh conversation …` form, for cloud,
+     if the probe showed a skill grant holds there, kept out of the Codex
+     and Antigravity copies.
 4. **`WI-EXPORT-REFRESH-AND-STALENESS`** — independent. Recorded render
    options in the manifest, the `--refresh` mode, and the stale-export
    checks in closeout and work-remains. The checks read `cloud_session`
@@ -619,9 +654,12 @@ follow-up once it exists.
 - Is `${CLAUDE_PLUGIN_ROOT}` substituted in a synced plugin's skill text in
   cloud sessions, and does the bundled script run there? (The probe answers
   this; Decision 1 depends on it.)
-- Does the skill's own `allowed-tools` grant for the launcher hold in cloud
-  auto mode, and does the classifier still review the command? (The probe
-  answers this; Decision 3's plugin route depends on it. The docs say the
+- Does a skill's own `allowed-tools` grant hold in a hosted cloud session,
+  for the plugin launcher and, in a project-installed or plugin copy, for
+  the `lrh conversation …` form, and does the server-side classifier still
+  review the command? The repository's allow rules don't apply there, so
+  this is the only cloud pre-approval channel. (The probe
+  answers this; Decision 3's cloud channels depend on it. The docs say the
   classifier can block a command `allowed-tools` lists, and list only
   local sessions for skills synced from the account.)
 - Should `lrh-export-claude` re-invoke itself after a confirmation, so

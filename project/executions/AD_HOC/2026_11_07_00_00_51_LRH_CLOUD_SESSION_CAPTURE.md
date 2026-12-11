@@ -303,6 +303,50 @@ with no conflicts, so citations match the merged tree:
 
 No code, skill, or documentation behavior changed.
 
+Tenth review fixes, 2026-12-11: a ninth `/lrh-confirm-fixes` run found no
+open threads and green CI at `7d7b3c4d`. Its substitute self-review
+(record `2026_12_11_05_33_28_LRH_CLOUD_SESSION_CAPTURE_SELFREVIEW`) found
+one blocking issue and five non-blocking ones. The user chose to fix all
+six:
+
+- **Repository allow rules in hosted cloud (blocking).** The design treated
+  the client repository's exact allow rules as the setup-script route's
+  cloud pre-approval. `cloud-environments.md` (What carries over) says a
+  repository's `allow` rules don't carry over to an Anthropic-hosted
+  session because they need workspace trust, and `permissions.md` says
+  `ask` and `deny` rules aren't affected. Pre-approval is now split by
+  where the session runs. In hosted cloud it comes only from
+  `lrh-export-claude`'s own `allowed-tools`: the launcher rules
+  (`WI-PLUGIN-BUNDLED-CLI`) and new rules for the exact
+  `lrh conversation …` commands (`WI-EXPORT-ALLOWLIST-READY`, now
+  depending on the probe). `skills.md` says a project skill's
+  `allowed-tools` applies even in a never-trusted folder. Locally, in a
+  trusted repository, the published snippet still works. Decision 2's
+  second trade-off is now local-only. The probe now expects the
+  repository rule to have no effect, and adds a project-skill test (skill
+  F) against the same control.
+- **Cache window.** "About seven days" became "roughly two days"
+  everywhere, matching the current `cloud-environments.md`.
+- **Grant wording.** `WI-PLUGIN-BUNDLED-CLI` and the proposal now quote
+  the current text: the grant clears when the user sends a message after
+  the invoking turn ends.
+- **Decision-order quote.** The audit now quotes "apart from cases such
+  as these" and treats the list as non-exhaustive, with the newly listed
+  cases.
+- **Server-side review.** The audit, the proposal's facts and the probe
+  now note that hosted cloud sessions in auto mode have the server review
+  actions, including read-only commands. The probe records whether that
+  happened, so a "no review" result can be read correctly.
+- **Nits.** Audit list indentation fixed. The `codex-cloud:` grep claim now
+  names the one data entry, `session_links.json:70` under
+  `reject_pointers`. Teleport text quotes "The terminal gets its own copy
+  of the session" and keeps the file question open. `umask` is described
+  as missing from the docs' example list, not from a definitive set.
+
+The PR description now says ten substitute self-reviews, and reports the
+pre-existing `OWNER_NOT_IN_CONTRIBUTORS` warning from `main`. No code,
+skill, or documentation behavior changed.
+
 # Validation
 
 - `lrh validate`: 0 errors, 0 warnings, after the proposal and again after

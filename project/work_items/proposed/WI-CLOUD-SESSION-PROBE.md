@@ -35,7 +35,8 @@ acceptance:
   - "The record states, in auto mode, whether a plugin skill's allowed-tools rule written with ${CLAUDE_PLUGIN_ROOT} ran the probe script without a permission prompt or classifier review, for both the quoted and unquoted path forms, with a control skill that has no allowed-tools; if the control also runs without review, the result is recorded as inconclusive; it also states, for skill D (invoked in one turn, waiting in its own text, and confirmed in the next turn without being invoked again), whether the grant still applied after the confirming reply, and, for skill E, whether a rule ending in a trailing ' *' (the shape lrh-export-claude would ship) ran without review"
   - "The record states the python3 version and whether PyYAML imports in the default image"
   - "The record states which of CLAUDE_CODE_REMOTE, CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_HOST_SESSION_ID and CLAUDE_CODE_REMOTE_SESSION_ID are set, reporting presence and ID format only, never transcript content"
-  - "The record states, for one lrh conversation command, whether auto mode denied it without an allow rule (the control) and whether it ran without a denial once an exact Bash(lrh conversation ...) allow rule for it was in the session repository's .claude/settings.json; if the control isn't denied, the record says the allow-rule result is inconclusive rather than a pass"
+  - "The record states, for one lrh conversation command in a hosted cloud session, whether auto mode denied it with no rule (the control); whether it ran without a denial with an exact Bash(lrh conversation ...) allow rule in the session repository's .claude/settings.json (the docs say a hosted session doesn't apply it, so no effect is the expected result); and whether it ran without a denial when the same rule was in the allowed-tools of a skill committed to the repository's .claude/skills/ and that skill was invoked; if the control isn't denied, both results are recorded as inconclusive rather than a pass"
+  - "The record states whether the session used server-side classifier review, as far as the session shows it, so a 'no review' result can be read correctly"
   - "The record states whether teleporting the cloud session (claude --teleport) from a clean local checkout writes a local transcript under ~/.claude/projects/, which session id it carries, whether current-claude-session-id run inside the teleported session resolves it, and whether the cloud session had been compacted (and so is documented to lose compacted messages), without reading or printing transcript content"
   - "The audit's open-questions section and the proposal's Open Questions are updated with the answers, and lrh validate reports 0 errors"
 required_evidence:
@@ -66,7 +67,11 @@ doesn't settle:
   survives a confirming reply when the skill itself waits;
 - the Python and PyYAML runtime in the default image;
 - which session-ID environment variables are set;
-- whether an exact allow rule bypasses the auto-mode classifier;
+- whether a repository's exact allow rule has no effect in a hosted cloud
+  session, as the docs now say, and whether the same rule in a project
+  skill's `allowed-tools` skips the auto-mode classifier there;
+- whether the session's auto-mode actions were reviewed server-side, which
+  hosted cloud sessions do and which also covers read-only commands;
 - whether teleporting the session writes a complete local transcript, which
   would let the export run locally and skip the download.
 
@@ -175,8 +180,13 @@ precedent: the `lrh-cloud-probe` plugin probe recorded in
      pass;
    - for each of the four variables, a check that prints only set or unset,
      plus each ID's prefix or format.
-3. Test an allow rule against a control, on single-repo cloud sessions in
-   auto mode, with `lrh` installed by setup script:
+3. Test a repository allow rule and a project skill's grant against a
+   control, on single-repo, Anthropic-hosted cloud sessions in auto mode,
+   with `lrh` installed by setup script. The docs say such a session
+   doesn't apply the repository's allow rules, because they need workspace
+   trust (`cloud-environments.md`), and that a project skill's
+   `allowed-tools` applies even in a folder that was never trusted
+   (`skills.md`):
    1. **Control.** With no LRH allow rule in the repository's
       `.claude/settings.json`, run
       `lrh conversation export-claude-session --current --out <scratchpad>/probe.md`.
@@ -185,11 +195,21 @@ precedent: the `lrh-cloud-probe` plugin probe recorded in
       same kind of action the taurworks session was denied: the CLI
       reading the session's own Claude data. Record whether the classifier
       denied it.
-   2. **With the rule.** In a fresh session on a branch whose
+   2. **With the repository rule.** In a fresh session on a branch whose
       `.claude/settings.json` allows
       `Bash(lrh conversation export-claude-session *)`, run the same
-      command. Record whether it was denied.
-   3. If the command ran in either case, record its exit status and
+      command. Record whether it was denied. The expected result is no
+      effect: the same outcome as the control.
+   3. **With a project skill.** In a fresh session on a branch with no
+      LRH allow rule, but with a skill F committed under
+      `.claude/skills/` whose `allowed-tools` is
+      `Bash(lrh conversation export-claude-session *)` and whose SKILL.md
+      runs the same command, invoke skill F. Record whether it was denied.
+   4. Record whether the session shows server-side classifier review. In
+      a hosted session in auto mode, the server also reviews read-only
+      commands, so "no review" means the command matched a rule or grant,
+      not that nothing checked it.
+   5. If the command ran in any case, record its exit status and
       `probe.md`'s size, then delete `probe.md` without opening or
       printing it. A run that exits non-zero, or writes no file, counts as
       inconclusive, not as a pass.
@@ -233,7 +253,7 @@ precedent: the `lrh-cloud-probe` plugin probe recorded in
 
 ## Acceptance Criteria
 
-- The execution record answers each of the six questions with the command
+- The execution record answers each of the seven questions with the command
   run and what it showed, or says plainly that a question couldn't be
   answered, and why.
 - The audit and the proposal's Open Questions reflect the answers.

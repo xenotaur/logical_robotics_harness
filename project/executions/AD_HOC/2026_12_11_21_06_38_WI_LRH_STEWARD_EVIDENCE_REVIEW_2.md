@@ -2,10 +2,10 @@
 execution_id: 2026_12_11_21_06_38_WI_LRH_STEWARD_EVIDENCE_REVIEW_2
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_EVIDENCE_REVIEW_2)[2026-12-11T21:06:24+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_11_05_48_34_WI_LRH_STEWARD_EVIDENCE
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/896
-commit:
+commit: 77ba9fbf5a6a0aef78177149c23819385ff7130e
 created_at: 2026-12-11T21:06:38+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/896

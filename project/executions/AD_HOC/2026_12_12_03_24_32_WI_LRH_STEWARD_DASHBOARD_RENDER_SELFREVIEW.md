@@ -3,8 +3,8 @@ execution_id: 2026_12_12_03_24_32_WI_LRH_STEWARD_DASHBOARD_RENDER_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_DASHBOARD_RENDER_SELFREVIEW)[2026-12-12T03:24:32+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
-pr:
+rerun_of: 2026_12_12_03_28_35_WI_LRH_STEWARD_DASHBOARD_RENDER
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/905
 commit:
 created_at: 2026-12-12T03:24:32+00:00
 agent: claude_app

@@ -177,10 +177,13 @@ The dependency-map routes and the
     second command is just `lrh meta set <name> --project-dir project`.
   - If a file sits at `<repo>/project`, or a symlink that is broken, leads
     outside the checkout, or cannot be resolved (a symlink loop), `lrh
-    project init` cannot create a usable directory there, so only `lrh meta set <name> --project-dir DIR` is
-    offered. The message names what is in the way and says to move it aside
-    before initializing. When the project directory itself is that file,
-    the message says it exists but is not a directory.
+    project init` cannot create a usable directory there, so only `lrh meta
+    set <name> --project-dir DIR` is offered. The message names what is in
+    the way and says to move it aside before initializing. When the project
+    directory itself is that file, the message says it exists but is not a
+    directory. A symlink loop is handled this way only for a record without
+    an explicit `project_dir`; a record whose explicit `project_dir` is a
+    symlink loop is not yet handled by these routes.
   - A record whose explicit `project_dir` resolves outside the checkout,
     for example through such a symlink, is reported as having no local
     checkout instead, because the Meta registry does not resolve a project

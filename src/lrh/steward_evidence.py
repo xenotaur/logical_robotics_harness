@@ -125,7 +125,22 @@ def collect(
     request: EvidenceRequest, *, fetch: bool = True, gh: GhRunner | None = None
 ) -> dict:
     """Gather evidence for one session. Failures are recorded, never raised."""
-    return _Collector(request, fetch=fetch, gh=gh or default_gh_runner).run()
+    try:
+        return _Collector(request, fetch=fetch, gh=gh or default_gh_runner).run()
+    except Exception as err:  # noqa: BLE001 - one entry must never abort a batch
+        return {
+            "session_id": request.session_id,
+            "folder": request.folder,
+            "branch": request.branch,
+            "folder_status": "error",
+            "errors": [
+                {
+                    "step": "collect",
+                    "category": "internal",
+                    "message": f"{type(err).__name__}: {err}",
+                }
+            ],
+        }
 
 
 class _GitFailure(Exception):
@@ -139,7 +154,11 @@ class _Collector:
         self.request = request
         self.fetch = fetch
         self.gh = gh
-        self.folder = pathlib.Path(request.folder).expanduser()
+        self.folder = pathlib.Path(request.folder)
+        try:
+            self.folder = self.folder.expanduser()
+        except RuntimeError:
+            pass  # "~nouser/..." stays literal and is reported as missing
         self.errors: list[dict] = []
         self.default_branch: str | None = None
 
@@ -150,12 +169,17 @@ class _Collector:
     ) -> subprocess.CompletedProcess:
         env = dict(os.environ)
         env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+        if "GIT_SSH_COMMAND" not in env and "GIT_SSH" not in env:
+            # Never let ssh prompt for a passphrase or host key mid-sweep.
+            env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes"
         try:
             return subprocess.run(
                 ["git", "-C", str(self.folder), *args],
                 check=False,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 env=env,
                 timeout=timeout,
                 stdin=subprocess.DEVNULL,
@@ -216,6 +240,9 @@ class _Collector:
             return func()
         except _GitFailure as err:
             self._record_error(name, err.category, str(err))
+            return {"status": "error"}
+        except Exception as err:  # noqa: BLE001 - record, keep the other steps
+            self._record_error(name, "internal", f"{type(err).__name__}: {err}")
             return {"status": "error"}
 
     def _folder_status(self) -> str:
@@ -329,6 +356,23 @@ class _Collector:
         ]
         base = {"searched_repository": repository}
         if not candidates:
+            foreign = sorted(
+                {
+                    str(item.get("url"))
+                    for item in payload
+                    if isinstance(item, dict)
+                    and item.get("headRefName") == self.request.branch
+                    and _url_repository(item.get("url")) != repository.lower()
+                }
+            )
+            if foreign:
+                # e.g. a renamed or transferred repository: gh followed a
+                # redirect. Never matched, but say why.
+                self._record_error(
+                    "pr",
+                    "repository_redirect",
+                    "gh returned PRs outside " + repository + ": " + ", ".join(foreign),
+                )
             return {"status": "no_pr", **base}
         if len(candidates) > 1:
             return {"status": "ambiguous_pr", **base, "candidates": candidates}
@@ -385,7 +429,13 @@ class _Collector:
             return {"status": "default_branch_unknown"}
         ref = self._default_ref()
         listing = self._git_ok(
-            "ls-tree", "-d", "--name-only", ref, "--", "project/executions"
+            "ls-tree",
+            "-d",
+            "--full-tree",
+            "--name-only",
+            ref,
+            "--",
+            "project/executions",
         )
         if not listing or not listing.strip():
             return {"status": "not_lrh_project", "ref": ref}
@@ -393,13 +443,14 @@ class _Collector:
             return {"status": "no_pr", "ref": ref, "items": []}
         grep = self._git(
             "grep",
+            "--full-name",
             "-l",
             "-F",
             "-e",
-            f"pr: {pr['url']}",
+            pr["url"],
             ref,
             "--",
-            "project/executions",
+            ":(top)project/executions",
         )
         if grep.returncode not in (0, 1):
             raise _GitFailure(

@@ -217,12 +217,16 @@ What it checks, in order:
 3. **PR.** `gh pr list --repo <owner/name> --head <branch> --state all`.
    Only PRs whose URL is in that repository and whose head is that branch
    count, so a PR with the same number in another repository can never
-   match. `pr.status` is `matched`, `no_pr`, `ambiguous_pr` (with
+   match. If gh returns PRs only from another repository (for example after
+   a rename or transfer), nothing matches and a `repository_redirect` error
+   explains why. `pr.status` is `matched`, `no_pr`, `ambiguous_pr` (with
    `candidates`), `refused`, `not_checked` or `error`.
 4. **Execution records.** On `origin/<default>`, not the working tree:
-   records under `project/executions/` whose frontmatter `pr:` equals the
-   matched PR's URL, with their `status`. `records.status` is `ok`,
-   `no_pr`, `not_lrh_project` (no `project/executions/`) or
+   records under the repository root's `project/executions/` (also when the
+   folder is a subdirectory) whose frontmatter `pr:` equals the matched PR's
+   URL, quoted or not, with their `status`. `records.status` is `ok`,
+   `no_pr` (no single matched PR: `no_pr`, `ambiguous_pr`, `refused` or
+   `error`), `not_lrh_project` (no `project/executions/`) or
    `default_branch_unknown`.
 5. **Worktree.** Counts of modified and untracked paths, the current branch,
    and `on_branch` (whether the worktree is still on the reported branch).
@@ -256,7 +260,9 @@ into another branch, is never reported as on the default branch.
 
 Evidence never changes the inspected checkout's working tree, index or
 branches. Every git call sets `GIT_OPTIONAL_LOCKS=0` and
-`GIT_TERMINAL_PROMPT=0`, and status runs as `git --no-optional-locks
+`GIT_TERMINAL_PROMPT=0`, and, unless you set `GIT_SSH_COMMAND` or
+`GIT_SSH` yourself, `GIT_SSH_COMMAND="ssh -o BatchMode=yes"` so ssh never
+prompts. Status runs as `git --no-optional-locks
 status`. The fetch runs as `git fetch --no-auto-maintenance
 --no-write-commit-graph origin`: it updates remote-tracking refs and writes
 the fetched objects and `FETCH_HEAD`, and nothing else. `--no-fetch` skips
@@ -267,14 +273,19 @@ it; the result's `fetched` field says whether it ran.
 A failure on one session (gh authentication, network, a git error) is
 recorded in that session's `errors` list as `{step, category, message}` and
 never stops the batch. gh failures keep `gh`'s own categories (`network`,
-`authentication`, `api`, `command`). Exit `0` when every session produced a
+`authentication`, `api`, `command`); other categories are `git`, `timeout`,
+`input`, `repository_redirect` and `internal` (an unexpected failure,
+recorded rather than raised; if it escapes every step, the entry has
+`folder_status: error`). The `gh` calls themselves have no timeout. Exit `0` when every session produced a
 result, even with negative findings; `2` for usage or input-file errors.
 
 JSON fields per session: `session_id`, `folder`, `branch`, `folder_status`,
 `repository` (`name`, `source`, `folder_repository`, `origin_status`,
-`mismatch`), `fetched`, `pr` (`status`, `searched_repository`, and for a
-match `number`, `url`, `state`, `merged_at`, `merge_commit`, `base`, `head`,
-`head_oid`, `source`), `default_branch`, `records` (`status`, `ref`,
+`mismatch`), `fetched`, `pr` (`status`, `searched_repository`, `reason` for
+`not_checked` and `refused`, `requested_pr` for a refused `--pr`,
+`candidates` for `ambiguous_pr`, and for a match `number`, `url`, `state`,
+`merged_at`, `merge_commit`, `base`, `head`, `head_oid`, `source`, plus
+`head_mismatch` with `--pr`), `default_branch`, `records` (`status`, `ref`,
 `items[]` of `path` and `status`), `worktree` (`status`, `modified`,
 `untracked`, `current_branch`, `on_branch`), `branch_content` (`status`,
 `default_ref`, `tip_ref`, `tip`, `unique_commits`, `covered_by_merged_pr`,

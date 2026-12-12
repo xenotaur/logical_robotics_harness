@@ -13,6 +13,7 @@ _GIT_ENV = {
     "GIT_COMMITTER_NAME": "Test",
     "GIT_COMMITTER_EMAIL": "test@example.invalid",
     "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": os.devnull,
 }
 
 
@@ -97,7 +98,7 @@ class RepoFixture:
                 f"---\nstatus: in_progress\npr: https://github.com/{repo}/pull/70\n---\n"
             )
             (records / "c_seven_review.md").write_text(
-                f"---\nstatus: 'in_progress'\npr: https://github.com/{repo}/pull/7\n---\n"
+                f"---\nstatus: 'in_progress'\npr: \"https://github.com/{repo}/pull/7\"\n---\n"
             )
         _git(self.work, "add", "-A")
         _git(self.work, "commit", "-q", "-m", "base")
@@ -232,7 +233,9 @@ class PrMatchingTest(EvidenceTestBase):
         self.assertIn("o/lrh", gh.calls[0])
         # Even if gh ignored --repo, a PR from another repository is dropped.
         leaky = FakeGh({"o/lcats": [lcats_pr]}, ignore_repo=True)
-        self.assertEqual(self.collect(leaky)["pr"]["status"], "no_pr")
+        result = self.collect(leaky)
+        self.assertEqual(result["pr"]["status"], "no_pr")
+        self.assertEqual(result["errors"][0]["category"], "repository_redirect")
 
     def test_explicit_pr_from_another_repository_is_refused(self) -> None:
         self.lrh.feature_branch()
@@ -291,6 +294,44 @@ class RecordsTest(EvidenceTestBase):
                 },
             ],
         )
+
+    def test_records_from_a_subdirectory_folder(self) -> None:
+        self.lrh.feature_branch()
+        sub = self.lrh.work / "project"
+        gh = FakeGh({"o/lrh": [_pr("o/lrh", 7, "feat", state="OPEN")]})
+        records = self.collect(gh, folder=sub)["records"]
+        self.assertEqual(records["status"], "ok")
+        self.assertEqual(len(records["items"]), 2)
+
+    def test_undecodable_record_does_not_abort_the_batch(self) -> None:
+        self.lrh.feature_branch()
+        bad = self.lrh.work / "project/executions/AD_HOC/d_bad.md"
+        bad.write_bytes(
+            b"---\nstatus: caf\xe9\npr: https://github.com/o/lrh/pull/7\n---\n"
+        )
+        _git(self.lrh.work, "add", "-A")
+        _git(self.lrh.work, "commit", "-q", "-m", "bad record")
+        _git(self.lrh.work, "push", "-q", "origin", "feat:main")
+        gh = FakeGh({"o/lrh": [_pr("o/lrh", 7, "feat", state="OPEN")]})
+        requests = [
+            steward_evidence.EvidenceRequest(folder=str(self.lrh.work), branch="feat"),
+            steward_evidence.EvidenceRequest(folder="~nosuchuser_x/y", branch="feat"),
+        ]
+        results = steward_evidence.collect_batch(requests, fetch=True, gh=gh)
+        self.assertEqual(results[0]["records"]["status"], "ok")
+        self.assertEqual(len(results[0]["records"]["items"]), 3)
+        self.assertEqual(results[1]["folder_status"], "folder_missing")
+
+    def test_internal_failure_is_recorded(self) -> None:
+        self.lrh.feature_branch()
+
+        def broken(argv):
+            raise ValueError("boom")
+
+        result = self.collect(broken)
+        self.assertEqual(result["pr"]["status"], "error")
+        self.assertEqual(result["errors"][0]["category"], "internal")
+        self.assertEqual(result["worktree"]["status"], "ok")
 
     def test_records_ignore_the_working_tree(self) -> None:
         self.lrh.feature_branch()

@@ -217,6 +217,8 @@ class StewardEvidenceCliTest(unittest.TestCase):
             GIT_AUTHOR_EMAIL="t@example.invalid",
             GIT_COMMITTER_NAME="T",
             GIT_COMMITTER_EMAIL="t@example.invalid",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_NOSYSTEM="1",
         )
         for args in (
             ["init", "-q", "-b", "feat", str(self.work)],

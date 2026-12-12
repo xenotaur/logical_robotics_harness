@@ -66,6 +66,7 @@ where = ["src"]
 ]
 "lrh.skills" = ["**/*.md"]
 "lrh.pr_brief" = ["templates/*.html"]
+"lrh.steward_dashboard" = ["templates/*.html"]
 "lrh.conversations" = ["session_links.json"]
 
 

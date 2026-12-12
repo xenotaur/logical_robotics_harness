@@ -1,0 +1,119 @@
+<title>{{TITLE}}</title>
+<style>
+/* lrh steward work dashboard. One reading column: counts, then Needs you,
+   the thread tree, and the smaller lists. No external resources: system
+   fonts only, no images, no remote scripts or styles. Status is always a
+   text label plus a shape; colour only reinforces it. */
+:root {
+  --bg: #f5f6f7; --surface: #ffffff; --sunken: #eceef1; --ink: #1b2229; --muted: #5d6874;
+  --line: #d8dde3; --accent: #1f5fae; --accent-soft: #e1ebf7;
+  --warn: #8a4b00; --warn-soft: #fbecd6; --ok: #1d7a3a; --wait: #8a2f9a;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1317; --surface: #171c22; --sunken: #1e252c; --ink: #e3e8ee; --muted: #98a4b0;
+    --line: #2b343e; --accent: #79aef0; --accent-soft: #1b2a3d;
+    --warn: #f0b45a; --warn-soft: #3a2a12; --ok: #6fd08f; --wait: #d59be0;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); }
+main.dashboard { max-width: 1040px; margin: 0 auto; padding: 24px 20px 64px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.2rem; margin: 0 0 12px; }
+h3 { font-size: 1rem; margin: 4px 0 8px; }
+a { color: var(--accent); }
+code, pre { font-family: var(--font-mono); font-size: 0.85rem; }
+.muted, .meta, .snapshot-time, .card-kicker { color: var(--muted); }
+.meta { font-size: 0.88rem; margin: 6px 0 0; }
+.page-header { margin-bottom: 12px; }
+.snapshot-time { margin: 0 0 12px; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; min-width: 110px; }
+.stat-value { display: block; font-size: 1.4rem; font-weight: 650; }
+.stat-label { font-size: 0.82rem; color: var(--muted); }
+.toc { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 0; margin-bottom: 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.toc a { text-decoration: none; font-size: 0.9rem; }
+.section { margin-top: 28px; }
+.section-count { display: inline-block; min-width: 1.6em; padding: 0 6px; border-radius: 10px; background: var(--sunken); color: var(--muted); font-size: 0.8rem; text-align: center; vertical-align: middle; }
+.group-block { margin-bottom: 20px; }
+.group-title { margin-bottom: 0; }
+.group-block > .muted { margin: 2px 0 10px; font-size: 0.88rem; }
+.cards { display: grid; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.card.is-stale { border-color: var(--warn); }
+.card-kicker { font-size: 0.8rem; margin: 0; text-transform: none; }
+.session-title { font-weight: 650; }
+.group { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
+.question { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 4px; }
+.evidence { font-size: 0.88rem; color: var(--muted); }
+.stale { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn); border-radius: 6px; font-size: 0.9rem; }
+.stale ul { margin: 4px 0 0; padding-left: 20px; }
+.reply { margin: 10px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--sunken); }
+.reply-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px 4px 12px; font-size: 0.82rem; color: var(--muted); }
+.reply pre { margin: 0; padding: 8px 12px 12px; white-space: pre-wrap; word-break: break-word; }
+button.copy { font: inherit; font-size: 0.85rem; padding: 3px 12px; border: 1px solid var(--accent); border-radius: 5px; background: var(--surface); color: var(--accent); cursor: pointer; }
+button.copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.locks { font-size: 0.88rem; margin-top: 6px; }
+.locks ul { margin: 2px 0 0; padding-left: 20px; }
+.status { white-space: nowrap; }
+.status-waiting_on_user .shape, .count.status-waiting_on_user .shape { color: var(--wait); }
+.status-working .shape, .count.status-working .shape { color: var(--accent); }
+.status-done .shape, .status-ready_to_archive .shape { color: var(--ok); }
+.status-fired .shape, .status-cleanup .shape, .status-parked .shape { color: var(--warn); }
+.counts { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.85rem; color: var(--muted); margin-left: 10px; }
+details.thread { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
+details.thread details.thread { background: var(--bg); margin-left: 4px; }
+details.thread > summary { cursor: pointer; padding: 10px 14px; list-style-position: inside; }
+.thread-title { font-weight: 650; }
+.thread-body { padding: 0 12px 10px; }
+table.sessions { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 6px 0; }
+table.sessions th, table.sessions td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--line); }
+table.sessions th { color: var(--muted); font-weight: 600; }
+ul.plain { padding-left: 20px; }
+.page-footer { margin-top: 40px; font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+@media (max-width: 640px) { table.sessions th:nth-child(4), table.sessions td:nth-child(4) { display: none; } }
+</style>
+<main class="dashboard">
+{{CONTENT}}
+</main>
+<script type="application/json" id="steward-snapshot">{{SNAPSHOT_JSON}}</script>
+<script>
+(function () {
+  // Copy a ready reply exactly as written. Nothing is sent anywhere.
+  document.querySelectorAll("button.copy").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var source = document.getElementById(button.getAttribute("data-copy"));
+      if (!source) { return; }
+      var text = source.textContent;
+      var done = function () {
+        button.textContent = "Copied";
+        setTimeout(function () { button.textContent = "Copy"; }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { select(source); });
+      } else {
+        select(source);
+      }
+    });
+  });
+  function select(node) {
+    var range = document.createRange();
+    range.selectNodeContents(node);
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  // Show how old the snapshot is now; the static timestamp is the fallback.
+  document.querySelectorAll(".snapshot-age").forEach(function (node) {
+    var then = Date.parse(node.getAttribute("data-generated"));
+    if (isNaN(then)) { return; }
+    var minutes = Math.round((Date.now() - then) / 60000);
+    var words = minutes < 60 ? minutes + " min" :
+      minutes < 2880 ? Math.round(minutes / 60) + " h" : Math.round(minutes / 1440) + " days";
+    node.textContent = minutes >= 0 ? " (" + words + " ago)" : "";
+  });
+})();
+</script>

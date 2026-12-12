@@ -61,6 +61,31 @@ Load before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 2 (chain authorization
 gate) — it must precede all automated steps.
@@ -155,10 +180,24 @@ propose-and-confirm flow doc) rather than silently persisting the override.
 Resolve a transcript value for the backend that authored the primary
 execution record:
 
-- For `agent: claude_app` (or absent/legacy assumed Claude), use
-  `$CLAUDE_CODE_HOST_SESSION_ID`, `lrh sessions list` filtered by PR number
-  if available, or a pasted Claude.app session URL to produce
-  `claude-app:<host-uuid-stem>`.
+- For `agent: claude_app` (or absent/legacy assumed Claude), run
+  `/lrh-session-id-claude` to produce `claude-app:<host-uuid-stem>`, the same
+  resolution `/lrh-closeout` Step 3 uses: the current window (confirmed with
+  its `get_session` title and branch), then `list_sessions` matched by
+  `prNumber`, then the PR's branch or title (`/lrh-session-id-claude
+  <pr-url>`), then a session the user picks. A `pending` result from the
+  skill stays `pending`.
+
+  If `/lrh-session-id-claude` is not installed, run the same resolver
+  inline under the same restricted rule, never a bare env-var read:
+  `lrh conversation current-claude-session-id --format json`, falling back
+  to `$CLAUDE_CODE_HOST_SESSION_ID` only when the subcommand is unavailable
+  (`lrh` not found, or it reports an invalid choice). Any other non-zero
+  exit, or a `null` `session_transcript`, means `pending`; do not derive a
+  pointer from the environment in that case.
+
+  Do not substitute `lrh sessions discover`: it returns child ids from
+  JSONL filenames, not host ids.
 - For `agent: codex_app`, use `codex-app:<task-or-thread-id>` when a durable
   Codex app task/thread identifier is available; otherwise keep `pending`.
 - For `agent: codex_cloud`, use `codex-cloud:<task-id>` when available.
@@ -376,8 +415,15 @@ presented summary that the command was self-derived:
 
 ```bash
 git rev-parse HEAD
-gh pr merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
+lrh vcs merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
 ```
+
+`lrh vcs merge` refuses unless the PR is open and its head is exactly
+`<sha>`, issues the merge once without retrying, and reads the PR back (exit
+`0` merged, `1` accepted but not yet merged, `2` refused or failed). If the
+harness denies the command before it launches — a host-level denial `lrh`
+cannot see — report that plainly, hand the exact command to the human, and do
+not retry it in another form.
 
 **Half B — closeout plan preview.** Inline `/lrh-closeout` Steps 1–3's
 *assessment* logic (read `/lrh-closeout/SKILL.md` Steps 1–3) to build the
@@ -465,8 +511,12 @@ and in-session, given after this summary was presented.
 
 **Verify actual merge state before executing the previewed closeout — do
 not treat command success as merge confirmation.** On a repository using a
-merge queue, `gh pr merge` succeeding only means the PR was accepted into
-the queue, not that it merged — the CLI itself documents this. This applies
+merge queue, the merge command succeeding only means the PR was accepted into
+the queue, not that it merged — `gh pr merge` documents this, and
+`lrh vcs merge` reports it as exit `1`. Exit `2` from `lrh vcs merge` does not
+always mean nothing merged either: after a failed merge call its message reports
+the PR's state, and a merge issued but unconfirmed says so. Read the message,
+and treat the query below as the authority. This applies
 whether the agent ran the command or the human reports having run it: query
 the PR until its state is actually `MERGED` and capture the merge commit
 before any closeout action touches `main`.
@@ -489,7 +539,7 @@ second ask** — the human already approved both halves together in Step 6.
 
 **Anti-pattern: do not re-confirm the closeout push — except when the
 material-divergence rule below actually fires.** This includes the
-`git push origin tmp-<slug>:main` in the main-worktree-lock workaround below
+`git push origin HEAD:main` in the main-worktree-lock workaround below
 — it is a direct write to `main`, and that can feel like the kind of action
 that deserves its own live confirmation. In the ordinary, no-divergence
 case it does not: Step 6's single ask already covers it. If you find
@@ -509,37 +559,44 @@ separately says needs its own live confirmation.
 **Switch to main before closeout** (main-worktree-lock workaround from
 `references/land-workflow.md` rule 4). At this point the session is still on
 the merged PR branch. Closeout commits control-plane files to `main`. If
-another worktree already has `main` checked out, apply the temporary-branch
+another worktree already has `main` checked out, apply the detached-HEAD
 workaround explicitly — **follow `references/land-workflow.md`'s
 Main-worktree-lock rule and its Main-Worktree-Lock Troubleshooting section
 for the exact commands**, not the shortened form below. The full procedure
 includes capturing the branch point to a file (never a shell variable, and
 never a hardcoded `.git/` path — `.git` is a file, not a directory, inside
-a worktree checkout) for the non-fast-forward recovery path, and a narrow
-exception for the final `git branch -D` step when it hits this project's
-own `permissions.deny` list. This sketch shows only the mainline shape,
+a worktree checkout) for the non-fast-forward recovery path. No temporary
+branch is created, so no `git branch -D`/`-d` (blocked by this project's
+`permissions.deny`) is needed. This sketch shows only the mainline shape,
 not a copy-pasteable complete procedure:
 
 ```bash
+# Now, before inlining closeout:
 git fetch
-git checkout -b tmp-<slug> origin/main
-# ... capture the branch point, execute the closeout edits and commits ...
-git push origin tmp-<slug>:main
-git checkout <pr-branch>   # or: git checkout --detach
-git branch -D tmp-<slug>   # see land-workflow.md's deny-list exception if this is denied
+git checkout --detach origin/main
+# ... capture the branch point; stay detached while the inlined closeout
+# workflow below makes its edits and commits ...
+
+# Only AFTER the inlined closeout has committed:
+git push origin HEAD:main
+git checkout <pr-branch>   # not in the settings.json allow list, so it may
+                           # prompt; approve it. If declined, the fallback
+                           # `git checkout --detach origin/main` still leaves
+                           # a detached HEAD (at main's tip), not a branch
 ```
 
-**The checkout-away step is not optional.** Git refuses to delete the
-branch `HEAD` currently points to, even with `-D` — so without it, the
-final `git branch -D tmp-<slug>` always fails, right after
-`git push origin tmp-<slug>:main` has already landed the closeout commit(s) on
-`main`. Check out `<pr-branch>` — the merged PR's branch, already known
-from Step 1's `headRefName` — to return to a normal working state; if that
-branch is unavailable for some reason, `git checkout --detach` is an
-always-safe fallback that still frees `tmp-<slug>` for deletion.
+**Stay detached through the inlined closeout; push and check out away only
+afterward.** The closeout commit(s) are made by the inlined `/lrh-closeout`
+workflow below, so pushing or checking out `<pr-branch>` before it commits
+would send only the pre-closeout state to `main` and land the closeout
+commit on the PR branch instead. Until the push succeeds, those commit(s)
+are reachable only from the detached `HEAD` and the reflog. Once it does,
+check out `<pr-branch>` — the merged PR's branch, already known from Step
+1's `headRefName` — to return to a normal working state.
 
 Do not assume the workaround will be applied automatically — it must be
-executed here in Step 7 before inlining the closeout workflow.
+executed here in Step 7 before inlining the closeout workflow (the detach
+now; the push and checkout-away only after that workflow commits).
 
 **No-primary path (backfill):** If Step 1 found no primary record, the
 inlined closeout workflow will not create one — it only discovers and updates
@@ -681,7 +738,7 @@ Before reporting completion, verify:
       not material; any other divergence (resolution text, WS exit-criteria
       answer, a newly appeared execution record) fired a fresh live ask at
       `/lrh-closeout` Step 4 rather than being silently absorbed
-- [ ] Switched to main (or applied main-worktree-lock workaround) before inlining closeout
+- [ ] Switched to main (or applied the detached-HEAD main-worktree-lock workaround) before inlining closeout
 - [ ] Backfill record created explicitly (if no-primary path) before invoking closeout
 - [ ] CHAIN-NOTE placed correctly (new `_CLOSEOUT_NOTE` if primary found;
       in the authored record if backfill path)

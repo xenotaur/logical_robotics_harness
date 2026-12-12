@@ -23,6 +23,7 @@ Keep clear separation between:
 3. **maintainer-only AI programming helpers** in `scripts/aiprog/`
 4. **the harness's own project control plane** in `project/`
 5. **future client project repositories**, which will also have their own `project/` directories
+6. **optional applications** in `apps/` (for example the Tauri desktop app in `apps/desktop/`), with their own pinned toolchains; never imported by `src/lrh/` and pruned from the Python sdist (see `apps/README.md`)
 
 Do not hard-code LRH to this repository only. The repository should be self-hosting at the control-plane level, but the code should remain reusable for other projects.
 
@@ -141,7 +142,7 @@ When a task is driven by a generated prompt, follow `PROMPTS.md` for prompt IDs,
 
 ## Pull requests and merge authority
 
-Merging a PR always requires explicit, in-session human authorization — that never changes. What changed (`DEC-AGENT-EXECUTED-MERGE-GATE`) is who presses the button: an agent opens the PR, drives it to a ready state, and presents a SHA-locked `gh pr merge` one-liner at the merge gate, then classifies the human's live reply to that specific command:
+Merging a PR always requires explicit, in-session human authorization — that never changes. What changed (`DEC-AGENT-EXECUTED-MERGE-GATE`) is who presses the button: an agent opens the PR, drives it to a ready state, and presents a SHA-locked `lrh vcs merge` one-liner at the merge gate, then classifies the human's live reply to that specific command:
 
 - **Agent executes** — any live, in-session reply that is affirmative toward proceeding and does not claim the action for the human: "approve merge," "approved," "go ahead," "yes," "merge it," "do it," "run it." The agent runs the presented command itself.
 - **Agent waits** — any reply using first-person self-action language ("I'll merge it," "let me merge," "I'll do it"). The human is claiming the action; the agent waits for the human's report, then verifies actual state via `gh pr view <pr-url> --json state,mergeCommit` (confirm `state == MERGED`) before proceeding — a report that the command succeeded is not itself confirmation on a repository using a merge queue, where the command can succeed by only queuing the PR.

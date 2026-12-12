@@ -71,10 +71,24 @@ without weakening the existing private-by-default,
 `authority: non_authoritative_context`, sensitivity-scan, source-hash,
 metadata-only inspection, and archive-viewer safety boundaries.
 
-**Status:** Tracked, not yet designed. Do not block the Codex-specific
-`export-codex-thread` implementation on this, but do not implement umbrella
-`/lrh-export` or non-Codex export adapters on top of a Codex-only manifest
-contract.
+**Status:** Resolved — 2026-12-03, recorded by `WI-EXPORT-SESSION-ID-DOCS`.
+The manifest precondition is met: `ConversationExportManifest` now accepts
+every value in `SUPPORTED_SOURCE_TOOLS` (Codex, Antigravity, and Claude), with
+a per-vendor `kind` (`lrh_codex_conversation_export`,
+`lrh_antigravity_conversation_export`, `lrh_claude_conversation_export`), and
+`lrh conversation inspect-export` inspects all three. The umbrella was designed
+in
+[`PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`](proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md),
+which shipped the `/lrh-export` and `/lrh-session-id` dispatchers and renamed
+the per-vendor skills to the `lrh-export-<vendor>` and
+`lrh-session-id-<vendor>` scheme (`WI-EXPORT-SKILL-FAMILY-RENAME`,
+`WI-LRH-EXPORT-DISPATCHER`). User-facing docs are in
+`docs/reference/export-and-session-id-skills.md`.
+
+**Original status (2026-08-07):** Tracked, not yet designed. Do not block the
+Codex-specific `export-codex-thread` implementation on this, but do not
+implement umbrella `/lrh-export` or non-Codex export adapters on top of a
+Codex-only manifest contract.
 
 **Naming (added 2026-09-09, during `PROP-LRH-CLAUDE-CONVERSATION-EXPORTER`
 design):** when this umbrella is finally designed, its own work should also
@@ -95,7 +109,8 @@ up front, since nothing there was live yet to break.
 **Related:** PR #510; PR #514; `src/lrh/conversations/export_manifest.py`;
 `docs/reference/cli/conversation.md`;
 `project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md`;
-`project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md`;
+`project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md`;
+`project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md`;
 `project/work_items/resolved/WI-CODEX-CONVERSATION-EXPORT-APP-SERVER.md`.
 
 ---
@@ -809,17 +824,21 @@ while leaving the target work item silently stuck `proposed` and its
 real execution record silently stuck `in_progress` — the opposite of
 what an "implement and land it end-to-end" skill advertises.
 
-**Status:** Worked around locally, not fixed at the root. `/lrh-execute`'s
-own Step 3 (`src/lrh/skills/lrh-execute/SKILL.md`) now explicitly
-instructs populating `pr:` via `--pr` before proceeding to Step 4 — a
-defensive fix scoped to `/lrh-execute`'s own correctness, since
-`WI-SKILLS-LRH-EXECUTE`'s Non-Goals don't cover modifying
-`/lrh-implement` itself. The root gap remains open for every *other*
-`/lrh-implement` caller (a human running `/lrh-implement` directly, then
-`/lrh-land` manually) — same failure mode, just with more time for a
-human to notice between the two steps rather than none. Fix: add `--pr
-<pr-url-from-step-8>` to Step 9's own `record-execution` call in
-`/lrh-implement/SKILL.md` (and its `.claude/` mirror) directly.
+**Status:** Closed 2026-10-10 (UTC). Fixed at the root by PR #808
+(`WI-IMPLEMENT-SELFREVIEW-PR-BACKFILL`):
+
+- `/lrh-implement` Step 9 now passes `--pr <pr-url-from-step-8>` to its own
+  `record-execution` call.
+- It also backfills `pr:` and `rerun_of:` on the Step 7.5 diff-mode
+  `_SELFREVIEW` record.
+- All tracked install copies were updated.
+
+`/lrh-execute`'s Step 3 workaround was reduced to a verification check in
+PR #816, the follow-up PR that closed this entry.
+
+Historical background: before PR #808, `/lrh-execute`'s Step 3 populated
+`pr:` itself as a defensive fix scoped to its own correctness, and every
+other `/lrh-implement` caller left `pr:` blank.
 
 **Related:** `src/lrh/skills/lrh-implement/SKILL.md` Step 8–9;
 `src/lrh/skills/lrh-land/SKILL.md` Step 1 (primary-record selection) and
@@ -1305,9 +1324,11 @@ burndown when any of:
 3. harness differentiation needs to reach into guidance *content*, not just
    skill packaging;
 4. prosoc cleans up its own `packet/loader.py`/`utils/cards/validate_status.py`
-   `FAMILIES`-dict duplication and/or makes `assemble.py`'s
-   guidance-composition step pluggable — either would lower the cost of a
-   future LRH adoption enough to reopen this.
+   `FAMILIES`-dict duplication (done: `WI-UNIFY-CARD-FAMILIES-REGISTRY`,
+   prosoc PR #144, merged 2026-11-11 — both now build their `FAMILIES`
+   dicts from a shared `family_registry.py` registry) and/or makes
+   `assemble.py`'s guidance-composition step pluggable — either would
+   lower the cost of a future LRH adoption enough to reopen this.
 
 If any of those fire, the recommended next step is prototyping directly in
 LRH — define LRH's own family registry and a from-scratch LRH `assemble`
@@ -1979,3 +2000,553 @@ two pre-existing gaps — that stays a separate, smaller cleanup.
 **Related:** `CLAUDE.md` `## Skills`; `src/lrh/skills/lrh-antigravity-export/SKILL.md`;
 `src/lrh/skills/lrh-codex-export/SKILL.md`;
 `project/work_items/proposed/WI-CLAUDE-CONVERSATION-EXPORT-SKILL.md`.
+
+---
+
+## No backend-agnostic command records a late session pointer on an already-landed execution record
+
+**Noted:** 2026-09-26, during PR #720's closeout follow-up. Three
+ChatGPT-authored PR #720 execution records landed with
+`session_transcript: pending`, because the ChatGPT conversation id was not
+known at closeout time. Once the user supplied it, `lrh prompt
+update-execution --session-transcript chatgpt:<id>` refused with "only
+in_progress → landed is supported" (`src/lrh/prompt_workflow.py`), so PR
+#738 had to edit the three `session_transcript:` lines by hand. `lrh
+sessions link` already rewrites `session_transcript` on records of any
+status, but only for Claude: it resolves a child id to a host id and
+hard-codes `claude-app:<host>` (`src/lrh/sessions_workflow.py`,
+`write_session_transcript_field`). So the gap is specifically
+backend-agnostic: there is no command for a non-Claude pointer such as
+`chatgpt:`, `codex-app:`, or `codex-cloud:`.
+
+**Idea:** Add a narrow, backend-agnostic pointer-only update path. Either:
+
+- accept `--session-transcript` alone on a `landed` record in
+  `update-execution` (no `--status`/`--commit` required); or
+- add a separate command such as `lrh prompt set-session-transcript
+  --execution-id <id> --value <pointer>`.
+
+In either form:
+
+- validate the value against the open pointer grammar: any scheme-prefixed
+  `<backend>:<id>` (the 2026-07-23 "Backend-Agnostic Session Pointer
+  Grammar" entry in `project/memory/decision_log.md`, as enforced by
+  `src/lrh/control/validator.py::_is_scheme_prefixed`) plus the `pending`
+  and `none` sentinels. Named schemes such as `claude-app:`, `codex-app:`,
+  `codex-cloud:`, and `chatgpt:` are examples, not an allowlist; a new or
+  third-party backend's pointer must still be accepted;
+- by default replace only `pending` (or a missing field), and require
+  `--force` to overwrite a real pointer or `none`;
+- leave `status`, `commit`, and `pr` untouched;
+- reuse `_replace_or_insert_frontmatter_field`;
+- add tests for landed-plus-`pending` succeeding, refusal to overwrite without
+  `--force`, malformed schemes, and not-found/ambiguous ids.
+
+Then update the CLI reference, the execution-records README, and
+`/lrh-closeout` Step 8's `pending` reminder, which currently says to "update
+it" without naming a command that can.
+
+**Design note:** `PROP-LRH-SESSION-ARCHIVE-SYNC`'s "records immutable at
+write time" principle is about fork continuity: a fork discovered later is
+stitched in `project/sessions/index.jsonl`, never by editing a landed
+record. It does not forbid resolving `pending`, which the executions
+README defines as "a to-do". `lrh sessions link` already does exactly that
+for Claude. A future WI should state this distinction explicitly.
+
+**Status:** Deferred. The situation is rare: mostly non-Claude backends
+whose pointer surfaces only after closeout. Hand edits are a workable
+stopgap. Not yet filed as a work item.
+
+**Related:** PR #720, #733 (closeout), #738 (manual pointer backfill);
+`src/lrh/prompt_workflow.py` (`update-execution`,
+`write_session_transcript_field`); `src/lrh/sessions_workflow.py`
+(`_run_link`); `project/executions/README.md` (`session_transcript`
+values); `project/memory/decision_log.md` (pointer grammar);
+`src/lrh/control/validator.py` (`_is_scheme_prefixed`);
+`project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`.
+
+---
+
+## Safe tooling for the SHA-locked `gh pr merge` action that keeps tripping the auto-mode classifier
+
+**Noted:** 2026-09-28, during `/lrh-land` closing PR #742. The exact merge
+one-liner `/lrh-confirm-fixes` Step 8 and `/lrh-land` Step 6 compute
+(`gh pr merge <pr-url> <mode-flag> --match-head-commit <sha>`) is fully
+deterministic and already gated before it is ever presented: the SHA is
+locked to a commit that has already passed CI-green, thread-resolution-
+green, and REVIEW-LANDED-green checks, and the human has already given
+live in-session authorization to run exactly this command. Despite that,
+this session's auto-mode permission classifier denied the call outright
+with no reason given ("the server-side auto mode classifier judged this
+action dangerous (it gave no explanation)"), even though this project has
+had many other merges go through the identical code path without issue.
+Retrying it in any form is against the denial's own instructions, so the
+only recourse was asking the user to run the identical command from their
+own terminal — where it succeeded immediately.
+
+**Idea:** This is a stereotyped, fully-computed, already-gated LRH action —
+by the time the command is presented, the safety argument for running it
+has already been assembled by the preceding workflow steps (exact SHA
+lock, prior CI/review checks, live human authorization), not something
+the classifier needs to re-derive from the raw shell command's shape. That
+makes it a plausible candidate for a small, purpose-built, safely-scoped
+invocation path instead of a raw `gh pr merge ...` shell call — e.g. a
+dedicated `lrh land merge --pr <url> --match-head-commit <sha>` CLI
+subcommand narrow enough that a classifier (or an explicit permission
+rule keyed on it) can reliably recognize it as safe, distinct from an
+unscoped `gh pr merge`. Would need to weigh a dedicated CLI subcommand's
+added surface area against simpler alternatives: a documented Bash
+permission-rule addition the user adds once in their own settings, or
+accepting that this is a harness/classifier-level concern outside LRH's
+control (and therefore not worth building LRH-side tooling around at all).
+
+**Status:** Closed 2026-10-06. Filed as `WI-VCS-SAFE-OPERATIONS-BACKEND`
+(PR #755) and implemented in PR #769: `lrh vcs merge`, a backend-neutral
+SHA-locked merge (`src/lrh/vcs/`), now presented by `/lrh-land` Step 6 and
+`/lrh-confirm-fixes` Step 8, with an audit
+(`project/audits/2026-09-28-vcs-mutation-operations-audit.md`) and reference
+docs (`docs/reference/vcs-backend.md`, `docs/reference/cli/vcs.md`). This
+makes the command a single validated surface; it does not show the
+classifier denial is avoided. The same command shape was denied once
+(PR #742) and allowed later (PR #755), and the first real use of
+`lrh vcs merge` (merging PR #769 itself) was allowed, which is one data
+point, not evidence of a fix. What remains open and is not tracked elsewhere:
+the other stereotyped actions (`create_branch`, `push_branch`,
+`open_pull_request`, `resolve_review_thread`) exist only as documented
+vocabulary, and the tracked `.gemini` Antigravity skills mirror is stale and
+still presents the raw command.
+
+**Related:** `src/lrh/skills/lrh-confirm-fixes/SKILL.md` Step 8 (Green
+verdict's merge one-liner); `src/lrh/skills/lrh-land/SKILL.md` Step 6
+(merge gate); PR #742 (the occurrence and its closeout); PR #755 and PR #769
+(the work item and its implementation); agent memory
+`gh_pr_merge_classifier_denial_handoff.md`.
+
+---
+
+## Deferred LRH Console L0 dogfood checks
+
+**Noted:** 2026-10-05, while recording
+`project/evidence/EV-LRH-CONSOLE-DESKTOP-L0-DOGFOOD.md` for
+`WI-LRH-CONSOLE-DESKTOP-DOGFOOD`. The owner waived three required or
+expected checks (items 1 to 3) for L0 closure and asked that they stay
+tracked for later dogfooding. Item 4 passed on the owner's recollection only,
+so it is listed for an explicit re-check.
+
+**Idea:** Run these checks in a later dogfood session (L1 or L2), and record
+the results as evidence:
+
+1. **Chrome-absent fallback.** With Chrome unavailable (for example,
+   temporarily renamed out of `/Applications`), **View > Open in Chrome**
+   should read "not found: uses default browser", handoffs should use the
+   default browser, and Server Details should record it. No automated test
+   covers this path today. `apps/desktop/src-tauri/src/browser.rs` tests only
+   link filtering and rate limiting, so a unit test with an injectable
+   `chrome_available` would be a cheap complement.
+2. **Forced workspace mismatch.** Show the **Incompatible backend** page when
+   the backend serves a different workspace than requested. This is hard to
+   set up by hand. A fake backend fixture in the supervisor tests may be the
+   practical route.
+3. **External-link handoff by hand** (checklist step 6). This needs a Serve
+   page with a real external link. Revisit once L1 pages link out.
+4. **A separately started `lrh serve` surviving an app-side failure.** Repeat
+   checklist step 13 while forcing steps 12, 15, and 16.
+
+**Status:** Items 1 to 3 waived for L0 closure; item 4 recalled, not recorded. Not yet a work item. File one when L1
+dogfood sessions are planned, or fold the Chrome fallback unit test into
+`WI-LRH-CONSOLE-DESKTOP-SETTINGS-POLISH`.
+
+**Related:** `project/evidence/EV-LRH-CONSOLE-DESKTOP-L0-DOGFOOD.md` (Owner
+decisions); `docs/how-to/lrh-console-local-dogfood.md` (Manual macOS
+checklist); `WI-LRH-CONSOLE-DESKTOP-DOGFOOD`.
+
+---
+
+## Programmatic planning-state transitions (workstreams, work items, proposals)
+
+**Noted:** 2026-10-04, while dogfooding the LRH Console. The owner noticed
+that `WS-LRH-CONSOLE-LOCAL-DOGFOOD` was missing from Serve's "Active
+workstreams" list. Serve was right: it lists only `status == "active"`
+workstreams (`src/lrh/serve.py`). The workstream had stayed
+`proposed`/`planned` while five of its six work items executed and resolved
+(PRs #750 to #763). It was fixed by hand in PR #765.
+
+The root cause is that no step in the chain moves a workstream from
+`proposed` to `active`:
+
+- `/lrh-execute` and `/lrh-implement` only read the workstream.
+- `/lrh-closeout` accepts a workstream in either bucket when it closes one.
+- Earlier activations were manual planning commits.
+
+Closeouts in the same session also moved work items between status
+buckets by hand, with `git mv` and hand-written path-reference rewrites.
+Execution records are never moved between buckets; closeout updates only
+their `status` and `commit` fields. In that session those fields were also
+edited by hand with `sed`, even though `lrh prompt update-execution` already
+does it. Each hand edit is a chance for a stale path or status. See
+`project/design/workstream_schema_mvp.md` § Status semantics.
+
+**Idea:** a programmatic LRH state-transition command that agents and skills
+call, so a correct state update takes one call instead of a series of file
+edits.
+
+- **Command:** for example, `lrh workstreams transition <WS-ID> --to active`.
+  It would:
+  - move the file between status buckets;
+  - set `status` and `stage`;
+  - rewrite path references in other planning artifacts, leaving historical
+    execution records alone;
+  - validate the result;
+  - report a diff, with a dry-run mode.
+- **Execution records:** reuse `lrh prompt update-execution` for their
+  `status` and `commit` updates rather than duplicate it.
+- **Callers:** `/lrh-execute` when the first leaf starts under a `proposed`
+  workstream, and `/lrh-closeout` when it resolves a work item or closes a
+  workstream.
+- **Later:** the same pattern for work items (`proposed` to `resolved`) and
+  proposals (`proposed` to `adopted`).
+- **Cheaper complement:** an `lrh validate` warning for a `proposed`
+  workstream with resolved or in-progress leaves. This is the reverse of the
+  existing `PLANNING_ACTIVE_WORKSTREAM_NO_ACTIONABLE_LEAF` warning.
+
+**Status:** Not yet a work item. It was deferred so it would not interrupt
+the L0 dogfood sessions. File it as a work item, or as a small workstream
+starting with the validate warning, when planning tooling is next in focus.
+
+**Related:** PR #765 and
+`project/executions/AD_HOC/2026_10_04_15_06_24_ACTIVATE_WS_LRH_CONSOLE_LOCAL_DOGFOOD.md`;
+this entry's own record,
+`project/executions/AD_HOC/2026_10_06_04_37_49_BACKLOG_PLANNING_STATE_TRANSITIONS.md`;
+`lrh prompt update-execution` and
+`src/lrh/skills/lrh-closeout/references/closeout-workflow.md` (execution-record
+updates);
+`project/workstreams/active/WS-LRH-CONSOLE-LOCAL-DOGFOOD.md`;
+`src/lrh/control/planning_tree.py` (existing planning warnings);
+`src/lrh/skills/lrh-closeout/SKILL.md` (decision matrix).
+
+---
+
+## Effort estimates for work items (dependency-map duration and critical path)
+
+**Noted:** 2026-10-07, while revising `PROP-LRH-CONSOLE-VISUAL-LANGUAGE` (Revision 2, Q4). The
+ChatGPT Workstream Analyzer that inspired the LRH Console L1 dependency map shows an effort size
+(S, M, or L) on each card and a "critical path" count.
+
+LRH work items have no effort or duration field (`src/lrh/control/validator.py`). The L1 rules in
+`project/design/proposals/proposed/lrh-console-local-dogfood/00_proposal.md:250` rule out invented
+duration or critical-path claims. The owner decided to drop both from L1, keep a visible "not
+modeled yet" slot in the views, and track estimates here.
+
+**Idea:** an optional, explicitly sourced estimate on work items, with a computed critical path
+labelled with its method. Design questions:
+
+- **What is estimated:** effort, elapsed time, or both, kept separate as the dogfood proposal
+  asks.
+- **How:** a size scale or hours, plus uncertainty and capacity assumptions.
+- **Who sets it, and how it is validated:** estimates need provenance, and should flag when
+  stale.
+- **How critical path is computed and labelled:** without estimates, only a "longest dependency
+  chain" can be shown honestly.
+
+**Status:** Not yet a work item. Revisit after the L1 dependency map ships and real planning
+questions show whether estimates would change decisions.
+
+**Related:** `project/design/proposals/proposed/lrh-console-visual-language/00_proposal.md`
+(Revision 2, Q4); `project/design/proposals/proposed/lrh-console-local-dogfood/00_proposal.md`
+(§5, the Duration row); `WS-LRH-CONSOLE-LOCAL-DOGFOOD`.
+
+---
+
+## Document the "Deny & chat" pattern for tool-confirmation dialogs in user-facing docs
+
+**Noted:** 2026-10-05, during an interactive session where an agent prompted
+a tool permission dialog (for installing lint tools). Rather than clicking an
+option or denying the tool call to chat normally, the user typed a clarifying
+question ("are those lint tools in a conda environment?") directly into the
+dialog's feedback / alternative instruction text field. Because agent harness
+run loops (such as Antigravity and Claude Code) route dialog feedback into the
+model context as a tool-execution error or exception response within an active
+execution step, the agent did not answer the conversational question in chat
+and instead continued executing or attempting workarounds. Stopping the agent
+and asking the question in the normal conversation channel immediately restored
+conversational communication.
+
+**Idea:** Explore adding a user-facing agent usage guide / documentation topic
+(e.g., under `docs/explanation/` or `docs/how-to/`) explaining the anatomy of
+tool permission dialogs and best practices for human-agent interaction:
+
+1. Explain how permission dialog inputs work under the hood: text entered in
+   a permission rejection or feedback field is delivered to the agent model as
+   a tool execution result / exception payload within an ongoing task step,
+   rather than as a conversational prompt turn in the main chat.
+2. Document the "Deny & chat" pattern: when a user has a question, wants
+   clarification, or wants to redirect strategy, the recommended idiom is to
+   deny or stop the tool execution and type the question into the primary
+   chat conversation, rather than typing conversational inquiries into tool
+   permission feedback inputs.
+3. Provide examples of when inline tool feedback *is* appropriate (e.g.,
+   specific command flag substitutions or parameter corrections that the
+   executing subagent or loop is expected to consume immediately) versus when
+   to drop back to normal conversation.
+
+**Status:** Tracked as a design suggestion; not yet scoped into a doc work
+item.
+
+**Related:** `docs/`; `project/memory/decisions/DEC-AGENT-EXECUTED-MERGE-GATE.md`;
+`project/assistants/`; Antigravity / Claude Code agent permission dialog
+semantics.
+
+---
+
+## Mandatory yield instruction for agent rules when tool denial contains user questions or redirect instructions
+
+**Noted:** 2026-10-05, following the tool-confirmation confusion where an
+agent received a user question via a tool rejection / alternative instruction
+payload and attempted to continue the task workflow rather than pausing to
+answer the user. In autonomous agent loops, prompt templates and tool
+execution protocols typically treat tool failures as errors to be diagnosed
+and recovered from autonomously unless an explicit rule mandates an
+immediate stop or yield.
+
+**Idea:** Explore adding a mandatory yield instruction to agent policy rules
+(e.g., in `AGENTS.md`, `CLAUDE.md`, or role-specific assistant policies in
+`project/assistants/`):
+
+When a tool execution rejection or error payload contains a direct user
+question, instruction to halt, or strategic conversational redirect (as
+distinguished from actionable command-flag substitutions or parameter
+corrections intended for the executing step to consume directly):
+
+1. The agent must immediately cease automated execution steps, background
+   tasks, or subagent dispatch.
+2. The agent must not attempt alternative tool calls or error-recovery
+   routines.
+3. The agent must immediately yield back to the user, answering the question
+   or acknowledging the redirection in the primary conversational turn.
+
+Investigate how this instruction interacts with subagents (e.g., subagent task
+runners receiving tool denials) and whether agent harness platform hooks or
+prompts can detect user-question payloads reliably.
+
+**Status:** Tracked as a design suggestion; not yet designed or implemented.
+
+**Related:** `AGENTS.md`; `CLAUDE.md`; `project/assistants/`;
+`project/design/proposals/adopted/lrh-gate-policy/00_proposal.md`;
+`project/memory/decisions/DEC-GATE-POLICY-CASCADE.md`.
+
+
+## LRH Console UX feedback from the first interactive dogfood (layout redesign input)
+
+**Noted:** 2026-10-08, from the owner's first substantive use of LRH Console with
+`lrh serve --interactive` (PR for `WI-LRH-CONSOLE-INTERACTIVE`). Tracing, selection,
+Escape, filters, and the table all worked as intended. The feedback below is about
+navigation steps and use of screen space. Take it as one input to the layout
+redesign (`WI-LRH-CONSOLE-MAP-OUTLINE-LAYOUT` and any frame work that follows),
+not as separate patches: several items interact, and fixing them one at a time
+would lock in choices the redesign should make together.
+
+**Behaviors that are as specified today but should be revisited in the redesign:**
+
+- **Filtered cards leave gaps.** `WI-LRH-CONSOLE-INTERACTIVE` deliberately hides
+  filtered cards with `visibility: hidden` so the grid does not jump. In practice,
+  hiding Done leaves a tall, mostly empty map. The redesign should decide whether
+  filtering re-lays out (collapsing space, perhaps server-side via a query
+  parameter so the no-script path agrees) and how to keep the user oriented when
+  it does.
+- **Filters scroll out of view, and the sidebar scrolls with the content.** The
+  filters live in the map header, and the frame scrolls as one page. Consider
+  separate scroll regions for the sidebar and the main area, and a non-scrolling
+  controls bar in the view (preferred over the top bar or the OS menu bar).
+- **The in-page theme switch and Settings > Appearance are independent.** The
+  switch is per page and per server address; Appearance is the lasting app
+  setting, and the Settings window follows only Appearance. Decide whether the
+  switch should drive Appearance, be hideable from Settings, or become an
+  optional top-bar widget.
+
+**Suggestions:**
+
+- **Content first.** Show the cards before the explanatory text. Move build and
+  debugging details (fingerprint, diagnostics, method notes) below the view,
+  behind a UI toggle or a Settings option.
+- **Sidebar.** Put Statusboard (and other frequent views) above the collapsed
+  All projects group, open it by default, and remember its open or closed state
+  across navigation and between app runs. Let Settings choose which views the
+  sidebar shows.
+- **Pinned views and project groups,** in the style of Claude or Codex, to cut
+  the steps from launch to a map (today: home, All projects, project,
+  Dependency maps, view).
+- **Less vertical height.** The single-lane L1 view is very tall. Brainstorm
+  alternatives, including a variant of the outline idea in which each
+  category's cards flow to the right as a tree rather than an indented list.
+
+**Constraints to keep:** every view must still work without scripts; colors must
+stay CVD-safe (never red versus green alone); filters must never hide an
+unfinished item that a shown item needs.
+
+**Added from the L1 dogfood (2026-10-12, `project/evidence/EV-LRH-CONSOLE-L1-DOGFOOD.md`):**
+
+- **Filtered cards leave gaps** is now its own item, `WI-LRH-CONSOLE-MAP-FILTER-COLLAPSE`:
+  the owner hit it in three of four runs.
+- **Map width and scrollbar.** The LCATS worldcon-2026 map is wider than a
+  default window, and the horizontal scrollbar sits at the bottom of the page,
+  so the owner had to scroll down to reach it. Keep the map's own scrollbar in
+  view, or fit the map to the window. In the Chrome comparison the owner added:
+  "the bottom scrollbar only appears if the page is not super-wide, and when it
+  does appear you have to scroll all the way to the bottom to see it", so this
+  happens in Chrome as well as the app.
+- **Tangled lines.** "The square icons all seem to go through each other, and if
+  there is a partial order it isn't clear." This is the target of
+  `WI-LRH-CONSOLE-MAP-OUTLINE-LAYOUT`.
+- **Statusboard card height.** Statusboard cards "are rather tall and have some
+  information that might go in details". Move secondary fields behind a
+  disclosure so more projects fit on a screen.
+- **"Work remains" per lane (L2 idea).** A button that asks an agent to report
+  remaining work for a lane, as `/lrh-work-remains` does in a session. Agent
+  dispatch is switched off in Serve today (`agent_dispatch: false`), so this
+  waits for the L2 plan.
+
+---
+
+## LRH profiles: support `hybrid` and `local` profile modes
+
+**Noted:** 2026-10-09, while deciding PROP-LRH-PROFILES. Profiles are `global`
+mode only in v1: `meta init --profile X` writes `mode = "global"` explicitly,
+and a profile config without a `[workspace] mode` key already falls back to
+`global` (`src/lrh/meta/workspace.py:1064-1069`).
+
+**Deferred because:** v1 only needs isolated global Meta workspaces. A hybrid
+profile would need a local catalog root outside the profile directory, which
+conflicts with the self-contained, relocatable layout. A local profile is
+largely meaningless, since local mode is chosen by `.lrh/config.toml` discovery
+rather than a profile. Revisit if a real need appears.
+
+**Source:** `project/design/proposals/proposed/lrh-profiles/00_proposal.md`
+(Decision 3); owner decision recorded in this session.
+
+---
+
+## Open questions: how claude.ai account plugins reach Claude Code cloud sessions
+
+**Noted:** 2026-11-06, while dogfooding the `lrh` plugin marketplace from
+`WI-SKILLS-CLAUDE-PLUGIN-EXPORT` (PR #859) in claude.ai/code and in cloud
+sessions started from the Claude desktop app. Anthropic's documentation
+covers synced plugins only for Cowork and terminal sessions
+(`plugins/loading.md`, "Plugins synced from claude.ai"). Everything known
+about cloud sessions comes from our own observations, so this entry keeps
+the open questions in one place. When a plugin misbehaves later, start
+here.
+
+**What is established** (observed, 2026-11-06):
+
+- New cloud sessions, started from claude.ai/code or the desktop app, load
+  account plugins as `<name>@synced`. This holds with or without a
+  repository attached, and for marketplace-added as well as uploaded
+  plugins.
+- A desktop-started cloud session for `xenotaur/taurworks`, created
+  2026-09-21 and resumed repeatedly since, had current account skills
+  (they re-synced on resume, `CLAUDE_CODE_SYNC_SKILLS=1`). But
+  `~/.claude/plugins/synced/<org>_<account>/` was empty, and
+  `claude plugin list` said "No plugins installed". A new session on the
+  same repository had `lrh:` at once.
+- `/reload-plugins` is refused in cloud sessions ("isn't available over a
+  remote connection in this session"), however they were started.
+- Only the prefixed `/lrh:lrh-*` names run in a cloud session without the
+  repository's own LRH skills.
+
+**Open questions:**
+
+1. **Creation-time sync or pre-sync session?** The taurworks session
+   predates every plugin on the account (the probe plugins are from
+   2026-10-26), and its environment reported `CLAUDE_CODE_VERSION=2.1.42`.
+   Two explanations fit:
+   - (a) cloud sessions take account plugins only when created;
+   - (b) sessions created before plugin sync existed never get it, while
+     newer sessions might pick up later changes.
+
+   The docs say "start a new session", which is right under both.
+2. **Does a newly enabled plugin reach an existing, post-sync session?**
+   This would settle question 1. A session created after 2026-10-26 that
+   later gains a newly enabled account plugin would show which
+   explanation holds.
+3. **Does a running or new session pick up a change to an already-enabled
+   plugin?** For example, a skill edit merged to `main`.
+4. **Does a personally added GitHub marketplace with Sync automatically
+   re-sync on push?** Only the first sync after PR #859's merge was
+   observed. claude.ai labels the plugin `v1`, while `claude plugin list`
+   says "Version: unknown". Whether that label changes on later syncs is
+   also unknown.
+5. **Can a plugin toggle reach a running Claude Code cloud session by a
+   background path?** Anthropic describes this for cloud Cowork sessions.
+   It is untested for Claude Code cloud sessions.
+
+**Symptoms to match against:**
+
+- A plugin missing from an **older** cloud session, but present in a new
+  one: questions 1–2. Record the old session's creation date,
+  `CLAUDE_CODE_VERSION`, and whether
+  `~/.claude/plugins/synced/*/` is empty.
+- A skill change not showing up in **new** sessions after it merged:
+  question 4. Check the plugin's last-update time under Customize >
+  Plugins.
+- A skill change not showing up in an **existing** session: question 3.
+  Expected for now; start a new session.
+
+**Idea:** No work item yet. Answer these opportunistically as they come up,
+and record each observation here or in a dogfood execution record. If
+question 1 resolves to (b), soften the "created after you enabled the
+plugin" bullet in `docs/how-to/use-lrh-with-agent-assistants.md` §5.
+
+**Source:**
+- `project/executions/WI-SKILLS-CLAUDE-PLUGIN-EXPORT/2026_11_06_21_08_36_WI_SKILLS_CLAUDE_PLUGIN_EXPORT_DOGFOOD.md`
+- `project/executions/AD_HOC/2026_11_06_23_53_51_CLAUDE_PLUGIN_NEW_SESSION_CLOSEOUT.md`
+  (the PR #862 review notes)
+- PRs #859, #861, #862
+
+---
+
+## ChatGPT export: `## When to use` placement edge cases
+
+**Noted:** 2026-10-11, in the PR #810 closeout
+(`WI-SKILLS-CHATGPT-EXPORT-HARDENING`, deferred follow-up 2).
+
+When `description` plus `when_to_use` exceeds 1024 characters,
+`lrh skills export --target chatgpt` moves the guidance into a generated
+`## When to use` section. `_insert_when_to_use_section` in
+`src/lrh/skills/exporter.py` places it:
+
+- after the body's H1 title, when that title is the first non-blank line
+  (up to 3 spaces of indent);
+- otherwise at the top of the body.
+
+The output is always valid Markdown and never alters existing body text. Four
+cases give a poor result:
+
+1. **Leading HTML comment** (a license header or lint pragma) before
+   `# Title`: the section lands above the comment, before the title.
+2. **Setext H1** (`Title` over `=====`): not recognized as a title, so the
+   section goes to the top.
+3. **The body already has a `## When to use` heading:** the bundle gets two
+   sections with that heading.
+4. **CRLF body whose H1 is its unterminated last line:** the section uses LF,
+   because the newline is taken from the H1 line only.
+
+**Deferred because:** no canonical skill hits any of these. Every canonical
+skill's body opens with an ATX H1 as its first non-blank line (most as
+`# <name> Skill`), uses LF, and has no `## When to use` heading, and only a few
+take the section path at all (four as of 2026-12-04). Review round 1 of
+PR #810 deliberately narrowed placement to "first non-blank line", after
+three consecutive Markdown edge-case findings, rather than grow a partial
+CommonMark parser.
+
+**Idea:**
+
+- Fix case 3 first, since it is the most plausible: skip insertion, or use a
+  distinct heading, with a notice.
+- Optionally fix case 1, a narrow skip of leading `<!-- … -->` blocks.
+- Document cases 2 and 4 as known limits unless a third-party skill source
+  needs them.
+
+**Source:**
+`project/executions/AD_HOC/2026_10_11_01_25_43_WI_SKILLS_CHATGPT_EXPORT_HARDENING_IMPL_CLOSEOUT_NOTE.md`;
+`project/executions/AD_HOC/2026_10_10_05_51_39_WI_SKILLS_CHATGPT_EXPORT_HARDENING_IMPL_DELTA_SELFREVIEW.md`;
+PR #810.

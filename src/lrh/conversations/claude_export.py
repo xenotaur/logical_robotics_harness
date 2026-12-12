@@ -14,12 +14,18 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from lrh import prompt_workflow_sessions
-from lrh.conversations import claude_session, export_manifest, sensitivity
+from lrh.conversations import (
+    claude_session,
+    export_manifest,
+    sensitivity,
+    source_identity,
+)
 
 DEFAULT_ADAPTER_NAME = "claude_transcript_jsonl"
 ADAPTER_VERSION = 1
 CLAUDE_ARCHIVE_SUBDIR = "claude"
 EXPORTS_SUBDIR = "exports"
+_COLLISION_MESSAGE = "transcript source and output path must refer to different files"
 
 
 class ClaudeExportError(ValueError):
@@ -55,7 +61,7 @@ def convert_claude_session(
         raise ClaudeExportError(f"transcript path is not a file: {path}")
 
     try:
-        raw_bytes = path.read_bytes()
+        raw_bytes, source_stat = source_identity.read_bytes_with_identity(path)
     except OSError as err:
         raise ClaudeExportError(f"could not read transcript file: {path}") from err
 
@@ -137,7 +143,7 @@ def convert_claude_session(
             raise FileExistsError(f"output path already exists: {out}")
         out.parent.mkdir(parents=True, exist_ok=True)
         try:
-            _write_private_text(out, full_markdown)
+            _write_private_text(out, full_markdown, source_stat=source_stat)
         except OSError as err:
             raise ClaudeExportError(
                 f"could not write output export file: {out}"
@@ -150,7 +156,9 @@ def convert_claude_session(
     )
 
 
-def _write_private_text(path: Path, content: str) -> None:
+def _write_private_text(
+    path: Path, content: str, *, source_stat: os.stat_result
+) -> None:
     """Write text to path with user-only (0600) permissions from creation.
 
     Writing via ``Path.write_text`` and chmod-ing afterward leaves a window,
@@ -161,25 +169,36 @@ def _write_private_text(path: Path, content: str) -> None:
     applies ``mode & ~umask``, and no typical umask can widen 0o600's
     already-owner-only bits, so the file is never observably more open than
     0o600 at any point after creation.
+
+    The path-based collision check is not atomic with this write, so identity
+    is re-checked on the opened descriptor before anything is truncated or
+    chmod-ed: opening without ``O_TRUNC`` leaves the source intact if a link to
+    it was created after the path check. ``source_stat`` is the identity of the
+    file the transcript was read from, so renaming or replacing the source
+    pathname after the read cannot defeat the comparison.
     """
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        if os.path.samestat(os.fstat(fd), source_stat):
+            raise ClaudeExportError(_COLLISION_MESSAGE)
+        os.ftruncate(fd, 0)
         fchmod = getattr(os, "fchmod", None)
         if fchmod is not None:
             try:
-                fchmod(handle.fileno(), 0o600)
+                fchmod(fd, 0o600)
             except OSError:
                 pass
-        handle.write(content)
+        with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as handle:
+            handle.write(content)
+    finally:
+        os.close(fd)
 
 
 def _reject_source_output_collision(source: Path, destination: Path) -> None:
     if destination.exists():
         try:
             if source.samefile(destination):
-                raise ClaudeExportError(
-                    "transcript source and output path must refer to different files"
-                )
+                raise ClaudeExportError(_COLLISION_MESSAGE)
         except OSError:
             pass
     try:
@@ -187,9 +206,7 @@ def _reject_source_output_collision(source: Path, destination: Path) -> None:
     except OSError:
         same_path = source.absolute() == destination.absolute()
     if same_path:
-        raise ClaudeExportError(
-            "transcript source and output path must refer to different files"
-        )
+        raise ClaudeExportError(_COLLISION_MESSAGE)
 
 
 def _expand_user_path(path: Path, *, description: str) -> Path:
@@ -665,7 +682,10 @@ def _render_claude_transcript(
             continue
 
         if step_type == "user":
-            lines.extend(_render_message_block("User", step))
+            if _is_genuine_human_turn(step):
+                lines.extend(_render_message_block("User", step))
+            else:
+                lines.extend(_render_tool_result_turn(step))
         elif step_type == "assistant":
             lines.extend(_render_message_block("Assistant", step))
         # Unknown/unrecognized record types are silently skipped for
@@ -727,6 +747,24 @@ def _render_message_block(role_label: str, step: Mapping[str, object]) -> list[s
     if not body_lines:
         return []
     return [f"## {role_label}", ""] + body_lines + [""]
+
+
+def _render_tool_result_turn(step: Mapping[str, object]) -> list[str]:
+    """Render a type=="user" step that only delivers tool results.
+
+    Not a genuine human turn, so it is rendered without the "## User"
+    wrapper _render_message_block uses -- each tool_result block already
+    gets its own "### Tool Result" heading from _render_content_blocks,
+    which is enough to distinguish it without duplicating that heading
+    under a redundant "## Tool Result" wrapper.
+    """
+    message = step.get("message")
+    if not isinstance(message, Mapping):
+        return []
+    body_lines = _render_content_blocks(message.get("content"))
+    if not body_lines:
+        return []
+    return body_lines + [""]
 
 
 def _render_content_blocks(content: object) -> list[str]:

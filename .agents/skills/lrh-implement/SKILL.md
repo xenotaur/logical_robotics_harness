@@ -59,6 +59,31 @@ Load these before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 4 (confirm plan).
 
@@ -136,6 +161,7 @@ a short slug if one cannot be cleanly derived from the description.
 
 ### Step 4 — Confirm plan (human gate)
 
+<!-- GATE-DEFINITION -->
 Before touching any files or creating any branches, show the user:
 
 - Task summary (one paragraph)
@@ -178,6 +204,7 @@ This special path applies only when `/lrh-execute` invoked this skill with an
 approved run plan derived from a static `WI-*` file. Direct `/lrh-implement`
 invocation, including free-form ad-hoc descriptions, still uses the normal live
 confirmation gate above.
+<!-- /GATE-DEFINITION -->
 
 ### Step 5 — Create branch from main
 
@@ -300,8 +327,13 @@ lrh prompt record-execution \
   --work-item <WI-ID or AD_HOC> \
   --slug <slug> \
   --status in_progress \
+  --pr <pr-url-from-step-8> \
   --project-root .
 ```
+
+Pass `--pr` here: the PR already exists (Step 8), and `/lrh-land` Step 1 and
+`/lrh-closeout` Step 2 find a PR's execution records by matching
+`pr: <pr-url>`. A primary record without it is invisible to both.
 
 Immediately edit the generated file to populate the three optional fields
 (see `references/execution-session-reference.md` for field descriptions):
@@ -312,32 +344,66 @@ instruction_source: <work-item path or ad-hoc description>
 session_transcript: pending
 ```
 
-Commit the execution record and push it as an additional commit to the
-already-open PR.
+**Backfill the Step 7.5 diff-mode `_SELFREVIEW` record.** `/lrh-self-review`
+created it before the PR existed, so its `pr:` and `rerun_of:` fields are
+still empty. Both values are known now. Open the record at the exact path
+`/lrh-self-review` reported in its Step 7 report (do not glob for it, which
+could match an unrelated record) and set:
+
+```yaml
+rerun_of: <execution_id of the primary record created above>
+pr: <pr-url-from-step-8>
+```
+
+Without `pr:`, `/lrh-land` and `/lrh-closeout` never find this record, and it
+stays `in_progress` after the PR merges. Backfilling `pr:` here and on the
+primary record together lets `/lrh-land` Step 1's provenance check pick the
+primary unambiguously; this record is classified as its side record when its
+slug is the primary's slug plus `-selfreview` (use the same `<slug>` for
+both). If Step 7.5
+produced no record (for example, an empty diff), skip this backfill and say
+so.
+
+Commit the execution record, together with the backfilled `_SELFREVIEW`
+record, and push it as an additional commit to the already-open PR.
 
 **For Claude.app sessions, capture the child session-id alias when available.**
 This step runs live in the current window, so — unlike `/lrh-closeout`, which
 can run in a different session entirely after merge — there is no cross-session
-ambiguity here for Claude.app: `$CLAUDE_CODE_HOST_SESSION_ID` and
-`$CLAUDE_CODE_SESSION_ID` both name the session doing this work right now. If
-both are set, record the pairing (see
+ambiguity here for Claude.app: the current window *is* the session doing this
+work. Run `/lrh-session-id-claude` with no argument to resolve it. It reports
+the host id, the child id (pairable here), and the session's title from
+`get_session`. Then record the pairing (see
 `references/execution-session-reference.md`'s "Session identity capture"
 section for full detail):
 
 ```bash
 lrh prompt record-session-alias \
-  --host-id "$(echo "$CLAUDE_CODE_HOST_SESSION_ID" | sed 's/^local_//')" \
-  --child-id "$CLAUDE_CODE_SESSION_ID" \
+  --host-id <host-uuid-stem-from-lrh-session-id-claude> \
+  --child-id <child-id-from-lrh-session-id-claude> \
+  --title "<title-from-lrh-session-id-claude>" \
   --pr <pr-url-from-step-8> \
   --branch <branch-name-from-step-5> \
   --project-root .
 ```
 
+Omit `--title` if the skill reported it unavailable (e.g. no
+session-management tools in a CLI-only session).
+
 This writes to `project/sessions/index.jsonl`, not the execution record —
 `session_transcript` stays `pending` here exactly as before; this capture is
 independent of it. Commit this file alongside the execution record in the same
-commit. If `$CLAUDE_CODE_HOST_SESSION_ID` is unset, skip this Claude-only alias
-capture entirely and use the selected backend's transcript convention instead.
+commit. If the skill reports no host id (`session_transcript: pending`), skip
+this Claude-only alias capture entirely and use the selected backend's
+transcript convention instead. If `/lrh-session-id-claude` is not installed,
+use `lrh conversation current-claude-session-id --format json` under the
+same restricted rule and omit `--title`:
+- read `$CLAUDE_CODE_HOST_SESSION_ID`/`$CLAUDE_CODE_SESSION_ID` directly
+  only when that subcommand is unavailable (`lrh` not found, or it reports
+  an invalid choice);
+- any other non-zero exit, or a `null` `session_transcript`, means no host
+  id: skip the alias capture (the record stays `pending`) and never derive
+  a pointer from the environment in that case.
 
 ### Step 10 — Report and offer closeout
 
@@ -373,9 +439,12 @@ Before reporting completion, verify:
 - [ ] Branch created from a fresh `git pull` of `main`
 - [ ] Step 7.5 (`/lrh-self-review` diff-mode) ran before Step 8's `gh pr create` — not skipped, not deferred to after the push
 - [ ] All validation commands passed before PR was opened
-- [ ] Execution record exists with `agent`, `instruction_source`,
+- [ ] Execution record exists with `pr`, `agent`, `instruction_source`,
       `session_transcript` fields populated
-- [ ] Execution record committed as additional commit to open PR
+- [ ] The Step 7.5 diff-mode `_SELFREVIEW` record (if any) has `pr:` and
+      `rerun_of:` backfilled
+- [ ] Execution record (and backfilled `_SELFREVIEW` record) committed as
+      an additional commit to open PR
 - [ ] `lrh validate` reports 0 errors
 
 ---

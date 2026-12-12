@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import os
 import tempfile
@@ -12,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from lrh.conversations import antigravity_export, export_inspector
+from tests import testing_support
 
 
 def _write_transcript(target_dir: Path, lines: list[dict | str]) -> Path:
@@ -216,6 +215,50 @@ class TestAntigravityExport(unittest.TestCase):
                     )
             self.assertEqual(source_file.read_text(encoding="utf-8"), original)
 
+    def _assert_source_survives_path_change(self, *, replace: bool) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = _write_transcript(
+                tmp_path,
+                [{"source": "USER", "type": "USER_INPUT", "content": "hi"}],
+            )
+            source_file.chmod(0o644)
+            original = source_file.read_bytes()
+            moved = tmp_path / "moved.jsonl"
+            out_file = tmp_path / "export.md"
+
+            # Simulate the race after the source was read: the output is
+            # hardlinked to the original file, then the original leaves the
+            # source pathname (renamed away, optionally replaced by a new file).
+            def racing_check(source: Path, destination: Path) -> None:
+                os.link(source, destination)
+                os.rename(source, moved)
+                if replace:
+                    source.write_text("replacement\n", encoding="utf-8")
+
+            with mock.patch.object(
+                antigravity_export,
+                "_reject_source_output_collision",
+                side_effect=racing_check,
+            ):
+                with self.assertRaisesRegex(
+                    antigravity_export.AntigravityExportError,
+                    "must refer to different files",
+                ):
+                    antigravity_export.convert_antigravity_session(
+                        source_file, output_path=out_file, force=True
+                    )
+
+            self.assertEqual(moved.read_bytes(), original)
+            self.assertEqual(out_file.read_bytes(), original)
+            self.assertEqual(moved.stat().st_mode & 0o777, 0o644)
+
+    def test_source_renamed_after_read_is_not_truncated(self) -> None:
+        self._assert_source_survives_path_change(replace=False)
+
+    def test_source_replaced_after_read_is_not_truncated(self) -> None:
+        self._assert_source_survives_path_change(replace=True)
+
     def test_cli_rejects_source_as_out_with_clean_error(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             source_file = _write_transcript(
@@ -223,11 +266,7 @@ class TestAntigravityExport(unittest.TestCase):
                 [{"source": "USER", "type": "USER_INPUT", "content": "hi"}],
             )
             original = source_file.read_text(encoding="utf-8")
-            stderr = io.StringIO()
-            with (
-                contextlib.redirect_stderr(stderr),
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
+            with testing_support.capture_output() as captured:
                 code = antigravity_export.run_convert_antigravity_session_cli(
                     [
                         "--transcript-path",
@@ -238,8 +277,8 @@ class TestAntigravityExport(unittest.TestCase):
                     ]
                 )
             self.assertEqual(code, 1)
-            self.assertIn("error: ", stderr.getvalue())
-            self.assertIn("must refer to different files", stderr.getvalue())
+            self.assertIn("error: ", captured.stderr.getvalue())
+            self.assertIn("must refer to different files", captured.stderr.getvalue())
             self.assertEqual(source_file.read_text(encoding="utf-8"), original)
 
     def test_convert_antigravity_session_output_collision(self) -> None:
@@ -322,12 +361,7 @@ class TestAntigravityExport(unittest.TestCase):
             )
             out_file = tmp_path / "cli_export.md"
 
-            stdout_buf = io.StringIO()
-            stderr_buf = io.StringIO()
-            with (
-                contextlib.redirect_stdout(stdout_buf),
-                contextlib.redirect_stderr(stderr_buf),
-            ):
+            with testing_support.capture_output() as captured:
                 code = antigravity_export.run_convert_antigravity_session_cli(
                     [
                         "--transcript-path",
@@ -341,7 +375,7 @@ class TestAntigravityExport(unittest.TestCase):
 
             self.assertEqual(code, 0)
             self.assertTrue(out_file.exists())
-            stdout = stdout_buf.getvalue()
+            stdout = captured.stdout.getvalue()
             self.assertIn("Exported Antigravity session transcript", stdout)
             self.assertIn("Source ID: cli_sess_1", stdout)
             self.assertIn("Source SHA-256:", stdout)
@@ -367,12 +401,7 @@ class TestAntigravityExport(unittest.TestCase):
             )
             out_file = tmp_path / "cid_export.md"
 
-            stdout_buf = io.StringIO()
-            stderr_buf = io.StringIO()
-            with (
-                contextlib.redirect_stdout(stdout_buf),
-                contextlib.redirect_stderr(stderr_buf),
-            ):
+            with testing_support.capture_output() as captured:
                 code = antigravity_export.run_convert_antigravity_session_cli(
                     [
                         "--conversation-id",
@@ -386,13 +415,12 @@ class TestAntigravityExport(unittest.TestCase):
 
             self.assertEqual(code, 0)
             self.assertTrue(out_file.exists())
-            stdout = stdout_buf.getvalue()
+            stdout = captured.stdout.getvalue()
             self.assertIn("Source ID: sess_xyz987", stdout)
             self.assertIn("Source SHA-256:", stdout)
 
     def test_cli_convert_antigravity_session_missing_required_args(self) -> None:
-        stderr_buf = io.StringIO()
-        with contextlib.redirect_stderr(stderr_buf):
+        with testing_support.capture_output() as captured:
             with self.assertRaises(SystemExit) as cm:
                 antigravity_export.run_convert_antigravity_session_cli(
                     ["--out", "/tmp/out.md"]
@@ -401,12 +429,11 @@ class TestAntigravityExport(unittest.TestCase):
         self.assertIn(
             "one of the arguments --transcript-path "
             "--conversation-id --latest is required",
-            stderr_buf.getvalue(),
+            captured.stderr.getvalue(),
         )
 
     def test_cli_convert_antigravity_session_mutually_exclusive_args(self) -> None:
-        stderr_buf = io.StringIO()
-        with contextlib.redirect_stderr(stderr_buf):
+        with testing_support.capture_output() as captured:
             with self.assertRaises(SystemExit) as cm:
                 antigravity_export.run_convert_antigravity_session_cli(
                     [
@@ -418,7 +445,7 @@ class TestAntigravityExport(unittest.TestCase):
                     ]
                 )
         self.assertEqual(cm.exception.code, 2)
-        self.assertIn("not allowed with argument", stderr_buf.getvalue())
+        self.assertIn("not allowed with argument", captured.stderr.getvalue())
 
     def test_cli_convert_antigravity_session_durable_default_out(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -432,8 +459,7 @@ class TestAntigravityExport(unittest.TestCase):
                 '{"source": "USER", "type": "USER_INPUT", "content": "hello"}\n',
                 encoding="utf-8",
             )
-            stdout_buf = io.StringIO()
-            with contextlib.redirect_stdout(stdout_buf):
+            with testing_support.capture_output(capture_stderr=False) as captured:
                 exit_code = antigravity_export.run_convert_antigravity_session_cli(
                     [
                         "--transcript-path",
@@ -450,9 +476,10 @@ class TestAntigravityExport(unittest.TestCase):
             expected_out = exported_files[0]
             self.assertTrue(expected_out.exists())
             self.assertIn(
-                "Exported Antigravity session transcript:", stdout_buf.getvalue()
+                "Exported Antigravity session transcript:",
+                captured.stdout.getvalue(),
             )
-            self.assertIn(str(expected_out), stdout_buf.getvalue())
+            self.assertIn(str(expected_out), captured.stdout.getvalue())
             self.assertEqual(expected_out.stat().st_mode & 0o777, 0o600)
 
     def test_cli_archive_root_unresolvable_home_reports_clean_error(self) -> None:
@@ -466,8 +493,7 @@ class TestAntigravityExport(unittest.TestCase):
                 '{"source": "USER", "type": "USER_INPUT", "content": "hi"}\n',
                 encoding="utf-8",
             )
-            stderr_buf = io.StringIO()
-            with contextlib.redirect_stderr(stderr_buf):
+            with testing_support.capture_output() as captured:
                 exit_code = antigravity_export.run_convert_antigravity_session_cli(
                     [
                         "--transcript-path",
@@ -477,7 +503,7 @@ class TestAntigravityExport(unittest.TestCase):
                     ]
                 )
             self.assertEqual(exit_code, 1)
-            self.assertIn("could not resolve archive root", stderr_buf.getvalue())
+            self.assertIn("could not resolve archive root", captured.stderr.getvalue())
 
     def test_resolve_antigravity_archive_root_worktree_rejection(self) -> None:
         git_root = antigravity_export._current_git_worktree_root()

@@ -17,8 +17,36 @@ lrh sessions sync \
 ```
 
 Mirrors Claude Code JSONL transcripts into the private archive and optionally
-harvests `/export` zip `metadata.json` identity fields into
+harvests `session-export-*.zip` `metadata.json` identity fields into
 `project/sessions/index.jsonl`.
+
+**Scan scope is machine-wide, not project-scoped.** Without
+`--claude-projects-root`, `sync` walks every project bucket under
+`~/.claude/projects/` and mirrors transcripts from all of them into
+`<archive-root>/raw/<project-slug>/`, whichever repository `--project-root`
+names. This is intentional: the archive is a cross-project, private,
+machine-local store. `--project-root` only selects which
+`project/sessions/index.jsonl` receives child-id aliases and harvested
+identity rows. Aliases are only added for host ids already present in that
+index, so transcripts from unrelated projects are copied into the archive but
+never indexed into this repository. The `--exports-dir` harvest is **not**
+scoped this way. It indexes every `session-export-*.zip` it finds,
+whichever project the zip came from. Point it only at a directory holding
+this project's exports.
+
+The `session-export-*.zip` bundles that `--exports-dir` reads are produced by
+the Claude desktop app, not the Claude Code CLI. Their `metadata.json` is the
+app's own per-session record: host `sessionId`, `cliSessionId`, `prs[]`,
+`branch`, `title`, and `writtenBranches`. These zips were historically made by
+typing `/export` in a desktop Code-tab session. As of desktop app 2.7032.0,
+that in-session `/export` reports "not available for this session", and no
+visible menu item replaces it. The app still contains the zip builder, which
+writes to `~/Downloads`, but today it can only be reached through an agent's
+session-management `export_transcript` tool. In practice, then, this harvest
+path is retroactive-only and rarely fed. Forward identity capture through
+`lrh prompt record-session-alias` at `/lrh-implement` and `/lrh-closeout` is
+the primary path. `/lrh-export-claude` Markdown exports are a separate
+artifact, and this harvest does not read them.
 
 Archive root resolution is:
 
@@ -119,6 +147,23 @@ lrh sessions link --execution-id ID --child-id CHILD_ID [--project-root .]
 Promotes a child id to a host-keyed `claude-app:<host-id>` pointer on one
 execution record once the index has made that mapping authoritative. The command
 fails cleanly if the child id is unknown or ambiguous.
+
+## `lrh sessions deeplink`
+
+```bash
+lrh sessions deeplink POINTER
+```
+
+Prints the deep link that opens a session pointer in its desktop app and exits
+`0`, for example `claude://claude.ai/epitaxy/local_<uuid>` for
+`claude-app:<host-uuid-stem>` and `codex://threads/<uuid>` for
+`codex-app:<thread-uuid>`. When no link is known (`pending`, `none`,
+`antigravity-app:`, an unknown scheme, or an id that is not a UUID) it prints a
+message to stderr and exits `1`. It reads only the pointer: no session lookup,
+transcript read, or network access. The routes come from
+`src/lrh/conversations/session_links.json`; see
+[Open an agent session from a pointer](../../conversations/session_deep_links.md)
+for which routes are verified.
 
 ## `lrh sessions report`
 

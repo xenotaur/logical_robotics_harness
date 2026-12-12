@@ -1,0 +1,81 @@
+{
+  "schema": "lrh.steward.snapshot",
+  "schema_version": 1,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "generator": {
+    "kind": "hand",
+    "tool_version": null,
+    "run_id": null,
+    "steward_session": "local_00000000-0000-4000-8000-000000000099"
+  },
+  "sources": [
+    {
+      "name": "app.list_sessions",
+      "fetched_at": "2026-01-15T11:45:00Z"
+    },
+    {
+      "name": "github",
+      "fetched_at": "2026-01-15T11:50:00+00:00"
+    }
+  ],
+  "threads": [
+    {
+      "id": "alpha",
+      "title": "Alpha project",
+      "parent": null
+    },
+    {
+      "id": "alpha-tools",
+      "title": "Alpha tooling",
+      "parent": "alpha"
+    },
+    {
+      "id": "alpha-tools-cli",
+      "title": "Alpha CLI",
+      "parent": "alpha-tools"
+    },
+    {
+      "id": "beta",
+      "title": "Beta project",
+      "parent": null
+    }
+  ],
+  "user_actions": [
+    {
+      "id": "UA-1",
+      "text": "Approve the pending CI run for the example fork",
+      "url": "https://example.com/runs/1",
+      "unblocks": [
+        "local_00000000-0000-4000-8000-000000000003"
+      ],
+      "verified_at": "2026-01-15T11:40:00Z"
+    }
+  ],
+  "sessions": {
+    "not": "a list"
+  },
+  "prs": {
+    "example-org/alpha#12": {
+      "state": "OPEN",
+      "head_sha": "aaaaaaa",
+      "ci": {
+        "passed": 5,
+        "total": 5
+      },
+      "open_threads": 0,
+      "mergeable": "CLEAN",
+      "checked_at": "2026-01-15T11:50:00Z"
+    }
+  },
+  "ready_to_start": [
+    {
+      "task": "Write the example importer",
+      "pointer": "WI-EXAMPLE-IMPORTER",
+      "why_ready": "its dependency landed",
+      "checked_at": "2026-01-15T11:00:00Z"
+    }
+  ],
+  "x_extension": {
+    "note": "unknown fields are ignored"
+  }
+}

@@ -62,6 +62,31 @@ Load before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 2 (chain authorization
 gate) — it must precede all automated steps.
@@ -156,10 +181,24 @@ propose-and-confirm flow doc) rather than silently persisting the override.
 Resolve a transcript value for the backend that authored the primary
 execution record:
 
-- For `agent: claude_app` (or absent/legacy assumed Claude), use
-  `$CLAUDE_CODE_HOST_SESSION_ID`, `lrh sessions list` filtered by PR number
-  if available, or a pasted Claude.app session URL to produce
-  `claude-app:<host-uuid-stem>`.
+- For `agent: claude_app` (or absent/legacy assumed Claude), run
+  `/lrh-session-id-claude` to produce `claude-app:<host-uuid-stem>`, the same
+  resolution `/lrh-closeout` Step 3 uses: the current window (confirmed with
+  its `get_session` title and branch), then `list_sessions` matched by
+  `prNumber`, then the PR's branch or title (`/lrh-session-id-claude
+  <pr-url>`), then a session the user picks. A `pending` result from the
+  skill stays `pending`.
+
+  If `/lrh-session-id-claude` is not installed, run the same resolver
+  inline under the same restricted rule, never a bare env-var read:
+  `lrh conversation current-claude-session-id --format json`, falling back
+  to `$CLAUDE_CODE_HOST_SESSION_ID` only when the subcommand is unavailable
+  (`lrh` not found, or it reports an invalid choice). Any other non-zero
+  exit, or a `null` `session_transcript`, means `pending`; do not derive a
+  pointer from the environment in that case.
+
+  Do not substitute `lrh sessions discover`: it returns child ids from
+  JSONL filenames, not host ids.
 - For `agent: codex_app`, use `codex-app:<task-or-thread-id>` when a durable
   Codex app task/thread identifier is available; otherwise keep `pending`.
 - For `agent: codex_cloud`, use `codex-cloud:<task-id>` when available.
@@ -377,8 +416,15 @@ presented summary that the command was self-derived:
 
 ```bash
 git rev-parse HEAD
-gh pr merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
+lrh vcs merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
 ```
+
+`lrh vcs merge` refuses unless the PR is open and its head is exactly
+`<sha>`, issues the merge once without retrying, and reads the PR back (exit
+`0` merged, `1` accepted but not yet merged, `2` refused or failed). If the
+harness denies the command before it launches — a host-level denial `lrh`
+cannot see — report that plainly, hand the exact command to the human, and do
+not retry it in another form.
 
 **Half B — closeout plan preview.** Inline `/lrh-closeout` Steps 1–3's
 *assessment* logic (read `/lrh-closeout/SKILL.md` Steps 1–3) to build the
@@ -466,8 +512,12 @@ and in-session, given after this summary was presented.
 
 **Verify actual merge state before executing the previewed closeout — do
 not treat command success as merge confirmation.** On a repository using a
-merge queue, `gh pr merge` succeeding only means the PR was accepted into
-the queue, not that it merged — the CLI itself documents this. This applies
+merge queue, the merge command succeeding only means the PR was accepted into
+the queue, not that it merged — `gh pr merge` documents this, and
+`lrh vcs merge` reports it as exit `1`. Exit `2` from `lrh vcs merge` does not
+always mean nothing merged either: after a failed merge call its message reports
+the PR's state, and a merge issued but unconfirmed says so. Read the message,
+and treat the query below as the authority. This applies
 whether the agent ran the command or the human reports having run it: query
 the PR until its state is actually `MERGED` and capture the merge commit
 before any closeout action touches `main`.

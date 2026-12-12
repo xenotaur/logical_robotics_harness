@@ -1,0 +1,32 @@
+{
+  "productName": "LRH Console",
+  "version": "0.1.0",
+  "identifier": "io.github.xenotaur.lrh-console",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "LRH Console",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 ---
-resolution: Implemented and merged in PR #545 at b8d9ca1548fb32eb32ef42108e5f1c9cab40cf5d; post-merge skill propagation and forbidden-string verification completed.
+resolution: 'Implemented and merged in PR #545 at b8d9ca1548fb32eb32ef42108e5f1c9cab40cf5d; post-merge skill propagation and forbidden-string verification completed.'
 blocked_reason: null
 blocked: false
 id: WI-RETRIGGER-REMOVAL-STAGE1
@@ -58,7 +58,7 @@ artifacts_expected:
   - .agents/skills/lrh-land/references/land-workflow.md
   - project/design/backlog.md
   - project/design/proposals/proposed/invocation-and-gate-reset/00_proposal.md
-  - project/workstreams/proposed/WS-INVOCATION-AND-GATE-RESET.md
+  - project/workstreams/active/WS-INVOCATION-AND-GATE-RESET.md
 ---
 
 # Remove GitHub bot retrigger commands fleet-wide

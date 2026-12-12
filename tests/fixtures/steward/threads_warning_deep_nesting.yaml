@@ -1,0 +1,28 @@
+# Synthetic thread map: three deep under alpha, with pins.
+threads:
+  - id: alpha
+    title: Alpha project
+    match:
+      repos: [example-org/alpha]
+  - id: alpha-tools
+    title: Alpha tooling
+    parent: alpha
+    match:
+      workstreams: [WS-EXAMPLE-TOOLS]
+      pr_authors: [example-bot]
+  - id: alpha-tools-cli
+    title: Alpha CLI
+    parent: alpha-tools
+    match:
+      work_items: [WI-EXAMPLE-CLI]
+  - id: beta
+    title: Beta project
+    match:
+      repos: [example-org/beta]
+      sidebar_groups: [Beta work]
+  - id: alpha-tools-cli-docs
+    title: CLI docs
+    parent: alpha-tools-cli
+pins:
+  local_00000000-0000-4000-8000-000000000005: beta
+  local_00000000-0000-4000-8000-000000000001: alpha-tools-cli

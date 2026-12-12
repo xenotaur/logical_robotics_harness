@@ -156,19 +156,13 @@ def get_pull_review_threads(ref: pr_ref.PullRequestRef) -> object:
     }
 
 
-def get_pull_issue_comments(ref: pr_ref.PullRequestRef) -> list[dict[str, object]]:
-    """Fetch a pull request's plain issue comments (not inline review comments)."""
-    payload = gh_client.run_gh_json(
-        [
-            "api",
-            "--paginate",
-            "--slurp",
-            f"repos/{ref.owner}/{ref.repo}/issues/{ref.number}/comments",
-        ]
-    )
-    # --slurp wraps each paginated page in an outer array, so the raw
-    # payload is a list of pages (each page itself a list of comments),
-    # not a flat list of comments -- flatten before filtering.
+def _flatten_paginated_pages(payload: object) -> list[dict[str, object]]:
+    """Flatten a `gh api --paginate --slurp` payload into a flat comment list.
+
+    `--slurp` wraps each paginated page in an outer array, so the raw
+    payload is a list of pages (each page itself a list of comments), not
+    a flat list of comments.
+    """
     if not isinstance(payload, list):
         return []
     comments: list[dict[str, object]] = []
@@ -179,23 +173,41 @@ def get_pull_issue_comments(ref: pr_ref.PullRequestRef) -> list[dict[str, object
     return comments
 
 
-def get_pull_comments(ref: pr_ref.PullRequestRef) -> dict[str, object]:
-    return {
-        "review_comments": gh_client.run_gh_json(
-            [
-                "api",
-                "--paginate",
-                "--slurp",
-                f"repos/{ref.owner}/{ref.repo}/pulls/{ref.number}/comments",
-            ]
-        ),
-        "issue_comments": gh_client.run_gh_json(
+def get_pull_issue_comments(ref: pr_ref.PullRequestRef) -> list[dict[str, object]]:
+    """Fetch a pull request's plain issue comments (not inline review comments)."""
+    return _flatten_paginated_pages(
+        gh_client.run_gh_json(
             [
                 "api",
                 "--paginate",
                 "--slurp",
                 f"repos/{ref.owner}/{ref.repo}/issues/{ref.number}/comments",
             ]
+        )
+    )
+
+
+def get_pull_comments(ref: pr_ref.PullRequestRef) -> dict[str, object]:
+    return {
+        "review_comments": _flatten_paginated_pages(
+            gh_client.run_gh_json(
+                [
+                    "api",
+                    "--paginate",
+                    "--slurp",
+                    f"repos/{ref.owner}/{ref.repo}/pulls/{ref.number}/comments",
+                ]
+            )
+        ),
+        "issue_comments": _flatten_paginated_pages(
+            gh_client.run_gh_json(
+                [
+                    "api",
+                    "--paginate",
+                    "--slurp",
+                    f"repos/{ref.owner}/{ref.repo}/issues/{ref.number}/comments",
+                ]
+            )
         ),
         "review_threads": get_pull_review_threads(ref),
     }

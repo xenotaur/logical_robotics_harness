@@ -141,7 +141,11 @@ class SkillSource:
         for item in self.root.iterdir():
             if _is_symlink_node(item):
                 raise SkillSourceError(f"skill source contains symlinked entry: {item}")
-            if item.is_dir() and not item.name.startswith("_"):
+            # `_`-prefixed directories are shared support files, and
+            # dot-prefixed ones (.git, .vscode, .pytest_cache, ...) are tool
+            # metadata; neither is a skill. Symlinks are refused above, before
+            # this filter, so a hidden symlink still raises.
+            if item.is_dir() and not item.name.startswith(("_", ".")):
                 result.append(item.name)
         return sorted(result)
 
@@ -925,7 +929,10 @@ def install_skills(
 
     for name in _skill_names(skill_source):
         dest = target_dir / name
-        if not dest.exists():
+        # exists() follows symlinks, so a dangling symlinked skill root would
+        # look missing and be silently replaced; treat any symlink as present
+        # so it is protected as a local modification (as plugin.json is).
+        if not dest.exists() and not dest.is_symlink():
             if not dry_run:
                 target_dir.mkdir(parents=True, exist_ok=True)
                 _copy_skill_from_source(name, target_dir, skill_source, skill_target)
@@ -1023,7 +1030,7 @@ def inspect_skills(
             continue
 
         dest = target_dir / name
-        if not dest.exists():
+        if not dest.exists() and not dest.is_symlink():
             status = SkillInspectionStatus.MISSING
         elif _skill_differs_from_rendered(dest, source_files):
             status = SkillInspectionStatus.MODIFIED

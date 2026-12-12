@@ -24,9 +24,8 @@ provider integration, or run execution behavior.
 3. [`02_export_manifest_taxonomy.md`](02_export_manifest_taxonomy.md)
    — three-family taxonomy for conversation-export/transcript metadata
    shapes across Codex, Antigravity, Claude, ChatGPT-PDF, Codex's
-   archive-mirror pipeline, and planned Jules ingestion; resolves the
-   long-open backlog gate on generalizing `ConversationExportManifest`
-   beyond Codex.
+   archive-mirror pipeline, and planned Jules ingestion; records the
+   rationale for `ConversationExportManifest`'s per-tool `kind` literals.
 
 ## Reading order
 

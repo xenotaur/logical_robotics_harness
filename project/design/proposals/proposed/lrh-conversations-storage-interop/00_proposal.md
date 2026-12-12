@@ -45,8 +45,8 @@ early manual capture path for converting ChatGPT browser Save as PDF exports
 into private-by-default, non-authoritative Markdown transcripts. The companion
 [`02_export_manifest_taxonomy.md`](02_export_manifest_taxonomy.md) design note
 records a three-family taxonomy for conversation-export/transcript metadata
-shapes and resolves the long-open backlog gate on generalizing
-`ConversationExportManifest` beyond Codex.
+shapes and records the rationale for `ConversationExportManifest`'s per-tool
+`kind` literals.
 
 ## Motivation
 

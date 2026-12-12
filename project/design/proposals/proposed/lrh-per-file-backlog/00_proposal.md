@@ -35,8 +35,8 @@ prosoc — can be hand-migrated to it.
 ## Background / Motivation
 
 Backlogs across the LRH project family are hand-edited Markdown files in at
-least three different shapes, none of which tooling can edit safely
-(figures as of 2026-12-04):
+least three different shapes, with no shared, format-independent way for
+tooling to add, update, close, or dedupe entries (figures as of 2026-12-04):
 
 - **LRH** `project/design/backlog.md` — 2,503 lines, 46 `## ` entries, zero
   table rows, fields `**Noted:**` (45×) / `**Status:**` (41×) /
@@ -200,10 +200,12 @@ deliberately small so a backlog entry does not become a lightweight work item:
 there are no owners, dependencies, acceptance criteria, or required sections.
 
 Values in `related:` are told apart by shape: a value containing `/` is a
-repository path, a value starting with an uppercase planning prefix (`WI-`,
-`WS-`, `PROP-`) is a planning ID, and any other value is a backlog entry ID
-(lowercase-kebab, Decision 3). `lrh validate` does not check that they
-resolve.
+repository path, with root-level files written with a `./` prefix (for
+example `./README.md`); a value starting with an uppercase planning prefix
+(`WI-`, `WS-`, `PROP-`) is a planning ID; any other value is a backlog entry
+ID (lowercase-kebab, Decision 3). Migration rewrites legacy root-level
+references such as `README.md` (`project/design/backlog.md:46`) to this
+form. `lrh validate` does not check that they resolve.
 
 ### Decision 5: One-line items (prosoc's tables)
 

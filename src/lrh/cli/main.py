@@ -58,6 +58,7 @@ from lrh.project import bootstrap, doctor
 from lrh.secrets import purge as secrets_purge
 from lrh.secrets import review as secrets_review
 from lrh.secrets import scan as secrets_scan
+from lrh.steward_dashboard import render as steward_dashboard_render
 from lrh.work_items import audit as work_items_audit
 from lrh.work_items import organize as work_items_organize
 from lrh.work_items import readiness as work_items_readiness
@@ -871,6 +872,33 @@ def main() -> None:
         ),
     )
     steward_snapshot_validate_parser.add_argument("path", help="snapshot JSON file")
+    steward_snapshot_render_parser = steward_snapshot_subparsers.add_parser(
+        "render",
+        help=(
+            "Render a steward snapshot into the work dashboard page "
+            "(exit 0 rendered, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_snapshot_render_parser.add_argument("path", help="snapshot JSON file")
+    steward_snapshot_render_parser.add_argument(
+        "--out",
+        default=None,
+        help="output path (default: dashboard.html next to the snapshot)",
+    )
+    steward_snapshot_render_parser.add_argument(
+        "--format",
+        choices=steward_dashboard_render.FORMATS,
+        default="artifact",
+        help=(
+            "artifact (default): the page body for a claude.ai artifact publish; "
+            "standalone: a complete HTML document"
+        ),
+    )
+    steward_snapshot_render_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="validate only; print findings without writing the page",
+    )
     steward_threads_parser = steward_subparsers.add_parser(
         "threads", help="Thread map (threads.yaml) commands."
     )
@@ -2578,10 +2606,12 @@ def _run_steward(
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
             "renew, handover, inbox add, log append, evidence, snapshot validate, "
-            "or threads validate)"
+            "snapshot render, or threads validate)"
         )
     if command == "evidence":
         return _run_steward_evidence(args, steward_parser)
+    if command == "snapshot" and args.steward_snapshot_command == "render":
+        return _run_steward_render(args)
     if command in ("snapshot", "threads"):
         return _run_steward_validate(args)
     now = steward_workflow.utc_now()
@@ -2790,6 +2820,63 @@ def _run_steward_validate(args: argparse.Namespace) -> int:
     else:
         print(steward_snapshot.format_text(args.path, errors, warnings))
     return 1 if errors else 0
+
+
+def _run_steward_render(args: argparse.Namespace) -> int:
+    """``lrh steward snapshot render``.
+
+    Validates the snapshot first. Returns 0 when the page was written (or,
+    with ``--check``, when the snapshot is valid), 1 when the snapshot has
+    errors (nothing is written), and 2 when it cannot be read or parsed or
+    the page cannot be written.
+    """
+    path = Path(args.path).expanduser()
+    try:
+        data = steward_snapshot.load_snapshot(path)
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    errors, warnings = steward_snapshot.validate_snapshot(data)
+    if args.check:
+        print(steward_snapshot.format_text(args.path, errors, warnings))
+        return 1 if errors else 0
+    if errors:
+        print(
+            steward_snapshot.format_text(args.path, errors, warnings), file=sys.stderr
+        )
+        print("error: not rendered; fix the errors above", file=sys.stderr)
+        return 1
+    for finding in warnings:
+        print(
+            f"warning [{finding.code}] {finding.location}: {finding.message}",
+            file=sys.stderr,
+        )
+    out = Path(args.out).expanduser() if args.out else path.parent / "dashboard.html"
+    if out.resolve() == path.resolve():
+        print("error: --out must not be the snapshot itself", file=sys.stderr)
+        return 2
+    page = steward_dashboard_render.render(data, output_format=args.format)
+    try:
+        encoded = page.encode("utf-8")
+    except UnicodeEncodeError as err:
+        print(
+            f"error: the snapshot holds text that cannot be written as UTF-8 "
+            f"(such as a lone surrogate escape): {err}",
+            file=sys.stderr,
+        )
+        return 2
+    # Write beside the target and rename, so a failed write never leaves a
+    # truncated page or clobbers the previous one.
+    temp = out.with_name(f".{out.name}.tmp")
+    try:
+        temp.write_bytes(encoded)
+        temp.replace(out)
+    except OSError as err:
+        temp.unlink(missing_ok=True)
+        print(f"error: could not write {out}: {err}", file=sys.stderr)
+        return 2
+    print(f"wrote: {out}")
+    return 0
 
 
 if __name__ == "__main__":

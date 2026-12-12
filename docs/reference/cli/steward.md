@@ -23,6 +23,7 @@ lrh steward log append --run RUN_ID --session TEXT [options]
 lrh steward evidence --folder PATH --branch NAME [options]
 lrh steward evidence --input FILE [options]
 lrh steward snapshot validate PATH [--format text|json]
+lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check]
 lrh steward threads validate PATH [--format text|json]
 ```
 
@@ -37,11 +38,13 @@ lrh steward threads validate PATH [--format text|json]
 | `log append` | Appends one run-tagged row to the append-only close log. |
 | `evidence` | Read-only. Reports a session's repository, PR, merge state, execution records, worktree dirt and whether its branch is on the default branch. Does not touch the store. |
 | `snapshot validate` | Read-only. Checks a steward snapshot JSON file against schema v1. |
+| `snapshot render` | Writes the work dashboard page from a valid snapshot. Changes no other file. |
 | `threads validate` | Read-only. Checks a `threads.yaml` thread map. |
 
-Every subcommand except `evidence`, `snapshot validate` and `threads
-validate` takes these options (`evidence` takes only `--format`; the two
-validators take a path and `--format` only):
+Every subcommand except `evidence`, `snapshot validate`, `snapshot render`
+and `threads validate` takes these options (`evidence` takes only
+`--format`; the two validators take a path and `--format` only; `snapshot
+render` takes the options in its own section):
 
 | Option | Behavior |
 |---|---|
@@ -339,6 +342,67 @@ warning [missing_pr] sessions[0].prs[0]: example-org/alpha#40 has no entry in pr
 JSON fields: `path`, `valid`, `errors`, `warnings`. Each finding is
 `{code, location, message}`; the codes are listed in the schema reference's
 [Validation rules](../schemas/steward-snapshot.md#validation-rules).
+
+## `snapshot render`
+
+```bash
+lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check]
+```
+
+Turns one steward snapshot into the work dashboard page
+([`PROP-LRH-WORK-DASHBOARD`](../../../project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md)
+Decisions 5-6). It validates the snapshot first, exactly as `snapshot
+validate` does, and renders nothing if there is any error. Like the
+validator, it reads only the file at `PATH`. It does not publish the page:
+publishing a private artifact is the steward digest's job.
+
+| Argument or option | Behavior |
+|---|---|
+| `PATH` | The snapshot JSON file. |
+| `--out PATH` | Output path. Default: `dashboard.html` next to the snapshot, so rendering `snapshots/latest.json` in the store writes `snapshots/dashboard.html` there. An existing page is replaced atomically; the snapshot itself is never overwritten. |
+| `--format` | `artifact` (default) writes the page body for a claude.ai artifact publish, with no doctype wrapper. `standalone` wraps it in a complete HTML document to open directly. |
+| `--check` | Validate only and print the verdict as `snapshot validate` does; write nothing. |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Rendered (or, with `--check`, valid). Warnings go to stderr (stdout with `--check`). |
+| `1` | The snapshot has errors; they go to stderr (stdout with `--check`) and nothing is written. |
+| `2` | Usage error, the file could not be read or is not valid JSON, `--out` names the snapshot itself, or the page could not be written (including text that cannot be encoded as UTF-8). |
+
+The page shows, in order:
+
+1. A header: counts of sessions, waiting on you, working, parked, ready to
+   close and Unsorted, and the snapshot time. All counts and ages are
+   derived from the snapshot; none are stored in it.
+2. **Needs you:** the steps outside any session (`user_actions`), then each
+   `waiting_on_user` session in exactly one group, shown in this order:
+   outside steps, merges, one reply to resume, real decisions, close-outs.
+   A session goes to the first group it matches, in this order:
+   `ask.kind: outside_step`; `moot`; `real_decision`; a `closeout` gate with
+   `task_done`; a `merge` gate; anything else (`simple_yes` or `choose`).
+3. **Threads:** the thread tree, with lifecycle counts at every node (a node
+   counts its descendants), each opening to a table of its sessions.
+4. **Parked**, **Ready to close** (`ready_to_archive`, with any hard stops),
+   **Unsorted** (with the tied threads) and **Ready to start**.
+
+Each Needs-you card shows the exact sidebar title and group, the quoted
+question, its evidence (`verified`) and age, and, when `ask.ready_reply` is
+present, the reply with a **Copy** button and every `{pr, head_sha}` lock it
+is pinned to. A card is marked **Check before sending** when it has no
+`verified` evidence, when its evidence or any locked PR's `checked_at` is
+more than 24 hours older than `generated_at`, or when any lock's `head_sha`
+names a different commit from that PR's recorded head (a short SHA that
+prefixes the other counts as the same commit).
+
+The page is self-contained and safe to publish privately:
+
+- Every snapshot value is HTML-escaped and shown exactly as written.
+- The snapshot is embedded as JSON in a `<script type="application/json">`
+  element, escaped so no value can close it.
+- It loads nothing external (system fonts, no images or remote scripts).
+- Its only links are same-page `#` anchors, PR keys linked to their GitHub
+  pages, and `https://` URLs found in text. Sessions are never linked.
+- Status is a text label plus a shape, never colour alone.
 
 ## `threads validate`
 

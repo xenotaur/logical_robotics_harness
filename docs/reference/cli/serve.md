@@ -175,9 +175,9 @@ The dependency-map routes and the
     `<repo>/project`, so on its own it does not fix a custom directory. If
     `<repo>/project` already exists as a directory inside the checkout, the
     second command is just `lrh meta set <name> --project-dir project`.
-  - If a file sits at `<repo>/project`, or a symlink that is broken or
-    leads outside the checkout, `lrh project init` cannot create a usable
-    directory there, so only `lrh meta set <name> --project-dir DIR` is
+  - If a file sits at `<repo>/project`, or a symlink that is broken, leads
+    outside the checkout, or cannot be resolved (a symlink loop), `lrh
+    project init` cannot create a usable directory there, so only `lrh meta set <name> --project-dir DIR` is
     offered. The message names what is in the way and says to move it aside
     before initializing. When the project directory itself is that file,
     the message says it exists but is not a directory.

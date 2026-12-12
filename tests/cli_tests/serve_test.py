@@ -1340,6 +1340,7 @@ class TestLrhServeRoutes(unittest.TestCase):
             ("ready", "control", "dir"),
             ("dangling", "control", "symlink"),
             ("escaping", "control", "outside"),
+            ("looping", None, "loop"),
         ):
             repo = root / "repos" / name
             repo.mkdir(parents=True)
@@ -1347,6 +1348,8 @@ class TestLrhServeRoutes(unittest.TestCase):
                 (repo / "project").write_text("not a directory\n", encoding="utf-8")
             elif occupant == "symlink":
                 (repo / "project").symlink_to(repo / "nowhere")
+            elif occupant == "loop":
+                (repo / "project").symlink_to("project")
             elif occupant == "outside":
                 outside = root / "outside-the-checkout"
                 outside.mkdir()
@@ -1368,6 +1371,7 @@ class TestLrhServeRoutes(unittest.TestCase):
                 "ready": [repoint, f"lrh meta set {name} --project-dir project"],
                 "dangling": [repoint],
                 "escaping": [repoint],
+                "looping": [repoint],
             }[name]
             with self.subTest(project=name, api=True):
                 status, _content_type, body = self._read_error(
@@ -1377,14 +1381,15 @@ class TestLrhServeRoutes(unittest.TestCase):
                 self.assertEqual(status, 409)
                 self.assertEqual(payload["error"], "no_project_directory")
                 self.assertEqual(payload["next_actions"], expected)
-                if name == "occupied":
+                if name in ("occupied", "looping"):
                     self.assertIn("exists but is not a directory", payload["message"])
                 else:
                     self.assertIn("does not exist", payload["message"])
-                if name in ("occupied", "blocked", "dangling", "escaping"):
+                if name in ("occupied", "blocked", "dangling", "escaping", "looping"):
                     blocker = {
                         "dangling": "a symlink",
                         "escaping": "a symlink that leads outside the checkout",
+                        "looping": "a symlink that cannot be resolved",
                     }.get(name, "a file")
                     self.assertIn(
                         f"while {blocker} is there; move it aside",

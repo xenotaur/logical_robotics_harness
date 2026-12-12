@@ -2773,15 +2773,16 @@ def _no_project_directory_error(
     )
     # A dangling symlink also blocks init: exists() is False, but the
     # templates still cannot be created beneath it.
-    escapes = default_path.is_symlink() and not default_path.resolve().is_relative_to(
-        repo.resolve()
-    )
+    symlink_target = _symlink_target_state(default_path, repo)
+    escapes = symlink_target in ("outside", "unresolvable")
     default_blocked = escapes or (
         (default_path.exists() or default_path.is_symlink())
         and not default_path.is_dir()
     )
     if default_blocked:
-        if escapes:
+        if symlink_target == "unresolvable":
+            blocker = "a symlink that cannot be resolved"
+        elif escapes:
             blocker = "a symlink that leads outside the checkout"
         elif default_path.is_symlink():
             blocker = "a symlink"
@@ -2810,6 +2811,22 @@ def _no_project_directory_error(
         registry_name=registry_name,
         next_actions=next_actions,
     )
+
+
+def _symlink_target_state(path: Path, root: Path) -> str | None:
+    """Classify where a symlink at ``path`` leads, or None if it is not one.
+
+    Returns "inside" or "outside" ``root``, or "unresolvable" for a symlink
+    loop or a link that cannot be read, which ``Path.resolve`` raises on.
+    """
+
+    if not path.is_symlink():
+        return None
+    try:
+        target = path.resolve()
+    except (OSError, RuntimeError):
+        return "unresolvable"
+    return "inside" if target.is_relative_to(root.resolve()) else "outside"
 
 
 def _registry_has_no_match(

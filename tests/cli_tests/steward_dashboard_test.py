@@ -137,6 +137,33 @@ class StewardSnapshotRenderCliTest(unittest.TestCase):
         names = sorted(path.name for path in self.root.iterdir())
         self.assertEqual(names, [".dashboard.html.tmp", "dashboard.html"])
 
+    def test_out_differing_only_in_case_is_refused(self) -> None:
+        snapshot = self.root / "Snap.json"
+        shutil.copy(FIXTURES / "snapshot_valid.json", snapshot)
+        variant = self.root / "snap.json"
+        if not variant.exists():
+            self.skipTest("filesystem is case-sensitive")
+        before = snapshot.read_text(encoding="utf-8")
+        result = self._lrh(str(snapshot), "--out", str(variant))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("must not be the snapshot", result.stderr)
+        self.assertEqual(snapshot.read_text(encoding="utf-8"), before)
+
+    def test_symlinked_out_to_the_snapshot_is_refused(self) -> None:
+        snapshot = self._copy("snapshot_valid.json")
+        link = self.root / "page.html"
+        link.symlink_to(snapshot)
+        result = self._lrh(str(snapshot), "--out", str(link))
+        self.assertEqual(result.returncode, 2)
+
+    def test_page_mode_follows_the_umask(self) -> None:
+        mask = os.umask(0)
+        os.umask(mask)
+        out = self.root / "page.html"
+        result = self._lrh(str(FIXTURES / "snapshot_valid.json"), "--out", str(out))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(out.stat().st_mode & 0o777, 0o666 & ~mask)
+
     def test_out_must_not_be_the_snapshot(self) -> None:
         snapshot = self._copy("snapshot_valid.json")
         before = snapshot.read_text(encoding="utf-8")

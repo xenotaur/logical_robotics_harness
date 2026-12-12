@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -2823,6 +2824,26 @@ def _run_steward_validate(args: argparse.Namespace) -> int:
     return 1 if errors else 0
 
 
+def _same_file(first: Path, second: Path) -> bool:
+    """True when two paths name one file.
+
+    Compares device and inode when both exist, so a path that differs only
+    in case on a case-insensitive filesystem (the macOS default), a symlink
+    or a hard link is caught; falls back to resolved paths otherwise.
+    """
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return first.resolve() == second.resolve()
+
+
+def _current_umask() -> int:
+    """The process umask (reading it requires setting it, so restore it)."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
 def _run_steward_render(args: argparse.Namespace) -> int:
     """``lrh steward snapshot render``.
 
@@ -2853,7 +2874,7 @@ def _run_steward_render(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     out = Path(args.out).expanduser() if args.out else path.parent / "dashboard.html"
-    if out.resolve() == path.resolve():
+    if _same_file(out, path):
         print("error: --out must not be the snapshot itself", file=sys.stderr)
         return 2
     page = steward_dashboard_render.render(data, output_format=args.format)
@@ -2877,6 +2898,9 @@ def _run_steward_render(args: argparse.Namespace) -> int:
         ) as handle:
             temp = Path(handle.name)
             handle.write(encoded)
+        # mkstemp creates the file 0600; give the page the mode an ordinary
+        # write would, as `lrh pr-brief` does.
+        temp.chmod(0o666 & ~_current_umask())
         temp.replace(out)
     except OSError as err:
         if temp is not None:

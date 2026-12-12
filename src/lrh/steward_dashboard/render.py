@@ -655,10 +655,13 @@ def _ready_to_close(ctx: _Context) -> str:
         remains = _dict(session.get("work_remains"))
         verdict = ""
         if remains:
-            verdict = (
-                f'<p>Work remains: {linkify(remains.get("verdict"))}, checked '
-                f'{time_tag(remains.get("checked_at"))}.</p>'
+            text = remains.get("verdict") or "not recorded"
+            checked = (
+                f', checked {time_tag(remains["checked_at"])}'
+                if remains.get("checked_at")
+                else ""
             )
+            verdict = f"<p>Work remains: {linkify(text)}{checked}.</p>"
         stops = _list(session.get("hard_stops"))
         stops_html = ""
         if stops:

@@ -232,6 +232,16 @@ class ReviewRegressionTest(RenderTestBase):
         self.assertNotIn("display: none", page)
         self.assertIn("overflow-x: auto", page)
 
+    def test_ready_to_close_with_partial_work_remains(self) -> None:
+        session = self.session(10)
+        session["work_remains"] = {"verdict": "nothing left"}
+        section = self.page().split('<section id="ready-to-close"', 1)[1]
+        self.assertIn("Work remains: nothing left.</p>", section)
+        self.assertNotIn('datetime=""', section)
+        session["work_remains"] = {"checked_at": "2026-01-15T11:00:00Z"}
+        section = self.page().split('<section id="ready-to-close"', 1)[1]
+        self.assertIn("Work remains: not recorded, checked <time", section)
+
     def test_boolean_open_threads_is_not_a_count(self) -> None:
         self.data["prs"]["example-org/alpha#12"]["open_threads"] = True
         self.assertNotIn("True open threads", self.page())
@@ -360,7 +370,7 @@ class CardTest(RenderTestBase):
 
 
 class SafetyTest(RenderTestBase):
-    HOSTILE = '</script><img src=x onerror="alert(1)"> & "quotes"  '
+    HOSTILE = '</script><img src=x onerror="alert(1)"> & "quotes" \u2028 \u2029'
 
     def test_hostile_text_is_escaped_everywhere(self) -> None:
         self.session(2)["title"] = self.HOSTILE
@@ -384,7 +394,8 @@ class SafetyTest(RenderTestBase):
         ]
         self.assertEqual(len(data_scripts), 1)
         self.assertNotIn("<", data_scripts[0])
-        self.assertNotIn(" ", data_scripts[0])
+        self.assertNotIn("\u2028", data_scripts[0])
+        self.assertNotIn("\u2029", data_scripts[0])
         self.assertEqual(json.loads(data_scripts[0]), self.data)
 
     def test_titles_are_shown_exactly(self) -> None:

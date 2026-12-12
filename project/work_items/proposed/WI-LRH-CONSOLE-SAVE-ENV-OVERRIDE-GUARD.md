@@ -31,9 +31,9 @@ forbidden_actions:
 - "deploy_remote_service"
 acceptance:
 - "Under an active LRH_CONSOLE_* override, Settings opens pre-filled with the saved configuration file's values (when a valid one exists) instead of an empty form."
-- "Under an override, Settings shows a visible warning that the displayed values are the saved ones, this session is not using them, and Save updates the saved file only."
+- "Under an override, Settings shows a visible warning that the displayed values come from the saved file, the override still controls the session's program and workspace, a Save updates the saved file, and browser and appearance changes apply immediately."
 - "Save behavior is unchanged: it still writes the file, applies the browser choice and appearance now, and never reconfigures the running session."
-- "An unreadable or invalid saved file under an override shows its problem and does not crash; Save is still possible."
+- "An unreadable or invalid saved file under an override shows its own saved-file problem, kept separate from any override problem (including when both fail), and does not crash; Save is still possible."
 - "Tests cover get_settings and save_settings in Environment and File modes. Format, lint, desktop tests, and lrh validate pass."
 required_evidence:
 - "test_output"
@@ -58,7 +58,8 @@ a deliberate edit of the saved file and never a blind overwrite.
 
 ## Problem / Context
 
-The `LRH_CONSOLE_*` variables (`apps/desktop/src-tauri/src/shell.rs:37-47`)
+The `LRH_CONSOLE_*` variables (the `ENV_*` constants near the top of
+`apps/desktop/src-tauri/src/shell.rs`)
 let a developer run the app against a checkout without touching the saved
 Settings; `apps/desktop/scripts/run launch` is the usual route. They win over
 the saved file for that session.
@@ -78,10 +79,12 @@ How Save behaves under an override came about in steps:
 
 The remaining hazard: in override mode the startup configuration is `None`
 (`shell.rs` `StartupConfig` for `ConfigSource::Environment`), so `get_settings`
-returns an empty form even when a saved `config.json` exists
-(`shell.rs:1552-1562`). `save_settings` writes the file before it checks for
-the override (`shell.rs:1578` versus `1582`). Validation requires real paths
-(`settings.rs:101-149`), so a Save needs deliberate input, but a developer who
+returns an empty form even when a saved `config.json` exists (`get_settings`,
+`shell.rs:2108` at the time of writing). `save_settings` (`shell.rs:2123`)
+writes the file with `store.save(&config)?` (line 2134) before it checks for
+the override (line 2138); function names are the stable reference, since
+`shell.rs` changes often. Validation requires real paths
+(`settings::validate`, `settings.rs:101`), so a Save needs deliberate input, but a developer who
 types their checkout's paths replaces the installed app's saved settings. The
 damage is small and recoverable: one JSON file of about five fields.
 
@@ -115,19 +118,27 @@ design backlog entry "LRH Console: revisit Save-in-override once profiles land")
 
 1. Have `get_settings` return the saved configuration in override mode: load it
    through the existing `ConfigStore`, and report a missing file as empty and an
-   unreadable or invalid file as a problem, without crashing.
+   unreadable or invalid file as a problem, without crashing. Keep the
+   saved-file problem separate from the override problem: `SettingsView.problem`
+   is classified in `settings.js` as an environment-variable problem whenever
+   the source is `environment` (it tells the user to unset the variables), so a
+   bad saved file must not be reported through it. Add a distinct field (for
+   example `saved_problem`), show it under its own heading, and keep both
+   visible when both fail.
 2. Do not let the preloaded values drive the running override session. The
    supervisor configuration, `ConfigSource::Environment`, and the
    `needs_restart` comparison must behave as they do today.
 3. Update the `SOURCES.environment` text in `apps/desktop/ui/settings.js` and add
-   a visible warning in `settings.html` and `settings.js`: the values shown are
-   the saved ones, this session is not using them, and Save updates the saved
-   file only.
+   a visible warning in `settings.html` and `settings.js`: the values shown come
+   from the saved file, the override still controls this session's program and
+   workspace, a Save updates the saved file, and browser and appearance changes
+   apply immediately (Save writes the file and applies those two now; see
+   Required Change 4).
 4. Keep `save_settings` behavior: validate, write the file, apply the browser
    choice and appearance now, and return `env_override_active: true`.
 5. Add Rust tests in the existing mock-runtime tier for `get_settings` and
-   `save_settings` in Environment mode (saved file present, absent, and invalid)
-   and in File mode.
+   `save_settings` in Environment mode (saved file present, absent, and invalid,
+   and with the override also invalid) and in File mode.
 6. Update `docs/how-to/lrh-console-local-dogfood.md` to describe the behavior.
 
 ## Non-Goals
@@ -140,12 +151,15 @@ design backlog entry "LRH Console: revisit Save-in-override once profiles land")
 
 - Under an override, Settings opens pre-filled with the saved values when a
   valid saved file exists.
-- A visible warning says the values are the saved ones, the session is not
-  using them, and Save updates the saved file only.
+- A visible warning says the values come from the saved file, the override
+  still controls the session's program and workspace, a Save updates the saved
+  file, and browser and appearance changes apply immediately.
 - Save still writes the file, applies the browser choice and appearance now, and
   never reconfigures the running session.
 - A missing, unreadable, or invalid saved file under an override is handled
-  without a crash, and Save is still possible.
+  without a crash, shows its own saved-file problem (not the override
+  message), and Save is still possible. When the override and the saved file
+  both fail, both problems are shown separately.
 - Tests cover Environment and File modes; format, lint, desktop tests, and
   `lrh validate` pass.
 

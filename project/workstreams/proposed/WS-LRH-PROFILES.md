@@ -65,10 +65,11 @@ changes).
 
 ## Work Items
 
-No work items exist yet; they will be created now that the proposal's main
-design questions are settled (see PROP-LRH-PROFILES, "Decisions Recorded"). The
-stage moves from `designed` to `planned` once they exist. Planned, in proposed
-order:
+One work item exists so far, `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD` (item 1
+below); the rest are still planned and will be created now that the proposal's
+main design questions are settled (see PROP-LRH-PROFILES, "Decisions
+Recorded"). The stage moves from `designed` to `planned` once they all exist.
+In proposed order:
 
 1. **WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD** — make Settings non-destructive under an override (standalone; ships first).
 2. `lrh.meta.profiles` resolver plus tests.

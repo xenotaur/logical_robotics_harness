@@ -32,7 +32,8 @@ aligned. The `default` profile is today's layout, so nothing migrates.
 ## Background / Motivation
 
 An installed LRH Console always reads one `config.json`
-(`apps/desktop/src-tauri/src/shell.rs:1064-1068`; identity fixed by
+(`setup` in `apps/desktop/src-tauri/src/shell.rs`, which builds its `ConfigStore` from
+`app_config_dir()`; identity fixed by
 `tauri.conf.json:4`). The backend it launches resolves one global Meta
 workspace from flags, `LRH_CONFIG`, `LRH_WORKSPACE`, local `.lrh/config.toml`
 discovery, then `$XDG_CONFIG_HOME/lrh/config.toml`
@@ -42,10 +43,11 @@ comes only from the backend's environment. Users cannot keep two starting
 projects with different configs, and developers cannot try a new LRH
 installation against a fresh Meta directory.
 
-An existing developer override (`LRH_CONSOLE_*`, `shell.rs:37-47`) covers part
+An existing developer override (`LRH_CONSOLE_*`, the `ENV_*` constants near the top of `shell.rs`) covers part
 of testing but has a paper-cut: under an override, Settings opens with an empty
 form even when a saved `config.json` exists, and `save_settings` writes the
-file (`shell.rs:1578`, before the override check at `1582`). A Save can
+file (`save_settings` in `shell.rs`, where `store.save` runs before the
+override check). A Save can
 therefore replace the saved settings with whatever was typed. The write itself
 is documented behavior, in place since `d52bd183` and reworded in PR #776.
 

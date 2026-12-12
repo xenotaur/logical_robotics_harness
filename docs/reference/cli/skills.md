@@ -117,19 +117,23 @@ For the Codex target, `status` and `check` also report compatibility issues:
 
 - `unsupported_metadata`: `argument-hint` has no Codex equivalent and is
   stripped.
-- `invalid_codex_metadata`: `agents/openai.yaml` is unreadable or not a
-  mapping.
+- `invalid_codex_metadata`: `agents/openai.yaml` is unreadable, or its top
+  level is not a mapping. An empty file declares no metadata. A falsy
+  non-mapping top level (such as `[]`, `false`, or `0`) is also read as no
+  metadata and is not reported, although `lrh skills export --target
+  chatgpt` rejects it.
 - `invalid_codex_metadata`: a present `policy` is not a mapping. A blank
   `policy:` fails rather than meaning "no policy"; remove the key to declare
   no policy.
 - `invalid_codex_metadata`: a present `policy.allow_implicit_invocation` is
   not `true` or `false`.
 
-These are the same malformed values `lrh skills export --target chatgpt`
+The `policy` checks match the values `lrh skills export --target chatgpt`
 rejects. The checks do not change what install writes. For a skill with
 `disable-model-invocation: true`, install regenerates `agents/openai.yaml`
-from that flag, and a file it cannot render (unreadable, or a `policy` that is
-neither a mapping nor blank) is reported as `source error` instead.
+from that flag, and a file it cannot render (unreadable, a non-mapping top
+level other than the falsy values above, or a `policy` that is neither a
+mapping nor blank) is reported as `source error` instead.
 
 Antigravity installs render plugin trees under `.gemini/.../plugins/lrh/`,
 strip Claude-only frontmatter, and generate `plugin.json` at the plugin root.

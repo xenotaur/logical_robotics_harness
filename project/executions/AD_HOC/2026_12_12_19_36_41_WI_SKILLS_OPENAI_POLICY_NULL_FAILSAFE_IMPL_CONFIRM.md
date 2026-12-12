@@ -44,7 +44,8 @@ exceptions).
   installed-wheel-smoke, lint, tests). `main` has no required-status-check
   rule (`rules/branches/main`: copilot_code_review, deletion,
   non_fast_forward), so the unfiltered aggregate applies.
-- `lrh validate`: see the commit that adds this record.
+- `lrh validate` before committing this record: 0 errors, 1 pre-existing
+  warning (`OWNER_NOT_IN_CONTRIBUTORS` on `WI-LRH-DURABLE-MANUAL-RUN-STATE`).
 
 # Follow-up
 

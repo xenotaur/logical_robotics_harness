@@ -2,10 +2,10 @@
 id: "WI-SERVE-PROJECT-DIR-MISSING-PAGE"
 title: "Explain a checkout with no LRH project directory on lrh serve project routes"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #850 (commit 89abb409). A registered project whose checkout exists but has no LRH project directory now gets a framed 409 "No LRH project directory" page (JSON no_project_directory) naming the directory, with fixes that clear it: init or repoint for the default <repo>/project, repoint or init-plus-repoint for a custom project_dir, repoint only when a file or a broken, escaping, or looping symlink blocks <repo>/project. The no_local_checkout payload is unchanged, HEAD matches GET, and the docs are updated.'
 owner: "anthony"
 contributors:
 - "anthony"

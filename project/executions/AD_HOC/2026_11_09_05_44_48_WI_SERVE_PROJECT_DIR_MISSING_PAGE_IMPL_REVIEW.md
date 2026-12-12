@@ -2,14 +2,14 @@
 execution_id: 2026_11_09_05_44_48_WI_SERVE_PROJECT_DIR_MISSING_PAGE_IMPL_REVIEW
 prompt_id: PROMPT(AD_HOC:WI_SERVE_PROJECT_DIR_MISSING_PAGE_IMPL_REVIEW)[2026-11-09T05:44:46+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_11_09_05_08_14_WI_SERVE_PROJECT_DIR_MISSING_PAGE_IMPL_REVIEW
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/850
-commit:
+commit: 89abb409e1f4b2b99faaff4d7b0f41a948dc9cbf
 created_at: 2026-11-09T05:44:48+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/850
-session_transcript: pending
+session_transcript: claude-app:c94e499e-da6e-4e3f-a979-5876278e9f67
 ---
 # Summary
 

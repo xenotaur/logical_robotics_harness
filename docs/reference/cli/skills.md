@@ -113,6 +113,24 @@ Codex installs render skills for `.agents/skills/` by stripping Claude-only
 frontmatter and translating `disable-model-invocation: true` into Codex
 invocation policy in `agents/openai.yaml`.
 
+For the Codex target, `status` and `check` also report compatibility issues:
+
+- `unsupported_metadata`: `argument-hint` has no Codex equivalent and is
+  stripped.
+- `invalid_codex_metadata`: `agents/openai.yaml` is unreadable or not a
+  mapping.
+- `invalid_codex_metadata`: a present `policy` is not a mapping. A blank
+  `policy:` fails rather than meaning "no policy"; remove the key to declare
+  no policy.
+- `invalid_codex_metadata`: a present `policy.allow_implicit_invocation` is
+  not `true` or `false`.
+
+These are the same malformed values `lrh skills export --target chatgpt`
+rejects. The checks do not change what install writes. For a skill with
+`disable-model-invocation: true`, install regenerates `agents/openai.yaml`
+from that flag, and a file it cannot render (unreadable, or a `policy` that is
+neither a mapping nor blank) is reported as `source error` instead.
+
 Antigravity installs render plugin trees under `.gemini/.../plugins/lrh/`,
 strip Claude-only frontmatter, and generate `plugin.json` at the plugin root.
 
@@ -189,10 +207,13 @@ can vary between zlib builds).
   `policy.allow_implicit_invocation`), when present, must be `true` or
   `false`, so a quoted `"true"` or an empty value fails rather than silently
   exporting a manual-only skill; an absent key means the skill is not
-  manual-only. Both markers are checked even when one already marks the
-  skill manual-only, so a manual-only skill with a malformed or unreadable
-  `agents/openai.yaml` fails validation (and stops the export) instead of
-  being skipped;
+  manual-only. A present `policy` in `agents/openai.yaml` must be a mapping:
+  a blank `policy:` (or one whose only child line is commented out) fails
+  rather than meaning "no policy", while an absent `policy` key or
+  `policy: {}` declares no policy. Both markers are checked even when one
+  already marks the skill manual-only, so a manual-only skill with a
+  malformed or unreadable `agents/openai.yaml` fails validation (and stops
+  the export) instead of being skipped;
 - source symlinks are rejected, never followed;
 - archive paths must be safe and relative, with no case-insensitive duplicates;
 - bundles must stay within the upload limits documented by the OpenAI Skills

@@ -54,8 +54,8 @@ instead of reading as "no marker". A blank `policy:` one level up still reads
 as "no policy", so a manual-only skill whose only marker lives in
 `agents/openai.yaml` can silently become auto-selectable in a ChatGPT bundle.
 Make a present-but-null `policy` fail export validation, and make
-`lrh skills check` and `status` report the same malformed values the
-exporter rejects.
+`lrh skills check --target codex` and `status --target codex` report the same
+malformed values the exporter rejects.
 
 ## Problem / Context
 
@@ -205,7 +205,7 @@ Required Change 2 surfaces it instead.
 - The canonical `--target chatgpt` export result is unchanged from
   origin/main at implementation time (23 exported and 9 manual-only skipped
   on `1876cf61`, 2026-12-11). The `--target claude-plugin` output is
-  unchanged, and no canonical skill gains a check issue.
+  unchanged, and no canonical skill gains a new check issue.
 - `scripts/format --check --diff`, `scripts/lint`, `scripts/test`, and
   `lrh validate` complete successfully.
 

@@ -28,14 +28,16 @@ Add content here when the reader already knows which command they need and wants
 - [`request`](request.md) — render request prompts and inspect request-template resolution, including `audit_docs` and `organize_docs`.
 - [`conversation`](conversation.md) — convert local conversation artifacts such as ChatGPT PDF exports.
 - [`sessions`](sessions.md) — reconcile execution-record session pointers with the private session archive.
+- [`steward`](steward.md) — manage the session steward's store: runs, leases, ownership, and run-tagged inbox and close-log rows.
 - [`serve`](serve.md) — start the safe-default local read-only server skeleton.
 - [`dependency-map`](dependency-map.md) — print the read-only snapshot of a declared dependency-map view.
 - [`work-items`](work-items.md) — validate, audit, and diagnose prompt-readiness for work-item files.
 - [`secrets`](secrets.md) — scan, review, and purge leaked secrets from a repository's git history.
 - [`pii`](pii.md) — scan a repository's full git history for misplaced documents and PII-shaped content.
 - [`meta`](meta.md) — manage LRH meta workspaces and project registry records.
-- [`skills`](skills.md) — install and inspect LRH agent skills for Claude, Codex, and Antigravity targets, and export ChatGPT upload bundles.
+- [`skills`](skills.md) — install and inspect LRH agent skills for Claude, Codex, and Antigravity targets, and export ChatGPT upload bundles and a Claude plugin marketplace.
 - [`memory`](memory.md) — write, list, validate, repair, recover orphaned worktree memories, sync, read, search, export, import, and transfer Claude Code's per-project memory corpus.
 - [`chain-defaults`](chain-defaults.md) — report chain-authorization gate policy, skip-consent validity, and gate-definition staleness.
 - [`agent-skills`](agent-skills.md) — report `project/agent_skills.yaml`'s resolved install-policy state.
+- [`pr-brief`](pr-brief.md) — gather facts for, and render, a visual pull request briefing (used by `/lrh-pr-explain`).
 - [`vcs`](vcs.md) — run backend-neutral VCS actions; currently the SHA-locked pull-request merge that `/lrh-land` and `/lrh-confirm-fixes` present.

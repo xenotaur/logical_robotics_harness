@@ -20,17 +20,22 @@ from lrh import (
     prompt_workflow,
     prompt_workflow_match,
     prompt_workflow_search,
+    prompt_workflow_sessions,
     serve,
     sessions_workflow,
+    steward_snapshot,
+    steward_workflow,
 )
 from lrh import version as lrh_version
 from lrh.assist import request_cli, snapshot_cli, sourcetree_surveyor
 from lrh.cli import argcomplete_adapter
 from lrh.cli import github as github_cli
+from lrh.cli import pr_brief as pr_brief_cli
 from lrh.cli import vcs as vcs_cli
 from lrh.control import format_report, frontmatter_migration, validate_project
 from lrh.conversations import (
     antigravity_export,
+    antigravity_session,
     claude_export,
     claude_session,
     codex_app_server_export,
@@ -158,12 +163,20 @@ def main() -> None:
     conversation_subparsers.add_parser(
         "inspect-export",
         add_help=False,
-        help="Inspect a Codex conversation export Markdown artifact.",
+        help=(
+            "Inspect a Claude, Codex, or Antigravity conversation export "
+            "Markdown artifact."
+        ),
     )
     conversation_subparsers.add_parser(
         "export-antigravity-session",
         add_help=False,
         help="Convert a Google Antigravity session transcript log into Markdown.",
+    )
+    conversation_subparsers.add_parser(
+        "current-antigravity-conversation-id",
+        add_help=False,
+        help="Report the current Antigravity conversation id and session pointer.",
     )
     conversation_subparsers.add_parser(
         "export-claude-session",
@@ -185,6 +198,12 @@ def main() -> None:
         "github",
         add_help=False,
         help="Query GitHub pull request comments/threads.",
+    )
+
+    subparsers.add_parser(
+        "pr-brief",
+        add_help=False,
+        help="Gather facts for and render a visual pull request briefing.",
     )
 
     subparsers.add_parser(
@@ -301,20 +320,25 @@ def main() -> None:
     skills_export_parser = skills_subparsers.add_parser(
         "export",
         help=(
-            "Export LRH skills as upload bundles for hosted assistants"
-            " (one deterministic ZIP per skill)."
+            "Export LRH skills for hosted assistants: one deterministic ZIP per"
+            " skill (chatgpt), or a Claude plugin marketplace tree"
+            " (claude-plugin)."
         ),
     )
     skills_export_parser.add_argument(
         "--target",
-        choices=("chatgpt",),
+        choices=("chatgpt", "claude-plugin"),
         required=True,
         help="hosted assistant to export for",
     )
     skills_export_parser.add_argument(
         "--out",
         required=True,
-        help="directory to write <skill-name>.zip bundles into",
+        help=(
+            "directory to write into: <skill-name>.zip bundles (chatgpt), or"
+            " .claude-plugin/marketplace.json and plugins/lrh/ (claude-plugin),"
+            " leaving anything else there untouched"
+        ),
     )
     skills_export_parser.add_argument(
         "--source",
@@ -331,8 +355,8 @@ def main() -> None:
         metavar="NAME",
         default=None,
         help=(
-            "export only this skill (repeatable); manual-only skills are exported"
-            " only when named here"
+            "chatgpt only: export only this skill (repeatable); manual-only"
+            " skills are exported only when named here"
         ),
     )
 
@@ -633,6 +657,193 @@ def main() -> None:
         default="text",
         help="output format (default: text)",
     )
+
+    steward_common = argparse.ArgumentParser(add_help=False)
+    steward_common.add_argument(
+        "--archive-root",
+        default=None,
+        help=(
+            "session archive root; the store is <archive-root>/claude/triage/ "
+            "(default: $LRH_SESSION_ARCHIVE_ROOT or ~/.local/share/lrh/session-archive)"
+        ),
+    )
+    steward_common.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    steward_parser = subparsers.add_parser(
+        "steward",
+        help="Session steward store: runs, leases, inbox and close-log rows.",
+    )
+    steward_subparsers = steward_parser.add_subparsers(dest="steward_command")
+    steward_subparsers.add_parser(
+        "init",
+        parents=[steward_common],
+        help=(
+            "Create the steward store, or adopt an existing one without "
+            "changing any file already in it."
+        ),
+    )
+    steward_start_parser = steward_subparsers.add_parser(
+        "start",
+        parents=[steward_common],
+        help="Open a steward run over one or more scopes.",
+    )
+    steward_start_parser.add_argument(
+        "--scope",
+        action="append",
+        required=True,
+        metavar="KIND:VALUE",
+        help=(
+            "scope entry; KIND is session, folder, repository or machine "
+            "(repeatable)"
+        ),
+    )
+    steward_start_parser.add_argument(
+        "--steward-session",
+        required=True,
+        help="id of the session running this steward run",
+    )
+    steward_start_parser.add_argument(
+        "--predecessor",
+        default=None,
+        help="run this one continues; a closed predecessor gets this run as successor",
+    )
+    steward_start_parser.add_argument(
+        "--allow-overlap",
+        action="store_true",
+        help="open the run even if an active run holds the same scope (warns)",
+    )
+    steward_start_parser.add_argument(
+        "--stale-hours",
+        type=float,
+        default=steward_workflow.DEFAULT_STALE_HOURS,
+        help="lease age after which a run no longer counts as active (default: 24)",
+    )
+    steward_status_parser = steward_subparsers.add_parser(
+        "status",
+        parents=[steward_common],
+        help=(
+            "Report active, stale and closed runs and, for a session, folder "
+            "or repository, which run owns it."
+        ),
+    )
+    steward_status_parser.add_argument("--session", default=None)
+    steward_status_parser.add_argument("--folder", default=None)
+    steward_status_parser.add_argument("--repository", default=None)
+    steward_status_parser.add_argument(
+        "--stale-hours",
+        type=float,
+        default=steward_workflow.DEFAULT_STALE_HOURS,
+        help="lease age after which a run counts as stale (default: 24)",
+    )
+    steward_renew_parser = steward_subparsers.add_parser(
+        "renew",
+        parents=[steward_common],
+        help="Renew an open run's lease (sets heartbeat_at to now).",
+    )
+    steward_renew_parser.add_argument("run_id", help="run to renew")
+    steward_renew_parser.add_argument(
+        "--stale-hours",
+        type=float,
+        default=steward_workflow.DEFAULT_STALE_HOURS,
+        help="lease age after which the run counts as stale (default: 24)",
+    )
+    steward_handover_parser = steward_subparsers.add_parser(
+        "handover",
+        parents=[steward_common],
+        help="Close a run with a handoff section and link its successor.",
+    )
+    steward_handover_parser.add_argument("run_id", help="run to close")
+    steward_handover_parser.add_argument(
+        "--handoff-file",
+        required=True,
+        help="Markdown file with the handoff (in flight, linked sessions, questions)",
+    )
+    steward_handover_parser.add_argument(
+        "--successor",
+        default=None,
+        help="run that takes over; linked both ways",
+    )
+    steward_inbox_parser = steward_subparsers.add_parser(
+        "inbox", help="Shared inbox commands."
+    )
+    steward_inbox_subparsers = steward_inbox_parser.add_subparsers(
+        dest="steward_inbox_command"
+    )
+    steward_inbox_add_parser = steward_inbox_subparsers.add_parser(
+        "add",
+        parents=[steward_common],
+        help="Allocate the next INBOX-NNN and append a run-tagged row.",
+    )
+    steward_inbox_add_parser.add_argument("--run", required=True, help="run id")
+    steward_inbox_add_parser.add_argument("--destination", required=True)
+    steward_inbox_add_parser.add_argument("--summary", required=True)
+    steward_inbox_add_parser.add_argument("--source", required=True)
+    steward_inbox_add_parser.add_argument("--where", default="")
+    steward_inbox_add_parser.add_argument(
+        "--status", dest="item_status", default="open", help="item status"
+    )
+    steward_log_parser = steward_subparsers.add_parser(
+        "log", help="Append-only session close log commands."
+    )
+    steward_log_subparsers = steward_log_parser.add_subparsers(
+        dest="steward_log_command"
+    )
+    steward_log_append_parser = steward_log_subparsers.add_parser(
+        "append",
+        parents=[steward_common],
+        help="Append one run-tagged row to the session close log.",
+    )
+    steward_log_append_parser.add_argument("--run", required=True, help="run id")
+    steward_log_append_parser.add_argument("--session", required=True)
+    steward_log_append_parser.add_argument(
+        "--date", default=None, help="row date (default: today, UTC)"
+    )
+    steward_log_append_parser.add_argument("--verdict", default="")
+    steward_log_append_parser.add_argument("--inbox-items", default="")
+    steward_log_append_parser.add_argument("--export", default="")
+    steward_log_append_parser.add_argument("--worktree-removed", default="")
+    steward_log_append_parser.add_argument("--archived", default="")
+    steward_validate_common = argparse.ArgumentParser(add_help=False)
+    steward_validate_common.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    steward_snapshot_parser = steward_subparsers.add_parser(
+        "snapshot", help="Steward snapshot commands."
+    )
+    steward_snapshot_subparsers = steward_snapshot_parser.add_subparsers(
+        dest="steward_snapshot_command"
+    )
+    steward_snapshot_validate_parser = steward_snapshot_subparsers.add_parser(
+        "validate",
+        parents=[steward_validate_common],
+        help=(
+            "Check a steward snapshot JSON file against schema v1 "
+            "(exit 0 valid, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_snapshot_validate_parser.add_argument("path", help="snapshot JSON file")
+    steward_threads_parser = steward_subparsers.add_parser(
+        "threads", help="Thread map (threads.yaml) commands."
+    )
+    steward_threads_subparsers = steward_threads_parser.add_subparsers(
+        dest="steward_threads_command"
+    )
+    steward_threads_validate_parser = steward_threads_subparsers.add_parser(
+        "validate",
+        parents=[steward_validate_common],
+        help=(
+            "Check a threads.yaml thread map "
+            "(exit 0 valid, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_threads_validate_parser.add_argument("path", help="threads.yaml file")
 
     dependency_map_parser = subparsers.add_parser(
         "dependency-map",
@@ -1217,6 +1428,14 @@ def main() -> None:
             )
         )
 
+    if args.command == "pr-brief":
+        raise SystemExit(
+            pr_brief_cli.run_pr_brief_cli(
+                argv=passthrough_args,
+                prog="lrh pr-brief",
+            )
+        )
+
     if args.command == "vcs":
         raise SystemExit(
             vcs_cli.run_vcs_cli(
@@ -1312,9 +1531,17 @@ def main() -> None:
                     prog="lrh conversation current-claude-session-id",
                 )
             )
+        if args.conversation_command == "current-antigravity-conversation-id":
+            raise SystemExit(
+                antigravity_session.run_current_antigravity_conversation_id_cli(
+                    argv=passthrough_args,
+                    prog="lrh conversation current-antigravity-conversation-id",
+                )
+            )
         parser.error(
             "conversation requires a subcommand "
             "(try: lrh conversation export-antigravity-session, "
+            "lrh conversation current-antigravity-conversation-id, "
             "lrh conversation export-claude-session, "
             "lrh conversation current-claude-session-id, "
             "lrh conversation convert-codex-file, "
@@ -1622,6 +1849,11 @@ def main() -> None:
             "chain-defaults requires a subcommand "
             "(try: lrh chain-defaults status, check-staleness, or restamp)"
         )
+
+    if args.command == "steward":
+        if passthrough_args:
+            parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+        raise SystemExit(_run_steward(args, steward_parser))
 
     if args.command == "confirm-fixes":
         if args.confirm_fixes_command == "check-batch-routine":
@@ -2286,6 +2518,188 @@ def main() -> None:
         parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
 
     print("Logical Robotics Harness bootstrap CLI")
+
+
+def _run_steward(
+    args: argparse.Namespace, steward_parser: argparse.ArgumentParser
+) -> int:
+    """Dispatch ``lrh steward``; returns the exit code."""
+
+    command = args.steward_command
+    if (
+        command is None
+        or (command == "inbox" and args.steward_inbox_command is None)
+        or (command == "log" and args.steward_log_command is None)
+        or (command == "snapshot" and args.steward_snapshot_command is None)
+        or (command == "threads" and args.steward_threads_command is None)
+    ):
+        steward_parser.error(
+            "steward requires a subcommand (try: lrh steward init, start, status, "
+            "renew, handover, inbox add, log append, snapshot validate, or "
+            "threads validate)"
+        )
+    if command in ("snapshot", "threads"):
+        return _run_steward_validate(args)
+    now = steward_workflow.utc_now()
+    as_json = args.format == "json"
+    try:
+        archive_root = prompt_workflow_sessions.resolve_archive_root(args.archive_root)
+        if command == "init":
+            result = steward_workflow.init_store(archive_root, now=now)
+            print(
+                steward_workflow.format_json(result.to_dict())
+                if as_json
+                else steward_workflow.format_init_text(result)
+            )
+            return 0
+        if command == "start":
+            scope = [steward_workflow.parse_scope(text) for text in args.scope]
+            started = steward_workflow.start_run(
+                archive_root,
+                scope=scope,
+                steward_session=args.steward_session,
+                now=now,
+                predecessor=args.predecessor,
+                allow_overlap=args.allow_overlap,
+                stale_hours=args.stale_hours,
+            )
+            for overlap in started.overlaps:
+                print(
+                    f"warning: overlaps active run {overlap['run_id']} "
+                    f"on {overlap['scope']}",
+                    file=sys.stderr,
+                )
+            if as_json:
+                data = started.run.to_dict(now=now, stale_hours=args.stale_hours)
+                data["overlaps"] = list(started.overlaps)
+                print(steward_workflow.format_json(data))
+            else:
+                print(steward_workflow.format_run_text(started.run, verb="started"))
+            return 0
+        if command == "status":
+            target = steward_workflow.make_target(
+                session=args.session, folder=args.folder, repository=args.repository
+            )
+            report = steward_workflow.status(
+                archive_root, now=now, stale_hours=args.stale_hours, target=target
+            )
+            print(
+                steward_workflow.format_json(report.to_dict())
+                if as_json
+                else steward_workflow.format_status_text(report)
+            )
+            return 0
+        if command == "renew":
+            run = steward_workflow.renew_run(
+                archive_root, args.run_id, now=now, stale_hours=args.stale_hours
+            )
+            if as_json:
+                print(
+                    steward_workflow.format_json(
+                        run.to_dict(
+                            now=now, stale_hours=steward_workflow.DEFAULT_STALE_HOURS
+                        )
+                    )
+                )
+            else:
+                print(steward_workflow.format_run_text(run, verb="renewed"))
+            return 0
+        if command == "handover":
+            handoff_path = Path(args.handoff_file).expanduser()
+            try:
+                handoff = handoff_path.read_text(encoding="utf-8")
+            except OSError as err:
+                raise steward_workflow.StewardError(
+                    f"could not read handoff file {handoff_path}: {err}"
+                ) from err
+            run = steward_workflow.handover_run(
+                archive_root,
+                args.run_id,
+                handoff=handoff,
+                now=now,
+                successor=args.successor,
+            )
+            if as_json:
+                print(
+                    steward_workflow.format_json(
+                        run.to_dict(
+                            now=now, stale_hours=steward_workflow.DEFAULT_STALE_HOURS
+                        )
+                    )
+                )
+            else:
+                print(steward_workflow.format_run_text(run, verb="closed"))
+            return 0
+        if command == "inbox":
+            added = steward_workflow.inbox_add(
+                archive_root,
+                run_id=args.run,
+                destination=args.destination,
+                summary=args.summary,
+                source=args.source,
+                where=args.where,
+                item_status=args.item_status,
+            )
+            print(
+                steward_workflow.format_json(added.to_dict())
+                if as_json
+                else f"added: {added.inbox_id} (next_id now {added.next_id})"
+            )
+            return 0
+        appended = steward_workflow.log_append(
+            archive_root,
+            run_id=args.run,
+            session=args.session,
+            now=now,
+            date=args.date,
+            verdict=args.verdict,
+            inbox_items=args.inbox_items,
+            export=args.export,
+            worktree_removed=args.worktree_removed,
+            archived=args.archived,
+        )
+        print(
+            steward_workflow.format_json(appended.to_dict())
+            if as_json
+            else f"appended: {appended.row}"
+        )
+        return 0
+    except steward_workflow.OverlapError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
+    except (
+        steward_workflow.StewardError,
+        prompt_workflow_sessions.ArchiveRootResolutionError,
+        OSError,
+        UnicodeDecodeError,
+    ) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+
+
+def _run_steward_validate(args: argparse.Namespace) -> int:
+    """``lrh steward snapshot validate`` / ``threads validate``.
+
+    Returns 0 when the file is valid (warnings allowed), 1 when it has
+    errors, and 2 when it cannot be read or parsed.
+    """
+    path = Path(args.path).expanduser()
+    try:
+        if args.steward_command == "snapshot":
+            data = steward_snapshot.load_snapshot(path)
+            errors, warnings = steward_snapshot.validate_snapshot(data)
+        else:
+            data = steward_snapshot.load_threads(path)
+            errors, warnings = steward_snapshot.validate_threads(data)
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    if args.format == "json":
+        result = steward_snapshot.result_dict(args.path, errors, warnings)
+        print(json.dumps(result, indent=2))
+    else:
+        print(steward_snapshot.format_text(args.path, errors, warnings))
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

@@ -88,6 +88,14 @@ skills" section instead, copying each edited skill into the same scratch
 directory (one `cp -R` per skill). Then verify all three targets still
 match `src/lrh/skills/` with the test above.
 
+In the LRH repository itself, also regenerate the committed Claude plugin
+marketplace, which the installer does not touch, and check it with
+`tests/packaging_tests/skills_claude_plugin_sync_test.py`:
+
+```bash
+lrh skills export --target claude-plugin --source current-repo --out .
+```
+
 ---
 
 ## Evidence to record in the execution record body

@@ -40,8 +40,8 @@ forbidden_actions:
 acceptance:
   - "lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check] validates the snapshot with the D1 validator, refuses to render on any error (exit 1, nothing written), prints warnings to stderr, and exits 2 for a usage error or an unreadable or unparsable file"
   - "The page follows PROP-LRH-WORK-DASHBOARD Decision 5's order: a count header with the snapshot time; Needs you; a Threads tree with status counts at every node that drills into a session table; Parked; Ready to close; Unsorted; then Ready to start"
-  - "Needs-you cards follow Decision 6: exact sidebar title and group, the quoted question, evidence and its age, and, when ready_reply is present, the reply with a Copy button and every head SHA it locks; a card is marked 'check before sending' when its evidence, or any locked PR's check, is more than 24 hours older than generated_at, or when any locked SHA differs from that PR's recorded head"
-  - "Every text value is HTML-escaped; the embedded snapshot JSON cannot close its script element; status is shown as text plus a shape, never colour alone; the page makes no external requests and links only https:// URLs"
+  - "Needs-you cards follow Decision 6: exact sidebar title and group, the quoted question, evidence and its age, and, when ready_reply is present, the reply with a Copy button and every head SHA it locks; a card is marked 'check before sending' when it has no verified evidence, when its evidence or any locked PR's check is more than 24 hours older than generated_at, or when any locked SHA differs from that PR's recorded head"
+  - "Every text value is HTML-escaped; the embedded snapshot JSON cannot close its script element; status is shown as text plus a shape, never colour alone; snapshot text is shown exactly as written, with no markup applied; the page makes no external requests and links only https:// URLs and same-page #anchors"
   - "The template ships in the wheel; unit and CLI tests cover every section, escaping, stale marking and link rules on synthetic fixtures; scripts/test passes; lrh validate reports 0 errors; docs/reference/cli/steward.md documents the subcommand"
 ---
 
@@ -76,8 +76,9 @@ doc, and Phase 1 can use D2's output instead of a hand-made prototype.
   `artifact|standalone` format and `--check`. `src/lrh/serve_triage.py` holds
   view models for `lrh serve` swimlanes, not a page from a snapshot;
   `src/lrh/dependency_maps/render.py` renders dependency maps. Verdict:
-  proceed as a new module that reuses pr-brief's escaping (shared or factored
-  out, not copied) and its CLI shape.
+  proceed as a new module that follows pr-brief's template, format and CLI
+  shape. It uses plain `html.escape` rather than pr-brief's `inline()`,
+  which applies backtick and bold markup and would alter exact titles.
 - **Demand search:** `PROP-LRH-WORK-DASHBOARD` Implementation Plan item 2 and
   `WS-LRH-SESSION-STEWARD`'s dashboard track (D2) name this item; no backlog
   entry. Verdict: link to both; close nothing.
@@ -102,11 +103,14 @@ doc, and Phase 1 can use D2's output instead of a hand-made prototype.
      script may show the age relative to now; the static timestamp is the
      fallback.
    - **Needs you:** `user_actions` first, then `waiting_on_user` sessions
-     grouped as the schema's action-batch mapping orders them: outside steps
-     (`ask.kind: outside_step`, which need not have a `user_actions` entry),
-     moot close-outs (`task_done`), closeouts to redo, merges, one reply to
-     resume, real decisions. Every waiting session appears in exactly one
-     group.
+     in groups shown in Decision 5's order: outside steps (including
+     `ask.kind: outside_step` asks with no `user_actions` entry), merges,
+     one reply to resume, real decisions, then close-outs (moot, and
+     closeouts to redo) last. Every waiting session appears in exactly one
+     group: the first that matches, in this order: `outside_step`; `moot`
+     (whatever `task_done` says); `real_decision`; a `closeout` gate with
+     `task_done`; a `merge` gate; anything else (`simple_yes` or `choose`).
+     Every ask kind is covered, so no session is left out.
    - **Threads:** the declared tree, with lifecycle counts at every node
      (a node counts its descendants), each node opening a table of its
      sessions (title, group, lifecycle, next step or question, PRs, last
@@ -119,15 +123,19 @@ doc, and Phase 1 can use D2's output instead of a hand-made prototype.
    optional for `outside_step`, `real_decision` and `moot`: show the reply
    and its Copy button only when it is present. `ask.locks` is an optional
    list of `{pr, head_sha}` pairs: list every lock (none when absent or
-   empty). Mark "check before sending" when `verified.at`, or any locked
-   PR's `checked_at`, is more than 24 hours older than `generated_at`, or
-   when any lock's `head_sha` differs from `prs[lock.pr].head_sha`.
-4. **Safety.** HTML-escape every text value. Embed the snapshot in
+   empty). Mark "check before sending" when the session has no `verified`
+   evidence, when `verified.at` or any locked PR's `checked_at` is more
+   than 24 hours older than `generated_at`, or when any lock's `head_sha`
+   names a different commit from `prs[lock.pr].head_sha` (a short SHA that
+   prefixes the other is the same commit).
+4. **Safety.** HTML-escape every text value with plain `html.escape`, and
+   show titles, questions and replies exactly as written (no markup). Embed the snapshot in
    `<script type="application/json">`, escaping `<`, `>`, `&` and U+2028/9 so
    no value can close the element. Show status as a text label plus a shape,
    never colour alone; support light and dark. Load nothing external. Link a
    PR key to `https://github.com/<owner>/<repo>/pull/<n>`, and link only
-   `https://` URLs found in text; render anything else as text.
+   `https://` URLs found in text and same-page `#fragment` anchors (for the
+   section bar); render anything else as text. Use system fonts only.
 5. **CLI.** `lrh steward snapshot render PATH [--out PATH]
    [--format artifact|standalone] [--check]`. Default output:
    `dashboard.html` next to the snapshot. `artifact` (default) writes the
@@ -145,9 +153,13 @@ doc, and Phase 1 can use D2's output instead of a hand-made prototype.
    staleness triggers on any one of several locks, escaping (a `</script>`
    and `<img onerror>` in a title and question), no external resource loads
    (no `src` attribute and no stylesheet `<link>` pointing anywhere), every
-   navigation `href` is `https://`, no `claude://`, `--check` writes
+   navigation `href` is `https://` or a same-page `#` anchor, no
+   `claude://`, a `moot` ask without `task_done` and every ask kind and gate
+   land in exactly one group, a session without `verified` is marked,
+   titles with backticks or `**` are shown exactly, `--check` writes
    nothing, invalid input exits 1.
-8. **Docs.** `docs/reference/cli/steward.md`: a `## snapshot render` section.
+8. **Docs.** `docs/reference/cli/steward.md`: a ``## `snapshot render` ``
+   section.
    `docs/reference/schemas/steward-snapshot.md` Files: note the rendered page.
 
 ## Non-Goals

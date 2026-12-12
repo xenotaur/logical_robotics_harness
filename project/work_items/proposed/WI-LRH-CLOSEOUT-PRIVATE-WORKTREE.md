@@ -14,7 +14,7 @@ related_focus: []
 related_roadmap: []
 related_workstreams: []
 related_design:
-  - PROP-LRH-LAND-EXECUTE
+  - project/design/proposals/adopted/lrh-land-execute/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -28,7 +28,7 @@ acceptance:
   - /lrh-closeout and /lrh-land Step 7 make the closeout commit in a private detached worktree created from origin/main (git worktree add --detach <path> origin/main), never in the session's own checkout, whether or not another worktree holds main
   - Before pushing, the procedure records the closeout commit's SHA and checks that origin/main..<sha> contains only closeout commits and that they touch only control-plane paths; any other content stops the run and reports
   - The default route is `git push origin <sha>:refs/heads/main`, a push of an explicit SHA and never of HEAD, so a checkout that moved between commit and push cannot change what is pushed
-  - Before the default push, the base branch's rules are read (rules/branches/<base>); when a pull_request rule applies, the closeout goes by the PR route instead of a direct push, so a bypass permission cannot silently skip the rule; when the rules cannot be read, the procedure says so and tries the direct push
+  - Before the default push, the base branch's rules are read (rules/branches/<base>); when a pull_request rule applies, the closeout goes by the PR route instead of a direct push, so a bypass permission cannot silently skip the rule; when the rules cannot be read, the run stops and reports, with the PR route offered and no direct push
   - The PR route pushes the SHA to refs/heads/closeout-<slug>, opens a PR, and asks the human for a merge reply before running the SHA-locked `lrh vcs merge`; it does not add a verifier, a pre-authorization decision, or any new merge-gate semantics, and a records-only closeout PR gets no execution records of its own
   - A server rejection for protection (GH006 or GH013) takes the PR route; a harness or classifier denial stops the run and reports to the human with the PR route offered, with no retry under another spelling; a plain non-fast-forward rejection is handled by fetching, rebasing the commit in the private worktree and re-running the check, not by a PR
   - The private worktree is removed (without --force) only after the push is confirmed; if the push never succeeds it is left in place and its path is reported
@@ -100,8 +100,9 @@ Closeout PRs also drew bot review threads and follow-on records (#706, #729,
 
 **Protected repos still need an answer.** With a `pull_request` rule, a direct
 push either fails or, for a bypass actor, silently skips the rule. So the
-procedure reads the rules first and routes to a PR. Because that route is the
-exception, it keeps the existing per-PR human merge reply and needs no
+procedure reads the rules first and routes to a PR, and stops when the rules
+cannot be read, because a bypass push would succeed without any server
+rejection to react to. Because the PR route is the exception, it keeps the existing per-PR human merge reply and needs no
 verifier and no new decision. If a repo with a PR rule and zero required
 approvals makes the extra reply costly, the abandoned verifier work
 (`WI-LRH-CLOSEOUT-PR-VERIFIER`, PR #710) can be revisited.
@@ -154,7 +155,7 @@ Prior art check:
 
 ## Acceptance Criteria
 
-- The criteria listed in the frontmatter.
+See the `acceptance` list in the frontmatter.
 
 ## Validation
 

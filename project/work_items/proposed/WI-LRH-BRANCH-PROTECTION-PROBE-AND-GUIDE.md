@@ -87,8 +87,7 @@ Prior art check:
 
 ## Acceptance Criteria
 
-- The how-to, citation and index requirements above.
-- All validation commands below clean.
+See the `acceptance` list in the frontmatter.
 
 ## Validation
 

@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-DASHBOARD-RENDER
 title: "lrh steward snapshot render: the work dashboard page from a steward snapshot"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented in PR #905: `lrh steward snapshot render` turns a valid steward snapshot into the self-contained work dashboard page (PROP-LRH-WORK-DASHBOARD Decisions 5-6), with tests and docs.'
 owner: anthony
 contributors:
   - anthony

@@ -592,6 +592,8 @@ class _Collector:
             env = {
                 "GIT_OBJECT_DIRECTORY": scratch,
                 "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects,
+                # Never fetch missing blobs from a partial clone's promisor.
+                "GIT_NO_LAZY_FETCH": "1",
             }
             for merge, *parents in merges:
                 if len(parents) != 2:
@@ -725,6 +727,9 @@ def format_text(results: typing.Sequence[dict]) -> str:
                 detail += ", covered by merged PR"
             elif content["coverage_reason"]:
                 detail += f", not covered: {content['coverage_reason']}"
+            if content.get("merge_check") == "unverified":
+                merges = ", ".join(m[:12] for m in content["unverified_merges"])
+                detail += f", merge(s) not reproduced: {merges}"
             lines.append(f"  on {item.get('default_branch')}: {verdict} ({detail})")
         else:
             lines.append(f"  branch content: {content.get('status')}")

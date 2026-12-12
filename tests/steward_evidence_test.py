@@ -464,7 +464,9 @@ class BranchContentTest(EvidenceTestBase):
     def land_and_advance_main(self) -> None:
         self.lrh.feature_branch(commits=2)
         _git(self.lrh.work, "checkout", "-q", "main")
-        _git(self.lrh.work, "cherry-pick", "feat~1", "feat")
+        # Land by fast-forward: the feature commits become ancestors of main
+        # (a cherry-pick's OIDs would depend on the clock's second).
+        _git(self.lrh.work, "merge", "-q", "--ff-only", "feat")
         self.lrh.commit("main_later.txt", "main moved on\n")
         self.lrh.publish("main")
         _git(self.lrh.work, "checkout", "-q", "feat")
@@ -479,6 +481,9 @@ class BranchContentTest(EvidenceTestBase):
         self.assertEqual(content["merge_check"], "unverified")
         self.assertEqual(len(content["unverified_merges"]), 1)
         self.assertIsNone(content["on_default_branch"])
+        text = steward_evidence.format_text([self.collect(FakeGh())])
+        self.assertIn("on main: unknown", text)
+        self.assertIn("merge(s) not reproduced", text)
         after = sorted(str(path) for path in objects.rglob("*") if path.is_file())
         self.assertEqual(after, before)  # the re-merge wrote nothing here
 

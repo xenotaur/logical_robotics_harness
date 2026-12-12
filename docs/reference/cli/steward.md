@@ -279,7 +279,8 @@ repository's own `remote.origin.fetch` mappings, so it moves only
 `refs/remotes/origin/*` refs and writes the fetched objects, and nothing
 else. `--no-fetch` skips it; the result's `fetched` field says whether it
 ran. The merge check writes its trees to a throwaway object directory, so
-the inspected repository gains no objects.
+the inspected repository gains no objects, with `GIT_NO_LAZY_FETCH=1` so a
+partial clone never fetches missing blobs.
 
 ### Errors and exit codes
 

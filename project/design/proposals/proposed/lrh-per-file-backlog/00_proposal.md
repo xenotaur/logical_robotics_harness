@@ -4,7 +4,7 @@ type: design_proposal
 title: "Per-File Backlog Entries — One Markdown File per Entry with Minimal Frontmatter"
 status: proposed
 created_on: 2026-11-12
-updated_on: 2026-11-12
+updated_on: 2026-12-04
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -35,32 +35,36 @@ prosoc — can be hand-migrated to it.
 ## Background / Motivation
 
 Backlogs across the LRH project family are hand-edited Markdown files in at
-least three different shapes, none of which tooling can edit safely:
+least three different shapes, with no shared, format-independent way for
+tooling to add, update, close, or dedupe entries (figures as of 2026-12-04):
 
-- **LRH** `project/design/backlog.md` — 2,488 lines, 46 `## ` entries, zero
+- **LRH** `project/design/backlog.md` — 2,503 lines, 46 `## ` entries, zero
   table rows, fields `**Noted:**` (45×) / `**Status:**` (41×) /
-  `**Related:**` (40×) / `**Idea:**` (36×) separated by `---`
-  (`project/design/backlog.md:3-6`). `**Status:**` is free prose ("Not yet
+  `**Related:**` (40×) / `**Idea:**` (36×) separated by `---` (first entry:
+  `project/design/backlog.md:10-47`). `**Status:**` is free prose ("Not yet
   a…", "Tracked as…", "Resolved — 2026-07-30…"), so open entries cannot be
-  listed mechanically. 83 commits have touched it; one required a merge
+  listed mechanically. 85 commits have touched it; one required a merge
   resolution (`ce231039`, "resolve backlog.md conflict").
 - **Taurworks** `project/design/backlog.md` — 2 entries, a verbatim copy of
   LRH's template, both derived by hand from an audit's follow-up
   recommendations (`project/audits/side_effects.md` #1 and #7).
-- **LCATS** `lcats/project/design/backlog.md` — 1,297 lines, about 35
-  `### ` entries grouped under source-named `## ` sections, with status and
+- **LCATS** `lcats/project/design/backlog.md` — 1,299 lines, about 30
+  entries: 27 `### ` entries grouped under source-named `## ` sections, plus
+  3 standalone `## ` entries (`:354`, `:845`, `:881`), with status and
   P0–P3 priority encoded in the heading suffix (LCATS `backlog.md:16-23`,
   `:178`). The same incident is recorded twice as separate entries
   (`:178` and `:845`, both the 2026-08-07 `*-0051` WI-numbering collision) —
   a dedupe failure. The header says promoted items are removed
   (`:7-9`), but resolved entries are retained in practice (`:40`, `:88`,
   `:262`, `:502`, struck through at `:704`, `:731`).
-- **prosoc** `project/design/backlog.md` — 257 lines whose main content is
+- **prosoc** `project/design/backlog.md` — 262 lines whose main content is
   four Markdown tables of one-line items (§§ at `:9`, `:82`, `:123`,
-  `:159`). Its own `## Tooling` note (`:185-193`) asks for the card-audit
-  skills to append rows automatically, which the in-flight prosoc work item
-  `WI-CARD-AUDIT-BACKLOG-SYNC` addresses with a project-local helper (not on
-  prosoc `main` as of 2026-11-11).
+  `:159`). Its `## Tooling` note (`:185-199`) records that prosoc
+  `WI-CARD-AUDIT-BACKLOG-SYNC` (prosoc PR #148, merged 2026-11-13) made the
+  card-audit skills append rows to those tables, deduped against existing
+  rows. This shows automated appends can work inside a table-shaped backlog,
+  but the helper is project-local and format-specific, and every append
+  still edits one shared file.
 
 The common difficulty is that adding, updating, closing, or deduping an entry
 means a precise range edit inside a large shared file: the edit must not
@@ -93,8 +97,9 @@ validated-writer approach of `PROP-LRH-MEMORY-COMMAND`.
   `project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md`,
   a pointer kept deliberately thin because planning skills only search the
   canonical backlog).
-- Sibling repos: prosoc `WI-CARD-AUDIT-BACKLOG-SYNC` (project-local table
-  append helper, in flight); LCATS and Taurworks have no backlog tooling.
+- Sibling repos: prosoc `WI-CARD-AUDIT-BACKLOG-SYNC` (project-local
+  table-append helper with row dedupe, merged in prosoc PR #148 on
+  2026-11-13); LCATS and Taurworks have no backlog tooling.
 - External libraries: Considered Backlog.md (`MrLesk/Backlog.md`, an npm CLI
   that stores each task as a Markdown file with YAML frontmatter). Not
   adopted: it models executable tasks (acceptance criteria, kanban status,
@@ -107,11 +112,12 @@ validated-writer approach of `PROP-LRH-MEMORY-COMMAND`.
 - Work items: None found.
 - Proposals: None found.
 - Backlog: No matching LRH entry. Related: prosoc `backlog.md` § "Tooling"
-  (`:185-193`) requests automatic backlog appends; LRH § "Programmatic
+  (`:185-199`) records automatic backlog appends as implemented; LRH §
+  "Programmatic
   planning-state transitions" requests lifecycle commands for other
   planning artifacts (adjacent, not satisfied by this proposal).
-- Recommendation: Link prosoc `WI-CARD-AUDIT-BACKLOG-SYNC` once it lands, so
-  its helper can target this format during prosoc's migration.
+- Recommendation: Retarget prosoc's `WI-CARD-AUDIT-BACKLOG-SYNC` helper to
+  this format during prosoc's migration.
 
 ## Design Decisions
 
@@ -187,11 +193,19 @@ related: []                       # optional; IDs or paths
 Free prose: what was noticed, why it was deferred, the first concrete step.
 ```
 
-The field set is the intersection of what the four existing backlogs already
-record, plus `revisit_when` (written as prose "Revisit if…" in LRH and
+The field set is drawn from the union of what the four existing backlogs
+already record, plus `revisit_when` (written as prose "Revisit if…" in LRH and
 Taurworks) and `promoted_to` (which makes promotion explicit). The schema is
 deliberately small so a backlog entry does not become a lightweight work item:
 there are no owners, dependencies, acceptance criteria, or required sections.
+
+Values in `related:` are told apart by shape: a value containing `/` is a
+repository path, with root-level files written with a `./` prefix (for
+example `./README.md`); a value starting with an uppercase planning prefix
+(`WI-`, `WS-`, `PROP-`) is a planning ID; any other value is a backlog entry
+ID (lowercase-kebab, Decision 3). Migration rewrites legacy root-level
+references such as `README.md` (`project/design/backlog.md:46`) to this
+form. `lrh validate` does not check that they resolve.
 
 ### Decision 5: One-line items (prosoc's tables)
 
@@ -227,11 +241,11 @@ both `open/` and `closed/`, so an entry's identity stays unambiguous when it
 moves between buckets; `title` present and non-empty; `status` in the
 enumerated set; `status`/bucket agreement (warning, as for proposals);
 `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
-`(kind, subject)` unique among open entries. These checks apply from the
-first phase, because agents create entry files directly until the write
-side exists (Decision 8). Bodies are not validated. This makes backlog
-entries a lightly formal LRH artifact, a change from today's explicitly
-informal `backlog.md`.
+`(kind, subject)` unique among open entries when both are set. These checks
+apply from the first phase, because agents create entry files directly until
+the write side exists (Decision 8). Bodies are not validated. This makes
+backlog entries a lightly formal LRH artifact, a change from today's
+explicitly informal `backlog.md`.
 
 ### Decision 8: Read side before write side
 
@@ -249,11 +263,17 @@ with a short pointer stub.** The stub follows the existing precedent of
 `project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md`,
 which keeps a thin pointer to the canonical location. LRH's two
 proposal-local backlogs fold into `project/backlog/` with `related:` pointing
-at their proposals. Skill references that name backlog sections by heading
-text (for example `src/lrh/skills/_shared/prior-art-check.md:6` and `:99`,
-`src/lrh/skills/_shared/chain-defaults.md:7`,
-`src/lrh/skills/_shared/lifecycle-chain.md:6`) are repointed to entry file
-paths, which are more stable than heading text.
+at their proposals. Skill references that name a backlog entry by its
+heading text (for example `src/lrh/skills/_shared/chain-defaults.md:7`,
+`src/lrh/skills/lrh-work-item/SKILL.md:202`,
+`src/lrh/skills/lrh-review-response/SKILL.md:193`, and
+`src/lrh/skills/lrh-implement/references/execution-session-reference.md:300`)
+are repointed to entry file paths, which are more stable than heading text.
+References to the backlog file as a whole (for example
+`src/lrh/skills/_shared/prior-art-check.md:6` and
+`src/lrh/skills/_shared/lifecycle-chain.md:6`) and the prior-art check's
+backlog step (`src/lrh/skills/_shared/prior-art-check.md:99`) are updated to
+name `project/backlog/`.
 
 ## Non-Goals
 
@@ -297,7 +317,7 @@ Medium scope (multiple PRs), best tracked by a workstream:
 3. **Write side** — `lrh backlog add` (ID and `(kind, subject)` dedupe),
    `close`, and `organize`, once an automated writer exists (for example,
    audit-skill collation).
-4. **Downstream migrations** — Taurworks (2 entries), LCATS (about 35
+4. **Downstream migrations** — Taurworks (2 entries), LCATS (about 30
    entries plus one register pointer), and prosoc (about 43 table rows plus
    prose sections), each as a work item in its own repository.
 

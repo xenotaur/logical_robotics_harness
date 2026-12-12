@@ -272,16 +272,19 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug doc-work-<work-reference-slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url or WI-ID or WS-ID>" \
+  --session-transcript pending \
   --project-root .
 ```
 
-Use the prompt ID minted in Step 3. Populate optional fields:
-
-```yaml
-agent: <agent-backend>
-instruction_source: <pr-url or WI-ID or WS-ID>
-session_transcript: pending
-```
+Use the prompt ID minted in Step 3. Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
 
 Run `lrh validate`, commit the record as an additional commit to the open PR,
 and push.

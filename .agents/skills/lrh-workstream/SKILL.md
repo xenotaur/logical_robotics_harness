@@ -348,6 +348,9 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "project/workstreams/proposed/<WS-ID>.md" \
+  --session-transcript pending \
   --project-root .
 ```
 
@@ -359,14 +362,14 @@ command above so the new record links back to it, per `PROMPTS.md:136`.
 Use `AD_HOC`, not `<WS-ID>` — see the note in Step 4. This creates the
 record under `project/executions/AD_HOC/`, not `project/executions/<WS-ID>/`.
 
-Immediately edit the generated file to populate the three optional fields
-(see `references/execution-record.md`):
-
-```yaml
-agent: <agent-backend>
-instruction_source: project/workstreams/proposed/<WS-ID>.md
-session_transcript: pending
-```
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
+See `references/execution-record.md` for field descriptions.
 
 Then replace the generated `TODO` placeholders in `# Summary`, `# Result`,
 `# Validation`, and `# Follow-up` with real content grounded in what this

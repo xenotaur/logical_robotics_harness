@@ -379,6 +379,14 @@ A `_CLOSEOUT_NOTE` record must be placed in the same execution directory
 bucket as the primary record (e.g., `project/executions/WI-FOO/` if the
 primary is there, not `AD_HOC/`).
 
+Name it from the primary record: its slug is `<primary-slug>-closeout-note`,
+where `<primary-slug>` is the primary record's own slug, never the bare work
+item slug. One work item often has two PRs (the one that files it and the one
+that implements it), so a bare `<wi-slug>-closeout-note` can already exist:
+the pre-mint slug check then blocks, and the note no longer matches its
+primary's slug in the provenance check above. Run the check against the
+primary's bucket (`--work-item <bucket>`).
+
 ---
 
 ## Run Journal Skeleton

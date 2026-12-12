@@ -610,12 +610,16 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <pr-slug>-closeout \
   --status in_progress \
+  --pr "<pr-url>" \
+  --commit "<merge-commit-sha>" \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript "<value-from-step-3>" \
   --project-root .
 ```
 
-Populate the record's frontmatter (`pr:`, `commit:`, `agent:`,
-`instruction_source:`, `session_transcript:`) and write the CHAIN-NOTE
-directly in its `# Result` section before committing. Then invoke the
+The flags populate the frontmatter, so write the CHAIN-NOTE directly in the
+record's `# Result` section before committing. Then invoke the
 closeout workflow, which will find and land this newly created record.
 
 **Execute `/lrh-closeout`'s Steps 1–8 inline against the now-merged PR.**
@@ -659,7 +663,30 @@ steps and execute them in the current session).
 
 - **Found primary (Step 1)** — place CHAIN-NOTE in a new `_CLOSEOUT_NOTE`
   record with `rerun_of:` linking to the primary record ID. The primary
-  record body is immutable.
+  record body is immutable. Create the note after the closeout workflow has
+  landed the primary record, in the primary record's bucket, and include it
+  in the closeout commit:
+
+  ```bash
+  lrh prompt check-execution --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket> --project-root .
+  lrh prompt label --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket>
+  lrh prompt record-execution \
+    --prompt-id "<id-from-label>" \
+    --work-item <primary-bucket> \
+    --slug <primary-slug>-closeout-note \
+    --status landed \
+    --pr "<pr-url>" \
+    --commit "<merge-commit-sha>" \
+    --rerun-of "<primary-execution-id>" \
+    --agent "<agent-backend>" \
+    --instruction-source "<pr-url>" \
+    --session-transcript "<value-from-step-3>" \
+    --project-root .
+  ```
+
+  Then write the CHAIN-NOTE in the new record's `# Result` section.
 - **No primary (backfill path)** — place CHAIN-NOTE in the backfill record
   created above, in its `# Result` section.
 

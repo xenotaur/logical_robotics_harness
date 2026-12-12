@@ -328,6 +328,9 @@ lrh prompt record-execution \
   --slug <slug> \
   --status in_progress \
   --pr <pr-url-from-step-8> \
+  --agent "<agent-backend>" \
+  --instruction-source "<work-item path or ad-hoc description>" \
+  --session-transcript pending \
   --project-root .
 ```
 
@@ -335,14 +338,14 @@ Pass `--pr` here: the PR already exists (Step 8), and `/lrh-land` Step 1 and
 `/lrh-closeout` Step 2 find a PR's execution records by matching
 `pr: <pr-url>`. A primary record without it is invisible to both.
 
-Immediately edit the generated file to populate the three optional fields
-(see `references/execution-session-reference.md` for field descriptions):
-
-```yaml
-agent: <agent-backend>
-instruction_source: <work-item path or ad-hoc description>
-session_transcript: pending
-```
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
+See `references/execution-session-reference.md` for field descriptions.
 
 **Backfill the Step 7.5 diff-mode `_SELFREVIEW` record.** `/lrh-self-review`
 created it before the PR existed, so its `pr:` and `rerun_of:` fields are

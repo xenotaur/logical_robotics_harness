@@ -83,14 +83,19 @@ This makes multiple organize runs on the same audit distinguishable.
 
 ### Required fields
 
+Pass these to `lrh prompt record-execution` as `--agent`,
+`--instruction-source`, and `--session-transcript` when creating the record;
+they are written as:
+
 ```yaml
 agent: <agent-backend>
 instruction_source: <path-to-audit-artifact or "discovery mode — no audit available">
 session_transcript: pending
 ```
 
-Update `session_transcript` from `pending` to the durable session pointer for
-the selected backend when one is available.
+Pass `none` instead of `pending` when the backend produced no retrievable
+transcript, and never an absolute path. Update `session_transcript` from
+`pending` to the durable `<backend>:<id>` pointer when one is available.
 
 ### rerun_of
 

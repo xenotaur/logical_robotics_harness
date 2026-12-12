@@ -1,0 +1,345 @@
+# Steward Snapshot (schema v1) and `threads.yaml`
+
+The steward snapshot is the JSON file the work dashboard is rendered from.
+`threads.yaml` is the private thread map that sessions are assigned to. Both
+live in the steward store (`<archive-root>/claude/triage/`), never in a
+repository. The design is `PROP-LRH-WORK-DASHBOARD`, Decisions 1–4.
+
+A snapshot is derived and recomputable; it is never a source of truth. The
+hand-run steward writes snapshots now; a later `lrh steward snapshot build`
+will write the same format.
+
+Check a file with:
+
+```bash
+lrh steward snapshot validate snapshots/latest.json
+lrh steward threads validate threads.yaml
+```
+
+See [`lrh steward`](../cli/steward.md#snapshot-validate) for options and exit
+codes. The validators check the file only. They never look up sessions, pull
+requests or work items anywhere else.
+
+## Conventions
+
+- **Required** fields must be present and not `null`. A required text field
+  must also be non-empty. **Optional** fields may be absent or `null`.
+- **Timestamps** are ISO-8601 date-times with seconds and an explicit offset:
+  `2026-01-15T12:00:00Z` or `2026-01-15T07:00:00-05:00`. A date alone, or a
+  time with no offset, is an error.
+- **PR keys** are always `owner/repo#n`, such as
+  `xenotaur/logical_robotics_harness#891`. A bare `#891` is an error: PR
+  numbers repeat across repositories.
+- **Session ids** are Claude desktop session ids and start with `local_`.
+  Copy them from tool output; never type them from memory.
+- **Thread ids** are lowercase slugs: letters, digits and single hyphens,
+  such as `lrh-steward`.
+- **Unknown fields are ignored** everywhere, so a reader of version 1 accepts
+  optional fields added later.
+
+## Snapshot top level
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `schema` | yes | string | Always `"lrh.steward.snapshot"`. |
+| `schema_version` | yes | integer | Always `1` for this format. Any other value is an error. |
+| `generated_at` | yes | timestamp | When the snapshot was written. |
+| `generator` | yes | object | Who wrote it; see below. |
+| `sources` | yes | list | What was read, and when; see below. May be empty. |
+| `threads` | yes | list | The declared threads; see below. May be empty. |
+| `user_actions` | yes | list | Steps the maintainer does outside any session; see below. May be empty. |
+| `sessions` | yes | list | One entry per session; see below. May be empty. |
+| `prs` | yes | object | PR facts keyed by `owner/repo#n`; see below. May be empty. |
+| `ready_to_start` | yes | list | Work ready to start in a new session; see below. May be empty. |
+
+### `generator`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `kind` | yes | string | `hand` (written by the hand-run steward) or `lrh-steward` (written by a command). |
+| `tool_version` | no | string | Version of the command that wrote it. `null` for `hand`. |
+| `run_id` | no | string | The steward run that wrote it. `null` until steward runs exist. |
+| `steward_session` | no | session id | The session acting as steward. |
+
+### `sources[]`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `name` | yes | string | What was read, such as `app.list_sessions`, `github` or `triage/inbox.md`. |
+| `fetched_at` | yes | timestamp | When it was read. |
+
+### `threads[]`
+
+A copy of the threads from `threads.yaml` (see [below](#threadsyaml)), so the
+snapshot can be rendered on its own.
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `id` | yes | thread id | Unique within the list. |
+| `title` | yes | string | Display name. |
+| `parent` | no | thread id | The parent thread. Absent or `null` for a workflow (a root thread). |
+
+Match rules may be copied too; the snapshot validator ignores them.
+
+### `user_actions[]`
+
+Section 0 of the action batch: a step the maintainer takes outside any
+session, such as approving a contributor's CI run.
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `id` | yes | string | Stable within the snapshot, such as `UA-1`. |
+| `text` | yes | string | What to do. |
+| `url` | no | string | Where to do it. |
+| `unblocks` | no | list of session ids | Sessions waiting on this step. |
+| `verified_at` | no | timestamp | When the step was last confirmed still needed. |
+
+### `sessions[]`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `session_id` | yes | session id | Unique within the snapshot. |
+| `title` | yes | string | The title exactly as in the sidebar. |
+| `lifecycle` | yes | string | See [Lifecycle](#lifecycle). |
+| `triage` | yes | string | Data quality: `untriaged`, `verified` or `stale`. Not a lifecycle state. |
+| `thread` | yes | object | The session's thread assignment; see below. |
+| `task_done` | no | boolean | The task is done even though the session still waits (a moot question, a closeout gate). Default `false`. |
+| `app_state` | no | string | The app's own state (`needs_input`, `unread`, `idle`), shown raw. Never read as a lifecycle value. |
+| `sidebar_group` | no | string | The sidebar group, if any. |
+| `last_activity_at` | no | timestamp | The session's last activity. |
+| `repo` | no | string | `owner/repo` resolved from the worktree and branch. |
+| `branch` | no | string | The session's branch. |
+| `ask` | waiting only | object | Required when `lifecycle` is `waiting_on_user`; see below. |
+| `parked` | parked only | object | Required when `lifecycle` is `parked`; see below. |
+| `done` | done only | object | Required when `lifecycle` is `done`; see below. |
+| `close_log_row` | archived only | string | Required when `lifecycle` is `archived`: the session's row in the close log. |
+| `next_step` | no | string | For `working` and `cleanup`: what happens next, or the loose ends. |
+| `work_remains` | no | object | For `ready_to_archive`: `{verdict, checked_at}` from `/lrh-work-remains`. |
+| `prs` | no | list of PR keys | The session's PRs. Each should have an entry in the top-level `prs`. |
+| `work_items` | no | list of strings | Work item ids the session works on. |
+| `inbox` | no | list of strings | Steward inbox ids, such as `INBOX-036`. |
+| `hard_stops` | no | list of strings | Reasons the session must not be archived. |
+| `review_flags` | no | list of strings | Things to check when the session wakes. |
+| `verified` | no | object | `{at, by, method}`: when, by whom and how this entry was last checked. All three are required when `verified` is present. |
+
+#### `thread`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `id` | yes, may be `null` | thread id | The assigned thread. `null` means **Unsorted**. |
+| `assigned_by` | yes, may be `null` | string | The rule that assigned it; see below. `null` exactly when `id` is `null`. |
+| `candidates` | no | list of thread ids | For an Unsorted session, the threads that tied, for the maintainer to choose between when pinning. |
+
+`assigned_by` names the assignment rule that decided (Decision 2):
+
+| Value | Rule |
+|---|---|
+| `pin` | 1: a manual pin in `threads.yaml`. |
+| `work_item` | 2: the session's work item, from its PR or branch. |
+| `workstream` | 2: the session's workstream, from its PR or branch. |
+| `pr_author` | 3: the session's PR author. |
+| `repo` | 4: the repository resolved from worktree and branch; assigns only to that repository's root thread. |
+| `sidebar_group` | 5: the session's sidebar group. |
+
+Rule 6 (title keywords) only suggests a thread, so it has no value. An
+Unsorted session has no thread, so it has none either.
+
+#### `ask`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `kind` | yes | string | `outside_step`, `simple_yes`, `choose`, `real_decision` or `moot`. |
+| `gate` | yes | string | `merge`, `closeout`, `plan_confirm`, `review_response`, `chain`, `question` or `offer`. |
+| `question` | yes | string | A quote of the session's question, at most 300 characters. |
+| `ready_reply` | for `simple_yes` and `choose` | string | The reply to paste. Required and non-empty for `simple_yes` and `choose`; optional for `outside_step`, `real_decision` and `moot`, which may have no ready text. |
+| `locks` | no | list | `{pr, head_sha}` pairs the reply is pinned to. Each `pr` must be a key in the top-level `prs`, and the reply text should state the same SHA. |
+| `after_reply` | no | string | What the session does once it gets the reply. |
+
+#### `parked`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `waits_on` | yes | string | Who or what the session waits on. |
+| `trigger` | yes | string | The event that wakes it. |
+| `check` | no | string | How to check whether the trigger fired. |
+| `since` | no | timestamp | When it was parked. |
+| `fired` | no | boolean | Whether the trigger has fired. Must be `true` or `false`, not a string. |
+
+#### `done`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `reason` | yes | string | `completed`, `abandoned`, `permanently_blocked` or `superseded`. |
+| `evidence` | yes | string | What shows it: a merged PR, a closeout record, the superseding session. |
+
+### `prs`
+
+An object keyed by PR key (`owner/repo#n`). Each value records what was
+observed:
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `state` | yes | string | GitHub's state, such as `OPEN` or `MERGED`. |
+| `head_sha` | yes | string | The head commit when checked. |
+| `checked_at` | yes | timestamp | When it was checked. |
+| `ci` | no | object | The CI result as observed: `{passed, total}`, both required when `ci` is present. |
+| `open_threads` | no | integer | Unresolved review threads. |
+| `mergeable` | no | string | GitHub's merge state, such as `CLEAN`. |
+
+### `ready_to_start[]`
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `task` | yes | string | The work to start. |
+| `pointer` | no | string | Where it is defined, such as a work item id. |
+| `why_ready` | no | string | Why it can start now. |
+| `checked_at` | no | timestamp | When readiness was checked. |
+
+## Lifecycle
+
+`lifecycle` takes exactly the steward pilot's agreed values. Some need detail:
+
+| Value | Meaning | Required detail |
+|---|---|---|
+| `working` | Active. | none (`next_step` recommended) |
+| `waiting_on_user` | Waits on the maintainer. | `ask` |
+| `parked` | Waits on someone or something else. | `parked.waits_on`, `parked.trigger` |
+| `done` | The task is finished. | `done.reason`, `done.evidence` |
+| `cleanup` | Loose ends remain. | none (`next_step` recommended) |
+| `ready_to_archive` | Checked and ready to archive. | none (`work_remains` recommended) |
+| `archived` | Archived and logged. | `close_log_row` |
+
+`task_done` and `triage` sit beside `lifecycle`; they are not states.
+
+## Action-batch mapping
+
+The pilot's action batch maps onto the snapshot like this:
+
+| Section | Maps to |
+|---|---|
+| 0. Do outside any session first | a top-level `user_actions[]` entry, with `unblocks` listing the sessions |
+| A. Close out: task done, question moot | `waiting_on_user`, `ask.kind: moot`, `task_done: true` |
+| B. Unlanded closeouts to redo | `waiting_on_user`, `ask.gate: closeout`, `task_done: true` |
+| C. Land a PR | `waiting_on_user`, `ask.kind: simple_yes`, `ask.gate: merge` |
+| D. One reply to resume work | `waiting_on_user`, `ask.kind: simple_yes` or `choose` |
+| E. Real decisions | `waiting_on_user`, `ask.kind: real_decision` |
+| F. Parked | `lifecycle: parked` |
+
+## Content limits
+
+- `question` is a quote of at most 300 characters, with no code or diffs.
+  Nothing else from transcripts is stored.
+- Dashboard aggregates, such as status counts per thread or the number of
+  sessions waiting on the maintainer, are not stored. Readers derive them
+  from `sessions`.
+- Observed per-PR facts, such as the `ci` result, are stored as reported.
+
+## Files
+
+- `snapshots/<UTC-timestamp>.json`, plus `snapshots/latest.json`, in the
+  steward store. `lrh steward init` creates `snapshots/`.
+
+## Evolution
+
+- Readers ignore unknown fields.
+- Adding an optional field does not change `schema_version`.
+- Adding a value to a fixed vocabulary (`lifecycle`, `triage`, `ask.kind`,
+  `ask.gate`, `done.reason`, `generator.kind`, `assigned_by`), or renaming or
+  removing a field, increments `schema_version`. A validator for one version
+  rejects the next instead of misreading it.
+
+## `threads.yaml`
+
+The thread map is one tree, curated by the maintainer. A workflow is a thread
+with no `parent`; nesting is by explicit `parent`, recommended at most three
+deep. The steward edits the file only with the maintainer's yes.
+
+```yaml
+threads:
+  - id: alpha
+    title: Alpha project
+    match:
+      repos: [example-org/alpha]
+  - id: alpha-tools
+    title: Alpha tooling
+    parent: alpha
+    match:
+      workstreams: [WS-EXAMPLE-TOOLS]
+pins:
+  local_00000000-0000-4000-8000-000000000005: alpha-tools
+```
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `threads` | yes | list | The declared threads. |
+| `threads[].id` | yes | thread id | Unique; stable once used. |
+| `threads[].title` | yes | string | Display name. |
+| `threads[].parent` | no | thread id | The parent thread; absent for a workflow. |
+| `threads[].match` | no | object | Matching rules; see below. |
+| `pins` | no | object | Manual pins: session id → thread id. A pin always wins (rule 1). |
+
+`match` keys, each a list of strings:
+
+| Key | Matches |
+|---|---|
+| `repos` | `owner/repo` of the session's worktree and branch. |
+| `workstreams` | `WS-*` ids. |
+| `work_items` | `WI-*` ids. |
+| `pr_authors` | PR author logins. |
+| `sidebar_groups` | Sidebar group names. |
+
+## Validation rules
+
+Each finding has a stable `code`.
+
+### Snapshot errors
+
+| Code | Rule |
+|---|---|
+| `schema` | `schema` is not `lrh.steward.snapshot`. |
+| `schema_version` | `schema_version` is not `1`. |
+| `missing_field` | A required field is missing or `null`, or a required text field is empty or not text. |
+| `wrong_type` | A field that must be an object, a list or a boolean has another type, such as a list where an object belongs. This covers every documented object, list and boolean field when it is present and not `null`; other scalar types are not checked. |
+| `vocabulary` | A value is outside its vocabulary: `lifecycle`, `triage`, `ask.kind`, `ask.gate`, `done.reason`, `generator.kind` or `assigned_by`. |
+| `lifecycle_detail` | A lifecycle lacks its required detail (see [Lifecycle](#lifecycle)). A `parked`, `done` or `work_remains` object is checked whenever it is present, even when the lifecycle no longer needs it. |
+| `ready_reply` | A `simple_yes` or `choose` ask has no non-empty `ready_reply`. |
+| `assignment` | `thread.id` and `thread.assigned_by` are not both set or both `null`. |
+| `unknown_thread` | `thread.id` or a `thread.candidates` entry names no declared thread. |
+| `thread_id` | A thread id is not a lowercase slug. |
+| `duplicate_thread` | Two threads share an id. |
+| `unknown_parent` | A thread's `parent` is not a declared thread. |
+| `parent_cycle` | Thread parents form a cycle. |
+| `pr_key` | A PR key is not of the form `owner/repo#n`. |
+| `unknown_lock_pr` | An `ask.locks[].pr` has no entry in `prs`. |
+| `timestamp` | A timestamp is not an ISO-8601 date-time with a `Z` or `±HH:MM` offset. |
+| `session_id` | A session id (`session_id`, `generator.steward_session` or a `user_actions[].unblocks` entry) does not start with `local_`. |
+| `duplicate_session` | A session id appears twice. |
+| `question_length` | `ask.question` is longer than 300 characters. |
+
+### Snapshot warnings
+
+| Code | Rule |
+|---|---|
+| `missing_pr` | A session's `prs` entry has no entry in the top-level `prs`. |
+| `stale_verification` | `verified.at` is more than 24 hours before `generated_at`. |
+| `deep_nesting` | A thread is nested more than three deep. |
+
+### `threads.yaml` errors and warnings
+
+| Code | Kind | Rule |
+|---|---|---|
+| `duplicate_thread` | error | Two threads share an id. |
+| `missing_field` | error | `threads`, or a thread's `id` or `title`, is missing. |
+| `thread_id` | error | A thread id is not a lowercase slug. |
+| `unknown_parent` | error | A `parent` is not a declared thread. |
+| `parent_cycle` | error | Parents form a cycle. |
+| `match_key` | error | A `match` key is not one of `repos`, `workstreams`, `work_items`, `pr_authors`, `sidebar_groups`. |
+| `wrong_type` | error | The file is not a mapping, `threads` is not a list, or a `match` value is not a list of strings. |
+| `unknown_pin_thread` | error | A pin names no declared thread. |
+| `pin_session_id` | error | A pin's key does not start with `local_`. |
+| `deep_nesting` | warning | A thread is nested more than three deep. |
+
+Freshness and a missing PR entry are warnings because the hand-run steward
+must be able to write snapshots in Phase 1. A thread or lock that names
+nothing is an error, because the dashboard cannot place the session or show
+the lock.

@@ -2,10 +2,10 @@
 execution_id: 2026_12_12_03_10_23_WI_LRH_STEWARD_SCAN
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_SCAN)[2026-12-12T02:56:48+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/903
-commit:
+commit: 61217ce96f24861b28bd552a5d6b0072cb8da903
 created_at: 2026-12-12T03:10:23+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-SCAN.md

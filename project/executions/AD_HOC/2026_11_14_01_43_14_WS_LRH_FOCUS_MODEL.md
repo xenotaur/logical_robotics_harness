@@ -2,10 +2,10 @@
 execution_id: 2026_11_14_01_43_14_WS_LRH_FOCUS_MODEL
 prompt_id: PROMPT(AD_HOC:WS_LRH_FOCUS_MODEL)[2026-11-13T01:06:31+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/875
-commit:
+commit: 43099c34fbd12f6e3594d841dd1761d2bfae10ed
 created_at: 2026-11-14T01:43:14+00:00
 agent: claude_app
 instruction_source: project/workstreams/proposed/WS-LRH-FOCUS-MODEL.md

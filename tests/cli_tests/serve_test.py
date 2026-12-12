@@ -1848,6 +1848,29 @@ class TestLrhServeRoutes(unittest.TestCase):
         self.assertFalse(payload["capabilities"]["agent_dispatch"])
         self.assertFalse(payload["capabilities"]["external_network_calls"])
 
+    def test_project_api_active_leaves_include_unlinked_work_items(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            _write_viewer_project(root)
+            active_dir = root / "project" / "work_items" / "active"
+            unlinked = (active_dir / "WI-A.md").read_text(encoding="utf-8")
+            unlinked = unlinked.replace("id: WI-A", "id: WI-C").replace(
+                "related_focus:\n  - FOCUS-1\n", ""
+            )
+            _write(active_dir / "WI-C.md", unlinked)
+
+            payload = serve.project_viewer_payload(serve.ServeConfig(project_root=root))
+
+        self.assertEqual(payload["validation"]["status"], "valid")
+        leaf_ids = [item["id"] for item in payload["planning"]["active_leaves"]]
+        self.assertEqual(leaf_ids, ["WI-A", "WI-B", "WI-C"])
+        self.assertEqual(payload["planning"]["active_leaf_ids"], leaf_ids)
+        self.assertEqual(payload["execution"]["active_leaf_count"], 3)
+        self.assertEqual(
+            [item["id"] for item in payload["execution"]["ready_work_items"]],
+            ["WI-A", "WI-C"],
+        )
+
     def test_project_api_reports_validation_warnings_and_errors(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = pathlib.Path(tmp_dir)

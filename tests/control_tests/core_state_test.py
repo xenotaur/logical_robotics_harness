@@ -9,6 +9,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from lrh import core_state
+from lrh.control import planning_tree as control_planning_tree
 from lrh.control import validator
 
 
@@ -86,6 +87,44 @@ class TestCoreState(unittest.TestCase):
                 ],
                 ["WI-A"],
             )
+
+    def test_active_leaves_do_not_depend_on_the_current_focus(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_representative_project(root)
+            _write_unlinked_work_item(root, "WI-C")
+
+            state = core_state.load_core_project_state(root)
+
+            self.assertEqual(state.validation.error_count, 0)
+            leaf_ids = [item.id for item in state.active_leaf_work_items]
+            self.assertEqual(leaf_ids, ["WI-A", "WI-B", "WI-C"])
+            self.assertEqual(list(state.planning.active_leaf_ids), leaf_ids)
+            self.assertTrue(state.work_items_by_id["WI-A"].is_current_focus_related)
+            self.assertFalse(state.work_items_by_id["WI-C"].is_current_focus_related)
+
+    def test_active_work_item_with_children_is_not_an_active_leaf(self) -> None:
+        # Project files cannot give a work item children (only workstreams can
+        # be planning parents), so inject one while the planning index is built.
+        children_by_parent = control_planning_tree._children_by_parent
+
+        def with_child(relationships):
+            return {**children_by_parent(relationships), "WI-C": ("WI-A",)}
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_representative_project(root)
+            _write_unlinked_work_item(root, "WI-C")
+
+            with unittest.mock.patch.object(
+                control_planning_tree, "_children_by_parent", with_child
+            ):
+                state = core_state.load_core_project_state(root)
+
+        self.assertFalse(state.work_items_by_id["WI-C"].is_active_leaf)
+        leaf_ids = [item.id for item in state.active_leaf_work_items]
+        self.assertEqual(leaf_ids, ["WI-A", "WI-B"])
+        self.assertEqual(list(state.planning.active_leaf_ids), leaf_ids)
 
     def test_typed_summary_preserves_source_runtime_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -580,6 +619,23 @@ title: Workstream Evidence
 id: EV-DP
 title: Design Proposal Evidence
 ---
+""",
+    )
+
+
+def _write_unlinked_work_item(root: Path, work_item_id: str) -> None:
+    _write(
+        root / "project" / "work_items" / "active" / f"{work_item_id}.md",
+        f"""---
+id: {work_item_id}
+title: Unlinked {work_item_id}
+type: deliverable
+status: active
+blocked: false
+blocked_reason: null
+resolution: null
+---
+Body text.
 """,
     )
 

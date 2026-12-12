@@ -21,14 +21,20 @@ shown to the user before any files are written.
 
 ## Inputs
 
-The user provides a workstream ID as the argument:
+The workstream ID is an optional argument:
 
 ```
 /lrh-workstream WS-DOC-SKILLS
+/lrh-workstream
 ```
 
-The ID must be in SCREAMING-KEBAB-CASE and start with `WS-`. If not
-provided, ask for one before proceeding.
+The ID must be in SCREAMING-KEBAB-CASE and start with `WS-`.
+
+- **ID provided:** use it exactly as given. Never replace it with one of
+  your own. Step 1 checks it.
+- **ID omitted:** do not ask for one before starting. Skip Step 1, run the
+  Step 2 interview and the Step 3 research, and propose an ID yourself at the
+  end of Step 3.
 
 ---
 
@@ -89,18 +95,33 @@ Work through these steps in order. Do not skip the confirmation gate (Step 5).
 
 ### 1. Check for existing workstream
 
-Search all bucket directories for a file whose stem matches the requested ID.
-The `project/workstreams/` tree may not exist in freshly bootstrapped repos —
-suppress errors and treat an absent directory as "not found":
+Skip this step when no ID was provided; Step 3 runs the same check on the
+ID you propose.
+
+Check that the requested ID is free, in every status bucket of this checkout
+on `origin`'s default branch and in every open PR (including forks):
 
 ```bash
-find project/workstreams/ -name "<WS-ID>.md" 2>/dev/null
+lrh workstreams check-id <WS-ID> --project-root .
 ```
 
-If found:
-- Report the file path and its current `status` and `stage`.
-- Ask whether to overwrite, extend, or abort.
-- Do not silently overwrite existing work.
+Interpret the exit code:
+- **`0` — free:** continue.
+- **`1` — taken:** each match line names a file and `source=local`,
+  `source=origin` or `source=PR#<N>`. Report the file path and its `status` and `stage`
+  (read the file from `origin` or from the PR when it is not in this checkout).
+  Ask whether to overwrite, extend, or abort. Do not silently overwrite existing
+  work. For an `origin` match, update this checkout before overwriting or
+  extending. For a `PR#<N>` match, overwriting or extending means working on
+  that PR's branch: do not write a second copy from main.
+- **`2` — invalid ID:** report it and ask for a corrected one. If the error
+  says `invalid choice`, see below instead.
+- **`3` — the check could not be completed:** stop and report. This is not the
+  same as "free".
+
+If `lrh` rejects the command as an `invalid choice`, the installed CLI is older
+than this skill: stop and report that. Do not substitute a local file search,
+which cannot see open PRs.
 
 ### 2. Interview
 
@@ -147,6 +168,24 @@ Before proposing, read:
   follow naming, scope, and exit-criteria conventions.
 - The related design proposals and focus files (if identified) — to ground
   the workstream in the project's current direction.
+
+**Propose the ID (only when none was provided).** From the interview answers
+and the research, write a short, descriptive `WS-*` ID that follows the naming of the
+similar workstreams you just read. Then run the Step 1 command on it:
+
+- **`0`:** use it.
+- **`1`:** tell the user which existing workstream or open PR already uses it. That
+  can mean the work already exists, so check for duplication before going on;
+  if it is genuinely different work, choose another ID and check again.
+- **`2`:** your candidate is malformed; correct it and check again (unless the
+  error says `invalid choice`, which means the CLI is too old: stop, as in
+  Step 1).
+- **`3`:** stop and report.
+
+Show the proposed ID with the draft. The user confirms or changes it at Step 5;
+if they change it, run the same check on the new value and repeat Step 4. If
+the new value is taken, report it and ask, as in Step 1; do not substitute
+another ID for one the user chose.
 
 Then propose the complete workstream: frontmatter (all fields) and body
 (all required sections with content). Show it to the user before writing.
@@ -279,15 +318,16 @@ xenotaur/feat/ws-doc-skills
 
 ### 7. Write file
 
-Re-check that the workstream does not already exist on the freshly pulled
-main — the Step 1 check may be stale:
+Run the check again before writing. The earlier result may be stale if main
+advanced or a PR was opened since:
 
 ```bash
-find project/workstreams/ -name "<WS-ID>.md" 2>/dev/null
+lrh workstreams check-id <WS-ID> --project-root .
 ```
 
-If found, stop and report — ask the user to overwrite, extend, or abort
-before proceeding.
+On exit `1`, stop and report — ask the user to overwrite, extend, or abort
+before proceeding, unless every match is a file they already chose to overwrite
+or extend in Step 1. On exit `2` or `3`, stop and report.
 
 Create the bucket directory if it does not exist, then write the file:
 

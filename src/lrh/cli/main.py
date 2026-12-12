@@ -17,6 +17,7 @@ from lrh import (
     confirm_fixes_batch,
     gate_staleness,
     memory_workflow,
+    planning_id_check,
     prompt_workflow,
     prompt_workflow_match,
     prompt_workflow_search,
@@ -63,6 +64,57 @@ from lrh.work_items import organize as work_items_organize
 from lrh.work_items import readiness as work_items_readiness
 from lrh.work_items import validate as work_items_validate
 from lrh.workstreams import organize as workstreams_organize
+
+
+def _add_check_id_parser(
+    subparsers: argparse._SubParsersAction,
+    kind: planning_id_check.ArtifactKind,
+) -> None:
+    parser = subparsers.add_parser(
+        "check-id",
+        help=(
+            f"Check whether a candidate {kind.name} id is free: locally, on "
+            "origin and in open PRs."
+        ),
+        description=(
+            f"Check whether a candidate {kind.name} id is already used in this "
+            "checkout, on origin's default branch or in any open pull request. "
+            "Exit codes: 0 free, 1 taken, "
+            "2 invalid id, 3 the check could not be completed."
+        ),
+    )
+    parser.add_argument("artifact_id", help=kind.id_hint)
+    parser.add_argument(
+        "--project-root",
+        default=".",
+        help="target repository root (default: current directory)",
+    )
+    parser.add_argument(
+        "--no-remote",
+        action="store_true",
+        help="search only the local checkout, without contacting GitHub",
+    )
+
+
+def _run_check_id(
+    args: argparse.Namespace, kind: planning_id_check.ArtifactKind
+) -> typing.NoReturn:
+    project_root = Path(args.project_root).expanduser().resolve()
+    try:
+        result = planning_id_check.check_id(
+            project_root,
+            kind,
+            args.artifact_id,
+            include_remote=not args.no_remote,
+        )
+    except ValueError as err:
+        print(f"error: {err}", file=sys.stderr)
+        raise SystemExit(2) from err
+    except (planning_id_check.IdCheckError, OSError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        raise SystemExit(3) from err
+    print(planning_id_check.format_text_result(result), end="")
+    raise SystemExit(result.exit_code)
 
 
 def main() -> None:
@@ -519,6 +571,8 @@ def main() -> None:
         default="md",
         help="output format (default: md)",
     )
+
+    _add_check_id_parser(work_items_subparsers, planning_id_check.WORK_ITEM)
 
     agent_skills_parser = subparsers.add_parser(
         "agent-skills",
@@ -1151,6 +1205,15 @@ def main() -> None:
         action="store_true",
         help="apply planned file moves",
     )
+
+    _add_check_id_parser(workstreams_subparsers, planning_id_check.WORKSTREAM)
+
+    proposals_parser = subparsers.add_parser(
+        "proposals",
+        help="Design proposal commands.",
+    )
+    proposals_subparsers = proposals_parser.add_subparsers(dest="proposals_command")
+    _add_check_id_parser(proposals_subparsers, planning_id_check.PROPOSAL)
 
     design_parser = subparsers.add_parser(
         "design",
@@ -1791,6 +1854,10 @@ def main() -> None:
             else:
                 print(work_items_readiness.format_markdown(report))
             raise SystemExit(0)
+        if args.work_items_command == "check-id":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            _run_check_id(args, planning_id_check.WORK_ITEM)
         parser.error("work-items requires a subcommand (try: lrh work-items organize)")
 
     if args.command == "agent-skills":
@@ -2064,9 +2131,20 @@ def main() -> None:
                     raise SystemExit(1) from err
             print(workstreams_organize.build_text_report(plan, applied=args.apply))
             raise SystemExit(0)
+        if args.workstreams_command == "check-id":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            _run_check_id(args, planning_id_check.WORKSTREAM)
         parser.error(
             "workstreams requires a subcommand (try: lrh workstreams organize)"
         )
+
+    if args.command == "proposals":
+        if args.proposals_command == "check-id":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            _run_check_id(args, planning_id_check.PROPOSAL)
+        parser.error("proposals requires a subcommand (try: lrh proposals check-id)")
 
     if args.command == "design":
         if args.design_command == "organize":

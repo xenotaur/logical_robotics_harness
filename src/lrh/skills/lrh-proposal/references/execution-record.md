@@ -28,7 +28,8 @@ matrix explicitly recognizes as "no WI to resolve" — see
 lrh prompt label --slug <slug>
 ```
 
-`<slug>` is the same lowercase-kebab slug given as this skill's argument.
+`<slug>` is the proposal's lowercase-kebab slug: the one given as this skill's
+argument, or the one proposed at the end of Step 3.
 Omit `--work-item` — it defaults to `AD_HOC`. `<PROP-ID>` (the `id:` value
 decided in Step 2, conventionally `PROP-<SLUG-UPPER>`, e.g. slug
 `lrh-doc-skills` → `PROP-LRH-DOC-SKILLS`) is not passed here.

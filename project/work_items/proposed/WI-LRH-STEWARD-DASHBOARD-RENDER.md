@@ -40,7 +40,7 @@ forbidden_actions:
 acceptance:
   - "lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check] validates the snapshot with the D1 validator, refuses to render on any error (exit 1, nothing written), prints warnings to stderr, and exits 2 for a usage error or an unreadable or unparsable file"
   - "The page follows PROP-LRH-WORK-DASHBOARD Decision 5's order: a count header with the snapshot time; Needs you; a Threads tree with status counts at every node that drills into a session table; Parked; Ready to close; Unsorted; then Ready to start"
-  - "Needs-you cards follow Decision 6: exact sidebar title and group, the quoted question, evidence and its age, the ready reply with a Copy button and the head SHA it locks; a card whose evidence is more than 24 hours older than generated_at, or whose locked SHA differs from the PR's recorded head, is marked 'check before sending'"
+  - "Needs-you cards follow Decision 6: exact sidebar title and group, the quoted question, evidence and its age, and, when ready_reply is present, the reply with a Copy button and every head SHA it locks; a card is marked 'check before sending' when its evidence, or any locked PR's check, is more than 24 hours older than generated_at, or when any locked SHA differs from that PR's recorded head"
   - "Every text value is HTML-escaped; the embedded snapshot JSON cannot close its script element; status is shown as text plus a shape, never colour alone; the page makes no external requests and links only https:// URLs"
   - "The template ships in the wheel; unit and CLI tests cover every section, escaping, stale marking and link rules on synthetic fixtures; scripts/test passes; lrh validate reports 0 errors; docs/reference/cli/steward.md documents the subcommand"
 ---
@@ -102,9 +102,11 @@ doc, and Phase 1 can use D2's output instead of a hand-made prototype.
      script may show the age relative to now; the static timestamp is the
      fallback.
    - **Needs you:** `user_actions` first, then `waiting_on_user` sessions
-     grouped as the schema's action-batch mapping orders them: moot
-     close-outs (`task_done`), closeouts to redo, merges, one reply to
-     resume, real decisions.
+     grouped as the schema's action-batch mapping orders them: outside steps
+     (`ask.kind: outside_step`, which need not have a `user_actions` entry),
+     moot close-outs (`task_done`), closeouts to redo, merges, one reply to
+     resume, real decisions. Every waiting session appears in exactly one
+     group.
    - **Threads:** the declared tree, with lifecycle counts at every node
      (a node counts its descendants), each node opening a table of its
      sessions (title, group, lifecycle, next step or question, PRs, last
@@ -113,11 +115,13 @@ doc, and Phase 1 can use D2's output instead of a hand-made prototype.
      (`ready_to_archive` with the `work_remains` verdict), **Unsorted** (with
      `candidates`) and **Ready to start**.
 3. **Cards** (Decision 6): exact sidebar title and group, `ask.question`,
-   evidence (`verified.method` and its age), and `ask.ready_reply` with a
-   Copy button and the `locks.head_sha` it states. Mark "check before
-   sending" when `verified.at` or the locked PR's `checked_at` is more than
-   24 hours older than `generated_at`, or when `locks.head_sha` differs from
-   `prs[locks.pr].head_sha`.
+   and evidence (`verified.method` and its age). `ask.ready_reply` is
+   optional for `outside_step`, `real_decision` and `moot`: show the reply
+   and its Copy button only when it is present. `ask.locks` is an optional
+   list of `{pr, head_sha}` pairs: list every lock (none when absent or
+   empty). Mark "check before sending" when `verified.at`, or any locked
+   PR's `checked_at`, is more than 24 hours older than `generated_at`, or
+   when any lock's `head_sha` differs from `prs[lock.pr].head_sha`.
 4. **Safety.** HTML-escape every text value. Embed the snapshot in
    `<script type="application/json">`, escaping `<`, `>`, `&` and U+2028/9 so
    no value can close the element. Show status as a text label plus a shape,
@@ -135,10 +139,14 @@ doc, and Phase 1 can use D2's output instead of a hand-made prototype.
    `importlib.resources`.
 7. **Tests and fixtures.** Render D1's `tests/fixtures/steward/snapshot_valid.json`
    and add synthetic fixtures as needed: section order, counts at every
-   thread node, each Needs-you group, the Copy text equals `ready_reply`,
-   both staleness triggers, escaping (a `</script>` and `<img onerror>` in a
-   title and question), no external `src`/`href`, no non-https links, no
-   `claude://`, `--check` writes nothing, invalid input exits 1.
+   thread node, each Needs-you group (including an `outside_step` ask with
+   no `user_actions` entry), the Copy text equals `ready_reply`, no Copy
+   button without a reply, cards with no locks and with several locks, both
+   staleness triggers on any one of several locks, escaping (a `</script>`
+   and `<img onerror>` in a title and question), no external resource loads
+   (no `src` attribute and no stylesheet `<link>` pointing anywhere), every
+   navigation `href` is `https://`, no `claude://`, `--check` writes
+   nothing, invalid input exits 1.
 8. **Docs.** `docs/reference/cli/steward.md`: a `## snapshot render` section.
    `docs/reference/schemas/steward-snapshot.md` Files: note the rendered page.
 

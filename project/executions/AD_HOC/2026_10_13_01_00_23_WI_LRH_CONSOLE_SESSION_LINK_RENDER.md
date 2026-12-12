@@ -2,14 +2,14 @@
 execution_id: 2026_10_13_01_00_23_WI_LRH_CONSOLE_SESSION_LINK_RENDER
 prompt_id: PROMPT(AD_HOC:WI_LRH_CONSOLE_SESSION_LINK_RENDER)[2026-10-13T00:54:34+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/839
-commit:
+commit: be6a255cf00ae543099c9a59c7aff11abe7c27b1
 created_at: 2026-10-13T01:00:23+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CONSOLE-SESSION-LINK-RENDER.md
-session_transcript: pending
+session_transcript: claude-app:d71d7175-7d16-4509-8b96-cdbaa1e937b5
 ---
 
 # Summary

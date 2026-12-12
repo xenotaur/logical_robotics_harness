@@ -2,10 +2,10 @@
 id: WI-LRH-CLOSEOUT-STEP2-SEARCH-HARDENING
 title: Tighten /lrh-closeout's record searches and slug-check handling
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #897 (commit ce02075583877822c7385b85c9ca2df2037adb0d)'
 owner: anthony
 contributors:
   - anthony

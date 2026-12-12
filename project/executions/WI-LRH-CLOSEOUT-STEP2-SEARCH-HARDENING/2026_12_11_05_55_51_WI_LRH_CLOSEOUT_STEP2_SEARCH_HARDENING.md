@@ -2,14 +2,14 @@
 execution_id: 2026_12_11_05_55_51_WI_LRH_CLOSEOUT_STEP2_SEARCH_HARDENING
 prompt_id: PROMPT(WI-LRH-CLOSEOUT-STEP2-SEARCH-HARDENING:WI_LRH_CLOSEOUT_STEP2_SEARCH_HARDENING)[2026-12-11T05:22:16+00:00]
 work_item: WI-LRH-CLOSEOUT-STEP2-SEARCH-HARDENING
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/897
-commit:
+commit: ce02075583877822c7385b85c9ca2df2037adb0d
 created_at: 2026-12-11T05:55:51+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CLOSEOUT-STEP2-SEARCH-HARDENING.md
-session_transcript: pending
+session_transcript: claude-app:9b124995-6973-4902-a226-087b7086037c
 ---
 
 # Summary

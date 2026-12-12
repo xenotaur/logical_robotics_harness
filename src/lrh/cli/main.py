@@ -23,6 +23,7 @@ from lrh import (
     prompt_workflow_sessions,
     serve,
     sessions_workflow,
+    steward_evidence,
     steward_snapshot,
     steward_workflow,
 )
@@ -807,6 +808,47 @@ def main() -> None:
     steward_log_append_parser.add_argument("--export", default="")
     steward_log_append_parser.add_argument("--worktree-removed", default="")
     steward_log_append_parser.add_argument("--archived", default="")
+    steward_evidence_parser = steward_subparsers.add_parser(
+        "evidence",
+        help=(
+            "Read-only per-session evidence: repository, PR, merge state, "
+            "execution records, worktree dirt, branch content on main."
+        ),
+    )
+    steward_evidence_parser.add_argument(
+        "--folder", default=None, help="the session's working folder"
+    )
+    steward_evidence_parser.add_argument(
+        "--branch", default=None, help="the session's branch"
+    )
+    steward_evidence_parser.add_argument("--session-id", default=None)
+    steward_evidence_parser.add_argument(
+        "--repository",
+        default=None,
+        help="owner/name; overrides or supplies the folder's origin repository",
+    )
+    steward_evidence_parser.add_argument(
+        "--pr",
+        default=None,
+        help="PR URL to use instead of matching by head branch (same repository only)",
+    )
+    steward_evidence_parser.add_argument(
+        "--input",
+        default=None,
+        help="JSON file listing {session_id, folder, branch} entries (batch mode)",
+    )
+    steward_evidence_parser.add_argument(
+        "--fetch",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="refresh origin's remote-tracking refs first (default: --fetch)",
+    )
+    steward_evidence_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
     steward_validate_common = argparse.ArgumentParser(add_help=False)
     steward_validate_common.add_argument(
         "--format",
@@ -2535,9 +2577,11 @@ def _run_steward(
     ):
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
-            "renew, handover, inbox add, log append, snapshot validate, or "
-            "threads validate)"
+            "renew, handover, inbox add, log append, evidence, snapshot validate, "
+            "or threads validate)"
         )
+    if command == "evidence":
+        return _run_steward_evidence(args, steward_parser)
     if command in ("snapshot", "threads"):
         return _run_steward_validate(args)
     now = steward_workflow.utc_now()
@@ -2675,6 +2719,52 @@ def _run_steward(
     ) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
+
+
+def _run_steward_evidence(
+    args: argparse.Namespace, steward_parser: argparse.ArgumentParser
+) -> int:
+    """Dispatch ``lrh steward evidence``; returns the exit code."""
+
+    single = args.folder is not None or args.branch is not None
+    if args.input is not None and (single or args.session_id or args.pr):
+        steward_parser.error(
+            "steward evidence: use either --input or --folder/--branch, not both"
+        )
+    try:
+        if args.input is not None:
+            if args.repository is not None:
+                raise steward_evidence.EvidenceError(
+                    "--repository applies to one session; put it in the input entry"
+                )
+            requests = steward_evidence.load_requests(args.input)
+            batch = True
+        else:
+            if not args.folder or not args.branch:
+                steward_parser.error(
+                    "steward evidence requires --folder and --branch, or --input"
+                )
+            if args.repository is not None:
+                steward_evidence.normalize_repository(args.repository)
+            requests = [
+                steward_evidence.EvidenceRequest(
+                    folder=args.folder,
+                    branch=args.branch,
+                    session_id=args.session_id,
+                    repository=args.repository,
+                    pr=args.pr,
+                )
+            ]
+            batch = False
+    except steward_evidence.EvidenceError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    results = steward_evidence.collect_batch(requests, fetch=args.fetch)
+    if args.format == "json":
+        print(steward_evidence.format_json(results if batch else results[0]))
+    else:
+        print(steward_evidence.format_text(results))
+    return 0
 
 
 def _run_steward_validate(args: argparse.Namespace) -> int:

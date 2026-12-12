@@ -163,5 +163,157 @@ class StewardCliTest(unittest.TestCase):
         self.assertEqual(self._lrh("inbox").returncode, 2)
 
 
+_FAKE_GH = """\
+import json, os, sys
+data = json.load(open(os.environ["FAKE_GH_DATA"]))
+argv = sys.argv[1:]
+if argv[:2] == ["pr", "list"]:
+    repo = argv[argv.index("--repo") + 1]
+    head = argv[argv.index("--head") + 1]
+    print(json.dumps([p for p in data.get(repo, []) if p["headRefName"] == head]))
+    sys.exit(0)
+sys.stderr.write("unexpected gh call")
+sys.exit(1)
+"""
+
+
+class StewardEvidenceCliTest(unittest.TestCase):
+    """`lrh steward evidence` with a fake gh on PATH and a local git repo."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name).resolve()
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "fake_gh.py"
+        script.write_text(_FAKE_GH)
+        gh = bin_dir / "gh"
+        gh.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
+        gh.chmod(0o755)
+        self.bin_dir = bin_dir
+        self.data = self.root / "gh.json"
+        self.data.write_text(
+            json.dumps(
+                {
+                    "o/lrh": [
+                        {
+                            "number": 7,
+                            "url": "https://github.com/o/lrh/pull/7",
+                            "state": "OPEN",
+                            "mergedAt": None,
+                            "mergeCommit": None,
+                            "baseRefName": "main",
+                            "headRefName": "feat",
+                            "headRefOid": None,
+                        }
+                    ]
+                }
+            )
+        )
+        self.work = self.root / "work"
+        git_env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="T",
+            GIT_AUTHOR_EMAIL="t@example.invalid",
+            GIT_COMMITTER_NAME="T",
+            GIT_COMMITTER_EMAIL="t@example.invalid",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_NOSYSTEM="1",
+        )
+        for args in (
+            ["init", "-q", "-b", "feat", str(self.work)],
+            [
+                "-C",
+                str(self.work),
+                "remote",
+                "add",
+                "origin",
+                "git@github.com:o/lrh.git",
+            ],
+            ["-C", str(self.work), "commit", "-q", "--allow-empty", "-m", "base"],
+        ):
+            subprocess.run(
+                ["git", "-c", "commit.gpgsign=false", *args],
+                check=True,
+                capture_output=True,
+                env=git_env,
+            )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _lrh(self, *args: str) -> subprocess.CompletedProcess:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        env = os.environ.copy()
+        env["PYTHONPATH"] = (
+            str(repo_root / "src") + os.pathsep + env.get("PYTHONPATH", "")
+        )
+        env["PATH"] = str(self.bin_dir) + os.pathsep + env["PATH"]
+        env["FAKE_GH_DATA"] = str(self.data)
+        return subprocess.run(
+            [sys.executable, "-m", "lrh.cli.main", "steward", "evidence", *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_single_session_json(self) -> None:
+        result = self._lrh(
+            "--folder",
+            str(self.work),
+            "--branch",
+            "feat",
+            "--no-fetch",
+            "--format",
+            "json",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["repository"]["name"], "o/lrh")
+        self.assertEqual(data["pr"]["url"], "https://github.com/o/lrh/pull/7")
+        self.assertFalse(data["fetched"])
+        self.assertEqual(data["worktree"]["current_branch"], "feat")
+
+    def test_batch_mode_isolates_entries(self) -> None:
+        entries = self.root / "in.json"
+        entries.write_text(
+            json.dumps(
+                [
+                    {
+                        "session_id": "a",
+                        "folder": str(self.root / "gone"),
+                        "branch": "x",
+                    },
+                    {"session_id": "b", "folder": str(self.work), "branch": "feat"},
+                ]
+            )
+        )
+        result = self._lrh("--input", str(entries), "--no-fetch", "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(
+            [item["folder_status"] for item in data], ["folder_missing", "ok"]
+        )
+        self.assertEqual(data[1]["pr"]["status"], "matched")
+        text = self._lrh("--input", str(entries), "--no-fetch")
+        self.assertEqual(text.returncode, 0, text.stderr)
+        self.assertIn("a (x)", text.stdout)
+
+    def test_usage_and_input_errors_exit_2(self) -> None:
+        self.assertEqual(self._lrh("--folder", str(self.work)).returncode, 2)
+        bad = self.root / "bad.json"
+        bad.write_text("{}")
+        self.assertEqual(self._lrh("--input", str(bad)).returncode, 2)
+        both = self._lrh("--input", str(bad), "--folder", ".", "--branch", "b")
+        self.assertEqual(both.returncode, 2)
+        self.assertEqual(
+            self._lrh(
+                "--folder", ".", "--branch", "b", "--repository", "nope"
+            ).returncode,
+            2,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

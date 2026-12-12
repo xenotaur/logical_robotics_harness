@@ -559,13 +559,16 @@ A card can show, for example, "Unblocked · not prompt-ready". This follows
 
 The L1 dogfood (`project/evidence/EV-LRH-CONSOLE-L1-DOGFOOD.md`, Run Four) found two
 views showing a fourth, unnamed check as plain "ready" or "not ready". LRH Console now
-uses these four terms, and each view names the check it shows:
+uses these terms, and each view names the check it shows. Run packet (validated) and
+Blocked flag were added later, as work-item page details:
 
 | Term | Check | Where it appears |
 | --- | --- | --- |
 | Unblocked | Structural state: every prerequisite is done | Map cards, list, table, and drawer, as a state pill |
 | Prompt-ready | `prompt_ready` from `lrh work-items readiness`; open items only, so closed items show "Not applicable (closed)" | Map card flag ("Not prompt-ready"), table column, drawer, and the work-item page, with its blocking reasons when No |
-| Execution-ready flag | The work item's own `execution_ready` setting, one of the optional run-packet fields read by `src/lrh/control/execution_readiness.py` (`required_evidence` is an ordinary work-item field, not one of them). It is a declaration, not a validation: generating a run packet also checks the required fields (`validate_frontmatter(..., require_ready=True)`). On the work-item page, an item that declares no run-packet field is **Not declared** | Work-item page ("Execution-ready flag (run packets)"); Statusboard ("Leaves flagged execution-ready", "Leaves not flagged execution-ready") and project pages ("Leaves flagged execution-ready", "Leaves not flagged"); workbench ("Execution-ready flag: yes/no", "Leaves flagged execution-ready"). The counts and the workbench treat an undeclared item as not flagged |
+| Execution-ready flag | The work item's own `execution_ready` setting, one of the optional run-packet fields read by `src/lrh/control/execution_readiness.py` (`required_evidence` is an ordinary work-item field, not one of them). It is a declaration, not a validation: generating a run packet also checks the required fields (`execution_readiness.validate_frontmatter(..., require_ready=True)`, through `run_packet.validate_work_item`). On the work-item page, an item that declares no run-packet field is **Not declared** | Work-item page ("Execution-ready flag (run packets)"); Statusboard ("Leaves flagged execution-ready", "Leaves not flagged execution-ready") and project pages ("Leaves flagged execution-ready", "Leaves not flagged"); workbench ("Execution-ready flag: yes/no", "Leaves flagged execution-ready"). The counts and the workbench treat an undeclared item as not flagged |
+| Run packet (validated) | Whether run-packet generation would succeed: the validation it runs itself (`run_packet.validate_work_item`), without rendering a packet. **Passes**, **Fails** with its errors, or **Not declared** for an item with no run-packet field. Added by `WI-LRH-CONSOLE-RUN-PACKET-READINESS` (2026-10-22); the Copy generated prompt button is enabled exactly when it passes. Because `lrh validate` already rejects declared run-packet fields that fail, and a failing project loads with no work items, Fails cannot appear on a loadable project today | Work-item page ("Run packet (validated)") |
+| Blocked flag | The work item's own `blocked` setting and reason. Work items have no `blocked` status; run-packet generation does not check the flag | Work-item page ("Blocked flag": "Yes: reason" or "No") |
 | Authorized | A human decision; never derived | Drawer and work-item page: "Not derived: needs your approval" |
 
 "Ready" and "not ready" are never shown alone. The Statusboard's counts still count
@@ -760,11 +763,21 @@ colorblind.
   | Blocked | vermillion |
   | Awaiting review | reddish purple |
   | Unknown | neutral gray |
+  | Abandoned | neutral gray (told apart from Unknown by shape) |
 
 - **Never red against green alone.** Where hues fall on the red-green axis, such as Done (bluish
   green) and Blocked (vermillion), they also differ in lightness and redundant cues.
 - **Redundant cues.** Every state also carries an icon, a text label, and a line or border style
-  (WCAG 2.2 SC 1.4.1). Blocked cards add a dashed edge.
+  (WCAG 2.2 SC 1.4.1). Blocked cards add a dashed edge, 2px wide in the Blocked line hue, so
+  it shows at any zoom; selection and hover recolor it but keep the dashes.
+- **Similar hues differ by shape.** The owner found In progress and Unblocked (both blue), and
+  Abandoned and Unknown (both gray), too alike. Each pair also differs in shape, in both themes:
+  - In progress pills are filled; Unblocked pills are outlined with a doubled (inset) ring,
+    showing the surface beneath them. Status text already meets contrast on every surface.
+  - Abandoned cards are sunken, with the title struck through, and the Abandoned pill strikes
+    its label. Unknown keeps a plain card and a filled pill.
+  - No new border style is used, so nothing resembles a blocked card's dashed edge. Dotted
+    borders are avoided for that reason.
 - **Contrast in both themes:** text meets SC 1.4.3 (4.5:1). Lines, icons, and focus rings meet
   SC 1.4.11 (3:1).
 - **Checking:** views are checked with color-vision emulation, and the owner's review is the

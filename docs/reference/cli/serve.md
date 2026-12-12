@@ -205,7 +205,9 @@ name.
 ## Work-item routes
 
 - `/project/<project_id>/work-items/<work_item_id>`: the work item's
-  readiness detail page in the named project.
+  readiness detail page in the named project: prompt-readiness, the
+  execution-ready flag, whether its run packet passes generation's own
+  validation (with the errors when it does not), and its blocked flag.
 - `/project/<project_id>/work-items/<work_item_id>/prompt`: a preview of the
   work item's generated prompt. Its Back links lead to the work item's
   detail page and to `/project/<project_id>`.
@@ -224,7 +226,9 @@ name.
   explanation of how to declare one.
 - `/project/<project_id>/dependency-maps/<view>`: the view as a script-free map
   in the frame. Lanes are columns and phases are rows. Each card shows the
-  item's ID, title, structural state (icon, text, and color), a "Not
+  item's ID, title, structural state (icon, text, color, and shape: Unblocked
+  pills are outlined, and abandoned cards are sunken with a struck-through
+  title), a "Not
   prompt-ready" flag when relevant, and why it is waiting or blocked. Solid
   lines are "depends on" and dashed lines are "blocked by"; they run from the
   prerequisite to the item that needs it.

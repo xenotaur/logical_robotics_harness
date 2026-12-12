@@ -1717,6 +1717,54 @@ class TestInspectSkills(unittest.TestCase):
         self.assertEqual(report.results[0].issues[0].code, "invalid_codex_metadata")
         self.assertTrue(installer.inspection_report_has_failures(report))
 
+    def _codex_policy_issues(self, openai_yaml: str) -> list[installer.SkillCheckIssue]:
+        source_dir = self._make_source()
+        skill_dir = source_dir / "sample-skill"
+        (skill_dir / "agents").mkdir()
+        (skill_dir / "agents" / "openai.yaml").write_text(openai_yaml)
+        skills_dir = self._make_skills_dir()
+        report = installer.inspect_skills(
+            skills_dir=skills_dir, source=source_dir, target=installer.SkillTarget.CODEX
+        )
+        return list(report.results[0].issues)
+
+    def test_inspect_reports_null_codex_policy(self) -> None:
+        for openai_yaml in (
+            "policy:\n",
+            "policy: ~\n",
+            "policy:\n  # allow_implicit_invocation: false\n",
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                issues = self._codex_policy_issues(openai_yaml)
+                self.assertEqual(
+                    [issue.code for issue in issues], ["invalid_codex_metadata"]
+                )
+                self.assertIn("must be a mapping", issues[0].message)
+                self.assertIn("remove the key", issues[0].message)
+
+    def test_inspect_reports_non_boolean_allow_implicit_invocation(self) -> None:
+        for openai_yaml in (
+            "policy:\n  allow_implicit_invocation:\n",
+            'policy:\n  allow_implicit_invocation: "false"\n',
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                issues = self._codex_policy_issues(openai_yaml)
+                self.assertEqual(
+                    [issue.code for issue in issues], ["invalid_codex_metadata"]
+                )
+                self.assertIn("must be true or false", issues[0].message)
+
+    def test_inspect_accepts_valid_codex_policy(self) -> None:
+        for openai_yaml in (
+            "",
+            "interface:\n  display_name: Sample\n",
+            "policy: {}\n",
+            "policy:\n  allow_implicit_invocation: false\n",
+            "policy:\n  allow_implicit_invocation: true\n",
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                self.assertEqual(self._codex_policy_issues(openai_yaml), [])
+
     def test_inspect_reports_non_mapping_skill_frontmatter_source_error(self) -> None:
         source_dir = self._make_source(
             "\n".join(

@@ -119,15 +119,43 @@ values and grammar; summarized here for the Claude.app case:
   Claude.app, a description or path to the Taurcode meta-prompt (e.g.
   `taurcode:lrh-review-response-protocol-fix`).
 - `session_transcript` references the session as `claude-app:<host-uuid-stem>`
-  — the **host** session id (`local_<uuid>` from View > Copy URL or the
-  `$CLAUDE_CODE_HOST_SESSION_ID` env var, `local_` prefix stripped), not the
-  child SDK id that names the local JSONL file. Use `session_transcript:
-  pending` when the id is not yet known. `/lrh-closeout` attempts to resolve
-  it (env var with confirmation, then `list_sessions` by PR number, then a
-  View > Copy URL prompt) and updates it to the `claude-app:<host-uuid-stem>`
+  — the **host** session id (`local_<uuid>` from the
+  `$CLAUDE_CODE_HOST_SESSION_ID` env var, or the `sessionId` returned by the
+  session-management `get_session`/`list_sessions` tools, `local_` prefix
+  stripped), not the child SDK id that names the local JSONL file. The Claude
+  desktop app no longer exposes View > Copy URL, so there is no browser URL
+  to copy. Use `session_transcript: pending` when the id is not yet known.
+  `/lrh-closeout` attempts to resolve it (env var confirmed with the
+  session's `get_session` title and branch, then `list_sessions` by PR
+  number, then asking the user to pick a session from `list_sessions`) and
+  updates it to the `claude-app:<host-uuid-stem>`
   form when one of these yields a confident id — it is not automatic in
   every case, and the record can still be left `pending` for a human to
   resolve later.
+
+Set them at creation time instead of editing the file afterward:
+
+```bash
+lrh prompt record-execution --prompt-id "$PROMPT_ID" --slug my-slug \
+  --status in_progress --agent claude_app \
+  --instruction-source project/work_items/proposed/WI-EXAMPLE.md \
+  --session-transcript pending --project-root .
+```
+
+`--agent`, `--instruction-source`, and `--session-transcript` are optional and
+independent; a flag that is not passed leaves its field out of the record,
+and no default is assumed. `lrh prompt update-execution` accepts `--agent` and
+`--instruction-source` (plus the existing `--session-transcript`) to add them
+to a record that is still `in_progress`.
+
+### Optional execution-record fields for Google Antigravity sessions
+
+- `agent: antigravity_app` identifies the backend.
+- `instruction_source` references the instruction-phase artifact (e.g. work item path or PR URL).
+- `session_transcript` references the session as `antigravity-app:<conversation-id>`
+  — the conversation UUID from the `$ANTIGRAVITY_CONVERSATION_ID` env var or
+  `lrh conversation current-antigravity-conversation-id`. Use
+  `session_transcript: pending` when the ID is not yet known.
 
 ## Rerun, revert, and supersession handling
 

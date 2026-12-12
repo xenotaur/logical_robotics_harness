@@ -21,6 +21,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import tempfile
 import typing
 
@@ -62,8 +63,61 @@ def memory_dir_for_project(
         if claude_projects_root
         else default_claude_projects_root()
     )
-    slug = project_slug_for_path(project_root)
+    slug = project_slug_for_path(canonical_project_root(project_root))
     return root / slug / MEMORY_DIRNAME
+
+
+def canonical_project_root(project_root: str | pathlib.Path) -> pathlib.Path:
+    """Map a linked git worktree to its main checkout; otherwise return
+    ``project_root`` unchanged.
+
+    Claude Code keys a session's *transcript* bucket on the literal cwd
+    (a worktree gets a ``--claude-worktrees-<name>`` suffixed slug) but
+    keys its auto-memory corpus on the main repository, so a memory
+    written to the worktree's own slug lands where no future session
+    reads it. Detection compares ``git rev-parse --git-dir`` with
+    ``--git-common-dir``: they differ only in a linked worktree. A
+    non-git directory, a missing ``git``, a bare repository, or a
+    submodule (git-dir equals git-common-dir) all fall through to the
+    unmodified path. The result is git's own spelling of the main
+    checkout path -- it does not follow symlinks itself, but git may
+    already have resolved one.
+    """
+
+    root = pathlib.Path(project_root).expanduser()
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--git-dir", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return root
+    lines = completed.stdout.splitlines()
+    if completed.returncode != 0 or len(lines) != 2:
+        return root
+    # ``root / <git output>`` deliberately relies on pathlib discarding
+    # ``root`` when git prints an absolute path (the linked-worktree case).
+    git_dir = os.path.realpath(root / lines[0])
+    common_dir = os.path.realpath(root / lines[1])
+    if git_dir == common_dir or os.path.basename(common_dir) != ".git":
+        return root
+    return pathlib.Path(os.path.dirname(common_dir))
+
+
+def worktree_mapping_note(project_root: str | pathlib.Path) -> str | None:
+    """Return a one-line explanation when ``project_root`` is mapped to a
+    different (main-checkout) corpus, else ``None``."""
+
+    canonical = canonical_project_root(project_root)
+    if project_slug_for_path(canonical) == project_slug_for_path(project_root):
+        return None
+    return (
+        f"note: {pathlib.Path(project_root).resolve()} is a linked git worktree; "
+        f"using the memory corpus of its main checkout {canonical}"
+    )
 
 
 def filename_for(name: str) -> str:
@@ -101,14 +155,13 @@ def _validate_new_write_fields(
         )
 
 
-def read_frontmatter_and_body(text: str) -> tuple[dict[str, typing.Any], str]:
-    """Split a memory Markdown file into its YAML frontmatter and body.
-
-    Uses ``yaml.safe_load`` (not the constrained ``lrh.control.parser``
-    parser, which rejects the nested ``metadata:`` mapping this schema
-    requires) so ``metadata.type``/``metadata.authored_by``/
-    ``metadata.applies_to`` parse correctly.
-    """
+def _split_frontmatter_text_and_body(text: str) -> tuple[str, str]:
+    """Split a memory Markdown file into its raw (unparsed) frontmatter
+    text and its body, on the ``---`` delimiters. Shared by
+    :func:`read_frontmatter_and_body` (which parses the frontmatter text as
+    YAML) and :func:`repair_memory` (which also needs the raw text, to
+    preserve unknown lines byte-for-byte -- see
+    :func:`_extract_preserved_frontmatter_lines`)."""
 
     if not text.startswith("---\n"):
         raise MemoryValidationError(
@@ -128,6 +181,19 @@ def read_frontmatter_and_body(text: str) -> tuple[dict[str, typing.Any], str]:
     # body on write), so a verbatim consumer like the planned `lrh memory
     # read` would print an extra blank line no caller ever wrote.
     body = text[body_start + 1 :].lstrip("\n") if body_start != -1 else ""
+    return frontmatter_text, body
+
+
+def read_frontmatter_and_body(text: str) -> tuple[dict[str, typing.Any], str]:
+    """Split a memory Markdown file into its YAML frontmatter and body.
+
+    Uses ``yaml.safe_load`` (not the constrained ``lrh.control.parser``
+    parser, which rejects the nested ``metadata:`` mapping this schema
+    requires) so ``metadata.type``/``metadata.authored_by``/
+    ``metadata.applies_to`` parse correctly.
+    """
+
+    frontmatter_text, body = _split_frontmatter_text_and_body(text)
     try:
         frontmatter = yaml.safe_load(frontmatter_text)
     except yaml.YAMLError as error:
@@ -135,6 +201,412 @@ def read_frontmatter_and_body(text: str) -> tuple[dict[str, typing.Any], str]:
     if not isinstance(frontmatter, dict):
         raise MemoryValidationError("frontmatter must be a YAML mapping")
     return frontmatter, body
+
+
+_CANONICAL_TOP_LEVEL_KEYS = frozenset({"name", "description", "metadata"})
+_CANONICAL_METADATA_KEYS = frozenset({"type", "authored_by", "applies_to"})
+_PRESERVED_METADATA_INDENT = "  "
+
+
+def _unquote_yaml_key(key: str) -> str:
+    """Strip a single matching pair of surrounding quotes from a raw key
+    token, so a quoted canonical key (``"description"``, ``'authored_by'``)
+    is recognized as canonical instead of being treated as an unknown key.
+
+    Without this, a source file that quotes a canonical key would have it
+    preserved as a *second*, textually-distinct line carrying the same
+    YAML key -- ``description: new`` (from ``--set``) followed later by
+    the untouched ``"description": old`` -- and since YAML resolves a
+    duplicate key by keeping the last one, the preserved, stale quoted
+    line would silently win over the value ``repair`` was asked to set,
+    with no error at all.
+
+    Deliberately simple (a single strip, not full YAML string-escape
+    unescaping): this only has to recognize a quoted *canonical* key well
+    enough to exclude it from preservation, not round-trip an arbitrary
+    quoted scalar. A key that still doesn't match a canonical name after
+    unquoting is preserved as-is, quotes included.
+    """
+
+    if len(key) >= 2 and key[0] == key[-1] and key[0] in ("'", '"'):
+        return key[1:-1]
+    return key
+
+
+class _UnsupportedPreservedKey(MemoryValidationError):
+    """An unknown frontmatter key's value is not a single-line scalar, or
+    ``metadata:`` itself carries inline flow content -- see
+    :func:`_extract_preserved_frontmatter_lines`."""
+
+
+def _extract_preserved_frontmatter_lines(
+    frontmatter_text: str,
+) -> tuple[list[str], list[str]]:
+    """Split a raw (pre-parse) frontmatter block's unknown keys out of the
+    canonical ones (``name``/``description``/``metadata``, and inside
+    ``metadata``: ``type``/``authored_by``/``applies_to``).
+
+    Returns ``(preserved_top_level_lines, preserved_metadata_lines)`` --
+    kept as two *separate* lists, not one merged list, because they must
+    be re-emitted at different nesting depths in the output: a top-level
+    unknown key belongs after the whole ``metadata:`` block, while a
+    ``metadata``-nested unknown key belongs *inside* it. Concatenating
+    them into one undifferentiated list (an earlier version of this
+    function did) can interleave a top-level line between the
+    metadata-nested lines and the metadata mapping they belong to,
+    producing frontmatter that no longer parses as YAML at all.
+
+    Each preserved *value* is captured verbatim, not re-serialized, so an
+    unquoted scalar (an ISO timestamp, for example) survives byte-for-byte
+    instead of being rewritten by a YAML parse-then-dump round trip
+    (``yaml.safe_load`` parses an unquoted ``2026-08-19T04:27:39.225Z``
+    into a ``datetime``, and ``safe_dump`` then emits it as
+    ``2026-08-19 04:27:39.225000+00:00`` -- a different string). A
+    metadata-nested preserved *line*, however, is re-indented to
+    ``_PRESERVED_METADATA_INDENT`` regardless of its source indentation --
+    only the value's own text is byte-fidelity-sensitive, not how many
+    leading spaces introduce the key. Splicing a preserved line in at
+    whatever indentation the source happened to use (four spaces, tabs)
+    would otherwise place it at a different depth than the freshly
+    generated canonical metadata lines it's spliced next to, corrupting
+    the result -- YAML reads the mismatched indentation as a continuation
+    of the preceding line rather than a sibling key.
+
+    A canonical key name is recognized even when the source quotes it
+    (``"description"``, ``'authored_by'`` -- see :func:`_unquote_yaml_key`):
+    otherwise a quoted canonical key would be preserved as an untouched,
+    stale duplicate of a key ``repair`` was asked to change via ``--set``,
+    and YAML's own duplicate-key resolution (last occurrence wins) would
+    silently make that stale value win over the intended one.
+
+    Scoped to *top-level* keys and to keys nested exactly one level under
+    ``metadata:`` -- this module's own schema never nests deeper. Each
+    preserved key's own line (whatever it holds -- a plain scalar, a
+    null, or a single-line flow collection like ``tags: [a, b]``, all of
+    which every real Claude-Code-auto-memory key observed --
+    ``node_type``, ``originSessionId``, ``modified`` -- and this module's
+    own writer produce) is captured and preserved verbatim as-is. Only a
+    value that *continues onto further lines* -- a block sequence
+    (``tags:`` followed by ``- a``/``- b`` on their own lines), a block
+    scalar (``|``/``>``), or any other multi-line form -- cannot be
+    safely re-nested at the correct depth by a line-based split, and
+    repair is conservative by design (Decision 9): it raises
+    :class:`_UnsupportedPreservedKey` for that case rather than guess and
+    risk silently dropping or misplacing content. Likewise, ``metadata:``
+    written with inline flow-*mapping* content on its own line (e.g.
+    ``metadata: {type: x, extra: y}``) is rejected the same way, since
+    its extra keys cannot be reliably separated from the canonical ones
+    without a real YAML parse -- the very round trip this function exists
+    to avoid for value fidelity. A non-mapping ``metadata:`` scalar (e.g.
+    the malformed ``metadata: broken`` :func:`repair_memory` separately
+    recovers from) is not rejected here -- it simply has no extra keys to
+    preserve.
+    """
+
+    lines = frontmatter_text.split("\n")
+    preserved_top_level: list[str] = []
+    preserved_metadata: list[str] = []
+    seen_top_level_keys: set[str] = set()
+    seen_metadata_keys: set[str] = set()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        if line[:1].isspace():
+            # A continuation line encountered before any top-level key has
+            # started (should not happen in a well-formed document) --
+            # nothing to attach it to; drop it rather than misfile it.
+            i += 1
+            continue
+        key_match = re.match(r"^(\S[^:]*):(.*)$", line)
+        if key_match is None:
+            # Not a recognizable ``key: value`` line at this indent (e.g. a
+            # continuation of a folded/multi-line scalar) -- keep attached
+            # to whichever key most recently started; nothing to extract
+            # from it on its own.
+            i += 1
+            continue
+        key = key_match.group(1).strip()
+        canonical_key = _unquote_yaml_key(key)
+        inline_value = key_match.group(2).strip()
+        block_start = i
+        i = _consume_frontmatter_block(lines, i + 1, key_indent=0)
+        block_lines = lines[block_start:i]
+        if canonical_key == "metadata":
+            if inline_value.startswith("{"):
+                # Flow-style mapping (e.g. `metadata: {type: x, extra: y}`)
+                # -- its extra keys can't be reliably separated from the
+                # canonical ones without a real YAML parse. A non-mapping
+                # scalar value (e.g. `metadata: broken`, already-malformed
+                # input `repair_memory` is designed to recover from
+                # separately) has no extra keys to preserve either way, so
+                # it is not rejected here -- there is simply nothing to do.
+                raise _UnsupportedPreservedKey(
+                    "repair cannot preserve extra keys from a 'metadata:' "
+                    "line written with inline flow content "
+                    f"({line!r}); rewrite it as a block mapping first"
+                )
+            j = 1
+            while j < len(block_lines):
+                nested_match = re.match(r"^\s+(\S[^:]*):(.*)$", block_lines[j])
+                if nested_match is None:
+                    j += 1
+                    continue
+                nested_key = nested_match.group(1).strip()
+                nested_canonical_key = _unquote_yaml_key(nested_key)
+                nested_indent = len(block_lines[j]) - len(block_lines[j].lstrip())
+                nested_start = j
+                j = _consume_frontmatter_block(
+                    block_lines, j + 1, key_indent=nested_indent
+                )
+                nested_block = block_lines[nested_start:j]
+                if nested_canonical_key in _CANONICAL_METADATA_KEYS:
+                    continue
+                if len(nested_block) != 1:
+                    raise _UnsupportedPreservedKey(
+                        f"repair cannot preserve metadata.{nested_key!r}: "
+                        "its value spans multiple lines "
+                        "(a block sequence or multi-line scalar), which a "
+                        "line-based preservation cannot safely re-nest"
+                    )
+                # A missing inline value on `nested_block[0]` is not
+                # rejected here -- `weird:` alone (with no continuation
+                # line, already guaranteed by the length-1 check above) is
+                # ordinary YAML for a null scalar, not an unrepresentable
+                # nested block; the line is preserved verbatim either way.
+                if nested_canonical_key in seen_metadata_keys:
+                    # A duplicate key in the source is itself malformed
+                    # YAML semantics (a parser silently keeps only the
+                    # last occurrence) -- splicing both lines through
+                    # verbatim would reproduce that same silent collapse
+                    # in the output with no warning. Every other
+                    # unrepresentable shape this function encounters is
+                    # rejected rather than guessed at; a duplicate key is
+                    # no different. Compared by the unquoted form, so a
+                    # quoted and an unquoted spelling of the same key
+                    # still count as a duplicate.
+                    raise _UnsupportedPreservedKey(
+                        f"repair cannot preserve metadata.{nested_key!r}: "
+                        "it appears more than once in the source "
+                        "frontmatter, which is already ambiguous YAML"
+                    )
+                seen_metadata_keys.add(nested_canonical_key)
+                # Re-indented to the generated metadata block's own indent,
+                # not left at the source's original indentation: the
+                # canonical metadata keys are always rendered at
+                # `_PRESERVED_METADATA_INDENT`, and splicing a preserved
+                # line in with a *different* indent (a source file that
+                # used four spaces, or tabs, under `metadata:`) produces
+                # frontmatter where the preserved line reads as a
+                # continuation of whichever generated line precedes it,
+                # rather than a sibling key -- corrupt, unparseable
+                # output. Re-indenting the key/value pair itself (never
+                # touching its content) is a purely structural, lossless
+                # adjustment; it does not affect byte-fidelity of the
+                # value, only how many leading spaces introduce it.
+                preserved_metadata.append(
+                    _PRESERVED_METADATA_INDENT + nested_block[0].lstrip()
+                )
+        elif canonical_key not in _CANONICAL_TOP_LEVEL_KEYS:
+            if len(block_lines) != 1:
+                raise _UnsupportedPreservedKey(
+                    f"repair cannot preserve top-level key {key!r}: its "
+                    "value spans multiple lines (a block sequence or "
+                    "multi-line scalar), which a line-based preservation "
+                    "cannot safely re-nest"
+                )
+            # A missing `inline_value` is not rejected here for the same
+            # reason as the metadata-nested case above (`custom:` alone is
+            # a valid null scalar, not an unrepresentable nested block).
+            if canonical_key in seen_top_level_keys:
+                raise _UnsupportedPreservedKey(
+                    f"repair cannot preserve top-level key {key!r}: it "
+                    "appears more than once in the source frontmatter, "
+                    "which is already ambiguous YAML"
+                )
+            seen_top_level_keys.add(canonical_key)
+            # Top-level keys need no re-indentation: both the generated
+            # canonical keys and every preserved top-level key sit at
+            # indent 0.
+            preserved_top_level.append(block_lines[0])
+    return preserved_top_level, preserved_metadata
+
+
+def _consume_frontmatter_block(
+    lines: typing.Sequence[str], start: int, *, key_indent: int
+) -> int:
+    """Return the index just past the lines that continue a ``key:`` line
+    written at ``key_indent``, starting the scan at ``start`` (the line
+    right after the key's own line).
+
+    A continuation is either (a) a line indented *more* than the key --
+    the conventional nested-content/continuation case -- or (b) a line at
+    *exactly* the key's own indentation whose stripped text starts with
+    ``- `` or is exactly ``-`` -- a YAML block sequence written at the
+    same indentation as its key (``tags:\\n- a\\n- b``), the idiomatic and
+    most common block-sequence style, and one PyYAML's own ``safe_dump``
+    itself produces (see :func:`_render_memory_file`). Without case (b), a
+    sibling-indented sequence looks identical, line by line, to a bare
+    ``key:`` followed by unrelated content -- exactly the shape of a
+    genuine null-valued scalar (``custom:`` alone) -- so failing to
+    recognize it as *this key's own* content would let its items fall
+    through as unrecognized lines and be silently dropped instead of
+    correctly flagged (via the caller's length check) as an
+    unrepresentable multi-line value.
+
+    A blank or comment line is looked *past*, never consumed outright:
+    PyYAML tolerates either inside a block sequence (``tags:\\n\\n- a\\n- b``
+    and ``tags:\\n# note\\n- a\\n- b`` both parse the same as without the
+    interruption), so neither can itself decide whether the block
+    continues -- only what follows it can. Consuming such a line
+    unconditionally (an earlier version of this function did, for blank
+    lines only) would inflate a genuinely single-line key's block by one
+    line whenever it happened to be followed by a blank/comment line
+    before the next real key, misclassifying it as unsupported; *not*
+    looking past one at all would instead terminate a real block
+    sequence's scan the moment a blank or comment line appeared inside
+    it, silently dropping the sequence items that come after -- exactly
+    the class of data loss this function exists to prevent (a comment
+    line reproduces the same failure mode a blank line does, just via a
+    different trigger, since both are structurally invisible to YAML).
+    Looking ahead past any run of blank/comment lines to find the next
+    substantive line, and only advancing past them when that line
+    actually continues the block, avoids both failure modes.
+    """
+
+    i = start
+    while i < len(lines):
+        peek = i
+        while peek < len(lines) and (
+            not lines[peek].strip() or lines[peek].strip().startswith("#")
+        ):
+            peek += 1
+        if peek >= len(lines):
+            break
+        candidate = lines[peek]
+        candidate_indent = len(candidate) - len(candidate.lstrip())
+        if candidate_indent > key_indent:
+            i = peek + 1
+            continue
+        if candidate_indent == key_indent and (
+            candidate.lstrip() == "-" or candidate.lstrip().startswith("- ")
+        ):
+            i = peek + 1
+            continue
+        break
+    return i
+
+
+def _merge_preserved_lines(
+    base: typing.Sequence[str], overlay: typing.Sequence[str]
+) -> list[str]:
+    """Merge two lists of preserved frontmatter lines (from
+    :func:`_extract_preserved_frontmatter_lines`) by key, ``overlay``
+    winning on a key collision.
+
+    Used by :func:`_import_records_into_dir` to reconcile a destination
+    memory's own existing extras (``base``) with the incoming bundle
+    record's extras (``overlay``) on an overwrite: the incoming record
+    reflects the source corpus's state for any key both sides carry, but a
+    destination-only key -- one the incoming record's source file never
+    had -- is kept rather than silently dropped just because this
+    particular transfer didn't carry it.
+
+    Each line is expected in the single-line ``key: value`` form
+    :func:`_extract_preserved_frontmatter_lines` always produces. Key
+    identity is compared by the unquoted key name
+    (:func:`_unquote_yaml_key`), matching how canonical-field shadowing is
+    already resolved elsewhere in this module. A line that doesn't match
+    the expected shape is kept verbatim, keyed on its own full text, so it
+    is never silently dropped even though it can't be deduplicated.
+    """
+
+    merged: dict[str, str] = {}
+    for line in (*base, *overlay):
+        match = re.match(r"^\s*(\S[^:]*):", line)
+        key = _unquote_yaml_key(match.group(1).strip()) if match else line
+        merged[key] = line
+    return list(merged.values())
+
+
+def _legacy_metadata_extra_lines(metadata: dict[str, typing.Any]) -> list[str]:
+    """Synthesize ``preserved_metadata_lines``-shaped entries from a
+    pre-fix bundle record's full ``metadata`` dict, for every key outside
+    this module's own schema.
+
+    Only reached for a record with no ``preserved_metadata_lines`` field
+    at all (see the call site) -- a bundle written by this module's own
+    ``_export_records_from_dir`` before it was changed to carry extras
+    separately. Re-serializing here (rather than the raw-line-preservation
+    every other path in this module insists on) is safe specifically
+    because it's the only source that can reach this function: such a
+    bundle's own ``_write_bundle`` call already required every value to be
+    JSON-safe at write time (this function's whole reason for existing is
+    that ``json.dumps`` cannot serialize a ``datetime``, so no real legacy
+    bundle can contain one) -- there is no byte-fidelity-sensitive value
+    this path could ever be asked to reconstruct.
+    """
+
+    extra = {
+        key: value
+        for key, value in metadata.items()
+        if key not in _CANONICAL_METADATA_KEYS
+    }
+    if not extra:
+        return []
+    lines: list[str] = []
+    for key, value in extra.items():
+        rendered = yaml.safe_dump(
+            {key: value}, default_flow_style=False, sort_keys=False, allow_unicode=True
+        ).rstrip("\n")
+        lines.extend(_PRESERVED_METADATA_INDENT + line for line in rendered.split("\n"))
+    return lines
+
+
+def _validate_untrusted_preserved_lines(
+    lines: typing.Sequence[str], canonical_keys: frozenset[str], *, field_name: str
+) -> None:
+    """Reject a bundle-supplied ``preserved_*_lines`` list that could
+    corrupt or spoof canonical frontmatter when spliced into
+    :func:`_render_memory_file`'s output.
+
+    Unlike a preserved line :func:`_extract_preserved_frontmatter_lines`
+    derives by re-parsing a real file's own text -- which structurally
+    excludes canonical keys and can never contain a newline mid-line -- a
+    bundle field is untrusted input from wherever ``--input`` points.
+    Two things must be rejected outright rather than silently accepted:
+
+    - A line naming a canonical key (``name``/``description``, or
+      ``type``/``authored_by``/``applies_to`` for the metadata list,
+      compared by :func:`_unquote_yaml_key`). Splicing it in produces a
+      *second* occurrence of that key; YAML resolves a duplicate key by
+      keeping the last one, so a bundle record could silently override
+      the canonical value this import path already validated and
+      intended to write.
+    - A line containing an embedded newline. One JSON string element is
+      supposed to render as exactly one physical line; a newline inside
+      it would let a single "preserved line" forge additional frontmatter
+      lines of its own.
+    """
+
+    for line in lines:
+        if "\n" in line or "\r" in line:
+            raise MemoryValidationError(
+                f"bundle record {field_name!r} contains a line with an "
+                "embedded newline, which could forge additional "
+                f"frontmatter structure: {line!r}"
+            )
+        match = re.match(r"^\s*(\S[^:]*):", line)
+        if match and _unquote_yaml_key(match.group(1).strip()) in canonical_keys:
+            raise MemoryValidationError(
+                f"bundle record {field_name!r} contains a line naming the "
+                f"canonical key {match.group(1).strip()!r}, which could "
+                "silently override the value this import already sets: "
+                f"{line!r}"
+            )
 
 
 def _render_memory_file(
@@ -145,6 +617,8 @@ def _render_memory_file(
     authored_by: str,
     applies_to: typing.Sequence[str],
     body: str,
+    preserved_top_level_lines: typing.Sequence[str] = (),
+    preserved_metadata_lines: typing.Sequence[str] = (),
 ) -> str:
     """Render frontmatter through ``yaml.safe_dump``, not hand-built strings.
 
@@ -156,21 +630,48 @@ def _render_memory_file(
     it quotes/escapes every scalar it needs to and leaves the rest bare,
     the same guarantee :func:`read_frontmatter_and_body`'s
     ``yaml.safe_load`` counts on to parse it back correctly.
+
+    ``preserved_top_level_lines``/``preserved_metadata_lines`` (from
+    :func:`_extract_preserved_frontmatter_lines`) are appended verbatim,
+    never re-serialized, so their exact text (including any timestamp a
+    YAML round trip would otherwise reformat) survives unchanged. They
+    are rendered at *different* nesting depths -- the top-level and
+    ``metadata`` dicts are ``yaml.safe_dump``-ed separately and then
+    combined, specifically so a metadata-nested preserved line can be
+    spliced inside the ``metadata:`` block rather than appended after it
+    finishes; concatenating both preserved groups into one flat, appended
+    block (an earlier version of this function did) can place a
+    metadata-nested line after an unrelated top-level line, producing
+    frontmatter that no longer parses as YAML at all. Canonical fields
+    always take precedence: a preserved line can never carry ``name``,
+    ``description``, or a ``metadata.{type,authored_by,applies_to}`` key,
+    since those keys are excluded before this function ever sees them.
     """
 
     applies_to_list = list(applies_to) if applies_to else [authored_by]
-    frontmatter = {
-        "name": name,
-        "description": description,
-        "metadata": {
+    top_level_text = yaml.safe_dump(
+        {"name": name, "description": description},
+        default_flow_style=False,
+        sort_keys=False,
+        allow_unicode=True,
+    )
+    metadata_text = yaml.safe_dump(
+        {
             "type": type_,
             "authored_by": authored_by,
             "applies_to": applies_to_list,
         },
-    }
-    frontmatter_text = yaml.safe_dump(
-        frontmatter, default_flow_style=False, sort_keys=False, allow_unicode=True
+        default_flow_style=False,
+        sort_keys=False,
+        allow_unicode=True,
     )
+    metadata_lines = ["  " + line for line in metadata_text.rstrip("\n").split("\n")]
+    metadata_lines.extend(preserved_metadata_lines)
+    frontmatter_lines = (
+        top_level_text.rstrip("\n").split("\n") + ["metadata:"] + metadata_lines
+    )
+    frontmatter_lines.extend(preserved_top_level_lines)
+    frontmatter_text = "\n".join(frontmatter_lines) + "\n"
     return "---\n" + frontmatter_text + "---\n\n" + body.strip("\n") + "\n"
 
 
@@ -286,6 +787,8 @@ def _write_memory_into_dir(
     applies_to: typing.Sequence[str] | None = None,
     force: bool = False,
     dry_run: bool = False,
+    preserved_top_level_lines: typing.Sequence[str] = (),
+    preserved_metadata_lines: typing.Sequence[str] = (),
 ) -> WriteResult:
     """Core of :func:`write_memory`, taking an already-resolved ``memory_dir``.
 
@@ -319,9 +822,15 @@ def _write_memory_into_dir(
     index_path = memory_dir / INDEX_FILENAME
 
     if memory_path.exists() and not force:
-        existing_frontmatter, _ = read_frontmatter_and_body(
-            memory_path.read_text(encoding="utf-8")
-        )
+        # The cross-agent authored_by check is skipped entirely under
+        # ``force`` -- pre-existing, documented behavior (matches
+        # :func:`_guard_import_overwrite`'s own tolerance for a
+        # malformed/non-UTF-8 destination under ``--force``): ``force``
+        # means "overwrite unconditionally, without needing this file to
+        # even parse." This must still hold, so this read/parse -- and the
+        # check that depends on it -- stays force-gated.
+        existing_text = memory_path.read_text(encoding="utf-8")
+        existing_frontmatter, _ = read_frontmatter_and_body(existing_text)
         existing_metadata = existing_frontmatter.get("metadata") or {}
         existing_authored_by = (
             existing_metadata.get("authored_by")
@@ -333,6 +842,43 @@ def _write_memory_into_dir(
                 f"{filename} is authored_by {existing_authored_by!r}; "
                 f"refusing to overwrite as {agent!r} without --force"
             )
+
+    if (
+        memory_path.exists()
+        and not preserved_top_level_lines
+        and not preserved_metadata_lines
+    ):
+        # The caller didn't already compute preserved lines of its own
+        # (e.g. `repair`, or `_import_records_into_dir`'s reconciled
+        # merge) -- this is a plain overwrite through `write`'s own direct
+        # path (CLI or API), which has no concept of "extra frontmatter
+        # keys" in its own arguments. Auto-derive from the file about to
+        # be overwritten, so an ordinary `write` on an existing memory
+        # preserves its unknown keys by default, matching `repair`'s own
+        # guarantee, rather than silently dropping them the way this
+        # function did before. Attempted regardless of ``force`` --
+        # skipping it whenever ``force`` is set would defeat preservation
+        # for exactly the common case of a forced, otherwise-legitimate
+        # revision; on a read/parse failure (a malformed or non-UTF-8
+        # destination, the one case ``force`` genuinely must tolerate
+        # without inspecting the file) there's simply nothing to preserve.
+        try:
+            existing_frontmatter_text, _ = _split_frontmatter_text_and_body(
+                memory_path.read_text(encoding="utf-8")
+            )
+            preserved_top_level_lines, preserved_metadata_lines = (
+                _extract_preserved_frontmatter_lines(existing_frontmatter_text)
+            )
+        except _UnsupportedPreservedKey:
+            # Not a malformed/unreadable destination -- it parsed fine,
+            # but has an extra key this line-based mechanism can't safely
+            # represent (a block sequence, for example). Silently
+            # proceeding without it would drop real content; every other
+            # unrepresentable-shape case in this module fails loudly
+            # rather than guessing (Decision 9), and this is no different.
+            raise
+        except (UnicodeDecodeError, MemoryValidationError):
+            pass
 
     if dry_run:
         return WriteResult(
@@ -347,6 +893,8 @@ def _write_memory_into_dir(
         authored_by=agent,
         applies_to=applies_to,
         body=body,
+        preserved_top_level_lines=preserved_top_level_lines,
+        preserved_metadata_lines=preserved_metadata_lines,
     )
     # Memory-file rename first -- see the crash-consistency note above.
     atomic_write(memory_path, content)
@@ -370,6 +918,8 @@ def write_memory(
     applies_to: typing.Sequence[str] | None = None,
     claude_projects_root: str | pathlib.Path | None = None,
     force: bool = False,
+    preserved_top_level_lines: typing.Sequence[str] = (),
+    preserved_metadata_lines: typing.Sequence[str] = (),
 ) -> WriteResult:
     """Validate and write one memory file, then update its ``MEMORY.md`` entry."""
 
@@ -383,6 +933,8 @@ def write_memory(
         body=body,
         applies_to=applies_to,
         force=force,
+        preserved_top_level_lines=preserved_top_level_lines,
+        preserved_metadata_lines=preserved_metadata_lines,
     )
 
 
@@ -460,6 +1012,7 @@ class ValidationReport:
     unindexed: tuple[str, ...]
     legacy: tuple[str, ...]
     conforming: tuple[str, ...]
+    name_mismatch: tuple[str, ...] = ()
 
 
 def _indexed_filenames(index_path: pathlib.Path) -> set[str]:
@@ -471,6 +1024,24 @@ def _indexed_filenames(index_path: pathlib.Path) -> set[str]:
         if match:
             filenames.add(match.group(1))
     return filenames
+
+
+def _structural_problem(frontmatter: dict[str, typing.Any]) -> str | None:
+    """Return why ``frontmatter`` is structurally malformed (missing
+    ``name``/``description``/``metadata.type``, or an invalid type), or
+    ``None`` when it conforms. Shared by :func:`validate_corpus` and
+    :func:`recover_orphan_memories` so recovery never introduces a file the
+    corpus validator would immediately classify as malformed."""
+
+    metadata = frontmatter.get("metadata")
+    type_ = metadata.get("type") if isinstance(metadata, dict) else None
+    if not frontmatter.get("name"):
+        return "missing name"
+    if not frontmatter.get("description"):
+        return "missing description"
+    if type_ not in VALID_TYPES:
+        return f"missing or invalid metadata.type ({type_!r})"
+    return None
 
 
 def validate_corpus(
@@ -517,6 +1088,7 @@ def validate_corpus(
         return ValidationReport(malformed=(), unindexed=(), legacy=(), conforming=())
 
     indexed = _indexed_filenames(memory_dir / INDEX_FILENAME)
+    name_mismatch: list[str] = []
 
     for path in sorted(memory_dir.glob("*.md")):
         if path.name == INDEX_FILENAME:
@@ -527,11 +1099,25 @@ def validate_corpus(
             malformed.append(path.name)
             continue
 
-        name = frontmatter.get("name")
-        description = frontmatter.get("description")
+        # Independent of the malformed/unindexed/legacy/conforming split
+        # below -- a file can be perfectly conforming by every other
+        # measure and still have a `name:` field that doesn't map back to
+        # its own filename (e.g. `name: closeout-direct-main-push-...`
+        # missing the `feedback-` prefix its filename carries). Left
+        # undetected, this is exactly what let `repair` silently write a
+        # second, differently-named file instead of fixing the original
+        # (see WI-LRH-MEMORY-WRITE-OVERWRITE-PRESERVE-METADATA) -- this
+        # check surfaces it before that can happen again, from any cause.
+        own_name = frontmatter.get("name")
+        if (
+            isinstance(own_name, str)
+            and own_name
+            and filename_for(own_name) != path.name
+        ):
+            name_mismatch.append(path.name)
+
         metadata = frontmatter.get("metadata")
-        type_ = metadata.get("type") if isinstance(metadata, dict) else None
-        if not name or not description or type_ not in VALID_TYPES:
+        if _structural_problem(frontmatter) is not None:
             malformed.append(path.name)
             continue
 
@@ -550,6 +1136,7 @@ def validate_corpus(
     return ValidationReport(
         malformed=tuple(malformed),
         unindexed=tuple(unindexed),
+        name_mismatch=tuple(name_mismatch),
         legacy=tuple(legacy),
         conforming=tuple(conforming),
     )
@@ -570,6 +1157,15 @@ def repair_memory(
     structural fix is not a re-authoring. Routes through
     :func:`write_memory`'s own validated path (not a separate write
     mechanism), per the same discipline already applied to ``import``.
+
+    Also preserves any frontmatter key outside this module's own schema
+    (``name``/``description``/``metadata.{type,authored_by,applies_to}``),
+    such as Claude Code auto-memory's ``node_type``/``originSessionId``/
+    ``modified`` -- byte-for-byte, not merely semantically, since a
+    parse-then-``yaml.safe_dump`` round trip reformats an unquoted
+    timestamp. See :func:`_extract_preserved_frontmatter_lines`. A
+    preserved key can never shadow a canonical one: canonical fields are
+    excluded from extraction before this function ever sees them.
     """
 
     slug = name[: -len(".md")] if name.endswith(".md") else name
@@ -590,8 +1186,11 @@ def repair_memory(
             "as a stale duplicate. Repair is structural-field-only by design."
         )
 
-    frontmatter, body = read_frontmatter_and_body(
-        memory_path.read_text(encoding="utf-8")
+    original_text = memory_path.read_text(encoding="utf-8")
+    frontmatter, body = read_frontmatter_and_body(original_text)
+    raw_frontmatter_text, _ = _split_frontmatter_text_and_body(original_text)
+    preserved_top_level_lines, preserved_metadata_lines = (
+        _extract_preserved_frontmatter_lines(raw_frontmatter_text)
     )
     raw_metadata = frontmatter.get("metadata")
     # A malformed repair target's `metadata` key can itself be a
@@ -601,7 +1200,22 @@ def repair_memory(
     # this kind of malformed state, treat a non-mapping metadata as
     # empty and let --set populate it, rather than crashing.
     metadata = dict(raw_metadata) if isinstance(raw_metadata, dict) else {}
-    merged_name = frontmatter.get("name", slug)
+    # Deliberately `slug` (derived from the caller-supplied `name`, which
+    # is what resolved `memory_path` above), never
+    # `frontmatter.get("name")`. An earlier version of this function wrote
+    # back under the frontmatter's own recorded `name:` field instead --
+    # when that field didn't match the file's own on-disk filename (a
+    # pre-existing data-quality issue this repair does not otherwise
+    # touch), `write_memory` below would re-derive a *different*
+    # destination filename from it and silently create a second,
+    # differently-named file, leaving the original untouched and unfixed.
+    # Using `slug` guarantees the write always lands back on the exact
+    # file this function opened; as a side effect, it also corrects a
+    # mismatched `name:` field to match reality, which is itself a
+    # legitimate structural repair, not the renaming `--set name=<...>`
+    # refuses above (nothing here lets the caller choose an unrelated new
+    # name).
+    merged_name = slug
     merged_description = frontmatter.get("description", "")
 
     for key, value in sets.items():
@@ -645,6 +1259,8 @@ def repair_memory(
         body=body,
         claude_projects_root=claude_projects_root,
         force=True,
+        preserved_top_level_lines=preserved_top_level_lines,
+        preserved_metadata_lines=preserved_metadata_lines,
     )
     return result.memory_path
 
@@ -711,7 +1327,7 @@ def sync_memory(
             "an archive root outside the memory corpus"
         )
 
-    project_slug = project_slug_for_path(project_root)
+    project_slug = project_slug_for_path(canonical_project_root(project_root))
     resolved_timestamp = timestamp or _utc_now_compact()
 
     entries: list[SyncEntry] = []
@@ -794,12 +1410,38 @@ def _export_records_from_dir(
     records: list[dict[str, typing.Any]] = []
     for entry in entries:
         path = memory_dir / entry.filename
-        frontmatter, body = read_frontmatter_and_body(path.read_text(encoding="utf-8"))
+        raw_text = path.read_text(encoding="utf-8")
+        frontmatter, body = read_frontmatter_and_body(raw_text)
+        raw_metadata = frontmatter.get("metadata")
+        # ``metadata`` here carries only the canonical fields
+        # (type/authored_by/applies_to), never the full parsed frontmatter
+        # dict -- an unknown key's *value* can be a type ``json.dumps``
+        # cannot serialize (``yaml.safe_load`` parses an unquoted
+        # ``modified: 2026-08-19T04:27:39.225Z`` into a ``datetime``, which
+        # raises ``TypeError`` from ``_write_bundle`` below), and even a
+        # JSON-safe extra would still lose byte-fidelity the same way a
+        # ``repair`` round trip would. Unknown keys are instead carried as
+        # raw text lines (see :func:`_extract_preserved_frontmatter_lines`),
+        # the same byte-preserving mechanism ``repair`` uses -- a plain
+        # ``str``, always JSON-safe, that :func:`_import_records_into_dir`
+        # splices back in at the correct depth via ``_render_memory_file``.
+        metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
+        canonical_metadata = {
+            key: metadata.get(key)
+            for key in _CANONICAL_METADATA_KEYS
+            if key in metadata
+        }
+        raw_frontmatter_text, _ = _split_frontmatter_text_and_body(raw_text)
+        preserved_top_level_lines, preserved_metadata_lines = (
+            _extract_preserved_frontmatter_lines(raw_frontmatter_text)
+        )
         records.append(
             {
                 "name": frontmatter.get("name"),
                 "description": frontmatter.get("description"),
-                "metadata": frontmatter.get("metadata"),
+                "metadata": canonical_metadata,
+                "preserved_top_level_lines": preserved_top_level_lines,
+                "preserved_metadata_lines": preserved_metadata_lines,
                 "body": body,
                 "exported_from_slug": project_slug,
             }
@@ -850,7 +1492,7 @@ def export_memories(
     ``agent`` filter -- see :func:`_require_export_filter`."""
 
     memory_dir = memory_dir_for_project(project_root, claude_projects_root)
-    project_slug = project_slug_for_path(project_root)
+    project_slug = project_slug_for_path(canonical_project_root(project_root))
     records = _export_records_from_dir(
         memory_dir, project_slug, names=names, agent=agent
     )
@@ -1019,7 +1661,60 @@ def _import_records_into_dir(
         type_ = metadata.get("type")
         description = record.get("description")
         body = record.get("body") or ""
+        incoming_top_level_lines = record.get("preserved_top_level_lines") or []
+        incoming_metadata_lines = record.get("preserved_metadata_lines") or []
+        if "preserved_metadata_lines" not in record:
+            # A bundle written before this fix (its own `_write_bundle`
+            # call would have crashed outright on a non-JSON-safe extra
+            # such as a `datetime`, so any *real* legacy bundle's extras
+            # are already guaranteed JSON-safe) carried unknown metadata
+            # keys inside the full `metadata` dict instead of a separate
+            # field. Without this fallback, such a record would silently
+            # lose those extras on import -- the exact field is *absent*
+            # here (not present-and-empty, which is a genuine "nothing to
+            # preserve" from a bundle already written in the new format).
+            incoming_metadata_lines = _legacy_metadata_extra_lines(metadata)
         try:
+            if not isinstance(incoming_top_level_lines, list) or not all(
+                isinstance(line, str) for line in incoming_top_level_lines
+            ):
+                raise MemoryValidationError(
+                    "bundle record 'preserved_top_level_lines' must be a "
+                    f"list of strings, got {type(incoming_top_level_lines).__name__}"
+                )
+            if not isinstance(incoming_metadata_lines, list) or not all(
+                isinstance(line, str) for line in incoming_metadata_lines
+            ):
+                raise MemoryValidationError(
+                    "bundle record 'preserved_metadata_lines' must be a "
+                    f"list of strings, got {type(incoming_metadata_lines).__name__}"
+                )
+            # A bundle is untrusted input (it can come from anywhere a
+            # user points `--input` at), unlike a preserved line derived
+            # from re-parsing a real file's own text via
+            # _extract_preserved_frontmatter_lines, which structurally
+            # cannot produce a canonical-key collision or an embedded
+            # newline. Neither guarantee holds for a hand-crafted or
+            # corrupted bundle record: a line naming a canonical key (e.g.
+            # `authored_by: injected`) would be spliced in as a *second*
+            # occurrence of that key, and YAML resolves a duplicate key by
+            # keeping the last one -- letting bundle content silently
+            # override the canonical `authored_by`/`type`/`applies_to`/
+            # `name`/`description` this import path already validated and
+            # intended to set. An embedded newline would let one "line"
+            # forge additional frontmatter structure entirely. Reject both
+            # explicitly, the same way every other untrusted-bundle-field
+            # check in this loop does.
+            _validate_untrusted_preserved_lines(
+                incoming_top_level_lines,
+                _CANONICAL_TOP_LEVEL_KEYS,
+                field_name="preserved_top_level_lines",
+            )
+            _validate_untrusted_preserved_lines(
+                incoming_metadata_lines,
+                _CANONICAL_METADATA_KEYS,
+                field_name="preserved_metadata_lines",
+            )
             if applies_to is not None and not isinstance(applies_to, (list, tuple)):
                 # A string applies_to would not raise inside
                 # _write_memory_into_dir -- `tuple("not-a-list")` silently
@@ -1048,33 +1743,86 @@ def _import_records_into_dir(
                 # validation would, just before any filesystem access
                 # rather than after.
                 _validate_name(name)
-                # Pre-render the exact bytes this write would produce, so
-                # the guard can detect a genuine no-op (existing content
-                # already matches) and skip snapshotting it -- without
-                # this, a repeated --force run over an unchanged corpus
-                # accumulates an unbounded sequence of identical-content
-                # snapshot files. A render failure here (e.g. a
-                # malformed record whose own fields are wrong types) is
-                # left as None; the guard then treats the destination as
-                # unconditionally "would change," and
-                # _write_memory_into_dir's own validation below still
-                # rejects the record on its actual merits.
-                try:
-                    normalized_applies_to = (
-                        tuple(applies_to) if applies_to else (agent,)
-                    )
-                    new_content: str | None = _render_memory_file(
-                        name=name,
-                        description=description,
-                        type_=type_,
-                        authored_by=agent,
-                        applies_to=normalized_applies_to,
-                        body=body,
-                    )
-                except (TypeError, AttributeError, yaml.YAMLError):
-                    new_content = None
                 dest_path = memory_dir / filename_for(name)
                 with _locked_memory_path(dest_path):
+                    # Reconcile the destination's own existing extras (if
+                    # the file already exists -- a new-file import has
+                    # nothing to reconcile against) with the incoming
+                    # bundle record's extras, incoming winning on a shared
+                    # key (Required Change #2's reconciliation policy) --
+                    # read inside the lock, so this can't race a concurrent
+                    # writer's own read-modify-write of the same file.
+                    dest_top_level_lines: list[str] = []
+                    dest_metadata_lines: list[str] = []
+                    if dest_path.exists():
+                        # Attempted regardless of ``force`` -- a forced
+                        # overwrite is the common case for import/transfer
+                        # (``_guard_import_overwrite`` already requires it
+                        # for most overwrites), and skipping reconciliation
+                        # whenever ``force`` is set would defeat this
+                        # feature for exactly the case it exists for. Same
+                        # "a malformed/non-UTF-8 destination is not a hard
+                        # error independent of force" tolerance documented
+                        # on _guard_import_overwrite: that guard (called
+                        # below) is the authoritative classifier for a
+                        # malformed destination -- it raises its own clean
+                        # MemoryValidationError without --force, or
+                        # snapshots the raw bytes and allows the overwrite
+                        # with it. This reconciliation attempt must not
+                        # pre-empt that with an uglier, uncaught decode/
+                        # parse error of its own; on any read/parse
+                        # failure here there's simply nothing to preserve.
+                        try:
+                            dest_frontmatter_text, _ = _split_frontmatter_text_and_body(
+                                dest_path.read_text(encoding="utf-8")
+                            )
+                            dest_top_level_lines, dest_metadata_lines = (
+                                _extract_preserved_frontmatter_lines(
+                                    dest_frontmatter_text
+                                )
+                            )
+                        except _UnsupportedPreservedKey:
+                            # Same reasoning as _write_memory_into_dir's
+                            # own auto-derive: a readable destination with
+                            # an unrepresentable extra shape must fail
+                            # loudly, not be silently overwritten as if it
+                            # had nothing to preserve.
+                            raise
+                        except (UnicodeDecodeError, MemoryValidationError):
+                            pass
+                    merged_top_level_lines = _merge_preserved_lines(
+                        dest_top_level_lines, incoming_top_level_lines
+                    )
+                    merged_metadata_lines = _merge_preserved_lines(
+                        dest_metadata_lines, incoming_metadata_lines
+                    )
+                    # Pre-render the exact bytes this write would produce,
+                    # so the guard can detect a genuine no-op (existing
+                    # content already matches) and skip snapshotting it --
+                    # without this, a repeated --force run over an
+                    # unchanged corpus accumulates an unbounded sequence of
+                    # identical-content snapshot files. A render failure
+                    # here (e.g. a malformed record whose own fields are
+                    # wrong types) is left as None; the guard then treats
+                    # the destination as unconditionally "would change,"
+                    # and _write_memory_into_dir's own validation below
+                    # still rejects the record on its actual merits.
+                    try:
+                        normalized_applies_to = (
+                            tuple(applies_to) if applies_to else (agent,)
+                        )
+                        new_content: str | None = _render_memory_file(
+                            name=name,
+                            description=description,
+                            type_=type_,
+                            authored_by=agent,
+                            applies_to=normalized_applies_to,
+                            body=body,
+                            preserved_top_level_lines=merged_top_level_lines,
+                            preserved_metadata_lines=merged_metadata_lines,
+                        )
+                    except (TypeError, AttributeError, yaml.YAMLError):
+                        new_content = None
                     _guard_import_overwrite(
                         memory_dir,
                         filename_for(name),
@@ -1097,6 +1845,8 @@ def _import_records_into_dir(
                     _write_memory_into_dir(
                         memory_dir,
                         name,
+                        preserved_top_level_lines=merged_top_level_lines,
+                        preserved_metadata_lines=merged_metadata_lines,
                         description=description,
                         type_=type_,
                         agent=agent,
@@ -1452,3 +2202,212 @@ def search_memories(
         agent=agent,
         type_=type_,
     )
+
+
+# ---------------------------------------------------------------------------
+# Orphan recovery: worktree-suffixed corpora -> canonical corpus
+# ---------------------------------------------------------------------------
+
+_WORKTREE_SLUG_MARKER = "--claude-worktrees-"
+
+
+@dataclasses.dataclass(frozen=True)
+class OrphanEntry:
+    """One orphaned memory file and what recovery did (or would do) with it.
+
+    ``action`` is one of ``copied`` / ``would_copy`` (new in the canonical
+    corpus), ``identical`` (already present, same bytes), ``conflict``
+    (present with different bytes -- never overwritten),
+    ``unattributed`` (no ``metadata.authored_by``: provenance unknown, so
+    reported only unless explicitly included), or ``malformed``.
+    """
+
+    source_dir: pathlib.Path
+    filename: str
+    action: str
+    detail: str = ""
+
+
+def find_orphan_memory_dirs(
+    project_root: str | pathlib.Path,
+    claude_projects_root: str | pathlib.Path | None = None,
+) -> list[pathlib.Path]:
+    """List worktree-suffixed ``memory/`` directories belonging to this
+    project's canonical corpus.
+
+    A directory matches when its name, with underscores normalised to
+    hyphens (older ``lrh`` builds preserved them -- see
+    WI-PROJECT-SLUG-SYMLINK-RESOLUTION), starts with
+    ``<canonical-slug>--claude-worktrees-``. Only Claude Code's own
+    ``.claude/worktrees/`` layout is recognised.
+    """
+
+    root = (
+        pathlib.Path(claude_projects_root).expanduser()
+        if claude_projects_root
+        else default_claude_projects_root()
+    )
+    canonical_slug = project_slug_for_path(canonical_project_root(project_root))
+    prefix = canonical_slug + _WORKTREE_SLUG_MARKER
+    if not root.is_dir():
+        return []
+    found = []
+    for child in sorted(root.iterdir()):
+        if child.name.replace("_", "-").startswith(prefix):
+            memory_dir = child / MEMORY_DIRNAME
+            # Like ``read``/``search``, never follow a symlinked bucket or
+            # corpus directory: it could point outside the projects root.
+            if child.is_symlink() or memory_dir.is_symlink():
+                continue
+            if memory_dir.is_dir():
+                found.append(memory_dir)
+    return found
+
+
+def recover_orphan_memories(
+    project_root: str | pathlib.Path,
+    *,
+    claude_projects_root: str | pathlib.Path | None = None,
+    apply: bool = False,
+    include_unattributed: bool = False,
+) -> list[OrphanEntry]:
+    """Copy orphaned worktree-suffixed memories into the canonical corpus.
+
+    Non-destructive by construction: ``cp -n`` semantics (an existing
+    canonical file is never overwritten -- a differing one is reported as
+    a ``conflict``), originals are left in place, and the canonical
+    ``MEMORY.md`` gains an entry for each file copied -- and, on ``apply``,
+    for a byte-identical canonical file that was never indexed (appended
+    only, never rewriting an existing line; heals a run interrupted between
+    the copy and the index write). Dry-run unless ``apply``.
+    """
+
+    canonical_dir = memory_dir_for_project(project_root, claude_projects_root)
+    entries: list[OrphanEntry] = []
+    for source_dir in find_orphan_memory_dirs(project_root, claude_projects_root):
+        for source in sorted(source_dir.glob("*.md")):
+            if source.name == INDEX_FILENAME:
+                continue
+            entries.append(
+                _recover_one(
+                    source_dir,
+                    source,
+                    canonical_dir,
+                    apply=apply,
+                    include_unattributed=include_unattributed,
+                )
+            )
+    return entries
+
+
+def _recover_one(
+    source_dir: pathlib.Path,
+    source: pathlib.Path,
+    canonical_dir: pathlib.Path,
+    *,
+    apply: bool,
+    include_unattributed: bool,
+) -> OrphanEntry:
+    if source.is_symlink():
+        return OrphanEntry(
+            source_dir, source.name, "malformed", "symlink; not followed"
+        )
+    try:
+        content = source.read_bytes()
+        frontmatter, _ = read_frontmatter_and_body(content.decode("utf-8"))
+    except (OSError, MemoryValidationError, UnicodeDecodeError) as error:
+        return OrphanEntry(source_dir, source.name, "malformed", str(error))
+    problem = _structural_problem(frontmatter)
+    if problem is not None:
+        return OrphanEntry(source_dir, source.name, "malformed", problem)
+
+    metadata = frontmatter.get("metadata")
+    authored_by = metadata.get("authored_by") if isinstance(metadata, dict) else None
+    if not authored_by and not include_unattributed:
+        return OrphanEntry(
+            source_dir,
+            source.name,
+            "unattributed",
+            "no metadata.authored_by; pass --include-unattributed to copy",
+        )
+
+    dest = canonical_dir / source.name
+    name = str(frontmatter.get("name") or source.stem.replace("_", "-"))
+    description = str(frontmatter.get("description") or "")
+
+    def _existing_state() -> OrphanEntry | None:
+        if not dest.exists():
+            return None
+        try:
+            if dest.read_bytes() == content:
+                return OrphanEntry(source_dir, source.name, "identical")
+        except OSError as error:
+            return OrphanEntry(
+                source_dir,
+                source.name,
+                "conflict",
+                f"canonical path unreadable ({error}); left untouched",
+            )
+        return OrphanEntry(
+            source_dir,
+            source.name,
+            "conflict",
+            "canonical file differs; left untouched",
+        )
+
+    def _index() -> None:
+        _ensure_index_entry(
+            canonical_dir / INDEX_FILENAME,
+            filename=source.name,
+            name=name,
+            description=description,
+        )
+
+    existing = _existing_state()
+    if existing is not None:
+        if apply and existing.action == "identical":
+            # Heal a run interrupted between the copy and the index write:
+            # the file is already there, but nothing links to it. Append
+            # only -- never rewrite an existing (possibly hand-edited) line.
+            if source.name not in _indexed_filenames(canonical_dir / INDEX_FILENAME):
+                _index()
+        return existing
+    if not apply:
+        return OrphanEntry(source_dir, source.name, "would_copy")
+
+    # ``os.link`` fails atomically if ``dest`` already exists, so a concurrent
+    # ``write`` landing after the checks above is never overwritten -- unlike
+    # a lock, this needs no cooperation from the other writer (``write``
+    # does not take ``_locked_memory_path``).
+    canonical_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=canonical_dir, prefix=f".{source.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+        try:
+            os.link(tmp_name, dest)
+        except FileExistsError:
+            return _existing_state() or OrphanEntry(
+                source_dir,
+                source.name,
+                "conflict",
+                "canonical path already exists; left untouched",
+            )
+        except OSError as error:
+            # ``os.link`` is the only atomic no-clobber primitive used here,
+            # so an unsupported/failed link (FAT/exFAT, some network mounts,
+            # a link limit) is reported per entry rather than falling back
+            # to a non-atomic create that could leave a partial file.
+            return OrphanEntry(
+                source_dir,
+                source.name,
+                "conflict",
+                f"could not link into canonical corpus ({error}); left untouched",
+            )
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp_name)
+    _index()
+    return OrphanEntry(source_dir, source.name, "copied")

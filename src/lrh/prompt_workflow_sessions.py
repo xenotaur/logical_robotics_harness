@@ -4,12 +4,12 @@ Stage 1 of PROP-LRH-SESSION-ARCHIVE-SYNC added identity capture (host id,
 child id aliases, title, PRs, branch/written_branches fields reserved for
 later fork stitching). Stage 2 (WI-SESSION-ARCHIVE-SYNC-RECONCILER) adds
 the archive reconciler: mirroring raw transcripts into a durable local
-archive, harvesting /export metadata.json for the host<->child<->PR
-mapping on pointers that already dangle, and the discover/link lookups
-that read the resulting archive and index. Stage 3 adds the metadata-only
-lrh sessions report coverage check. Stage 4 wires sync into closeout and adds
-an inspectable weekly scheduling path. None of these stages changes the
-session_transcript scalar/sequence grammar.
+archive, harvesting desktop-app session-export-*.zip metadata.json for
+the host<->child<->PR mapping on pointers that already dangle, and the
+discover/link lookups that read the resulting archive and index. Stage 3
+adds the metadata-only lrh sessions report coverage check. Stage 4 wires
+sync into closeout and adds an inspectable weekly scheduling path. None of
+these stages changes the session_transcript scalar/sequence grammar.
 """
 
 from __future__ import annotations
@@ -26,8 +26,11 @@ import re
 import typing
 import zipfile
 
+import yaml
+
 from lrh import prompt_workflow_records
 from lrh.atomic_write import atomic_write, atomic_write_bytes
+from lrh.conversations import export_manifest
 
 MALFORMED_SESSION_TRANSCRIPT_PREFIX = "<malformed-session-transcript"
 
@@ -170,6 +173,9 @@ def build_session_report(
     index = load_session_index(root)
     archived_child_ids = _archived_claude_child_ids(resolved_archive_root)
     archived_codex_thread_ids = _archived_codex_thread_ids(resolved_archive_root)
+    archived_antigravity_conversation_ids = _archived_antigravity_conversation_ids(
+        resolved_archive_root
+    )
     since = _since_created_at_datetime(since_created_at)
     records = [
         record
@@ -298,6 +304,36 @@ def build_session_report(
                             reason=(
                                 "codex-app thread id has no successful "
                                 "durable archive attempt"
+                            ),
+                        )
+                    )
+                continue
+            if scheme == "antigravity-app":
+                if identifier in {"current-conversation", "current-session"}:
+                    dangling.append(
+                        _finding(
+                            root,
+                            record,
+                            value,
+                            category="dangling",
+                            reason=(
+                                "antigravity-app pointer is a placeholder, not a "
+                                "durable conversation id"
+                            ),
+                        )
+                    )
+                elif identifier in archived_antigravity_conversation_ids:
+                    archived += 1
+                else:
+                    unarchived.append(
+                        _finding(
+                            root,
+                            record,
+                            value,
+                            category="unarchived",
+                            reason=(
+                                "antigravity-app conversation id has no export in "
+                                "session archive"
                             ),
                         )
                     )
@@ -458,6 +494,44 @@ def _archived_codex_thread_ids(archive_root: pathlib.Path) -> set[str]:
     return thread_ids
 
 
+def _archived_antigravity_conversation_ids(
+    archive_root: pathlib.Path,
+) -> set[str]:
+    antigravity_root = archive_root / "antigravity"
+    if not antigravity_root.exists():
+        return set()
+    conversation_ids: set[str] = set()
+    for md_path in antigravity_root.glob("**/*.md"):
+        if not md_path.is_symlink() and md_path.is_file():
+            try:
+                raw_text = md_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            match = re.match(
+                r"\A---\r?\n(?P<frontmatter>.*?)\r?\n---", raw_text, re.DOTALL
+            )
+            if not match:
+                continue
+            try:
+                loaded = yaml.safe_load(match.group("frontmatter"))
+            except yaml.YAMLError:
+                continue
+            if not isinstance(loaded, typing.Mapping):
+                continue
+            try:
+                manifest = export_manifest.ConversationExportManifest.from_mapping(
+                    loaded
+                )
+            except export_manifest.ConversationExportManifestError:
+                continue
+            if (
+                manifest.source_tool == export_manifest.SOURCE_TOOL_ANTIGRAVITY
+                and manifest.source_id
+            ):
+                conversation_ids.add(manifest.source_id)
+    return conversation_ids
+
+
 def _merge(
     existing: SessionRecord | None,
     *,
@@ -544,13 +618,49 @@ _SESSION_ID_DIR = re.compile(
 )
 
 
+class ArchiveRootResolutionError(ValueError):
+    """Raised when an archive root override, env var value, or the default
+    home-relative path cannot be resolved."""
+
+
 def default_archive_root() -> pathlib.Path:
     """Default local archive root when neither an override nor the env var
     is set. The proposal's archive-root-location open question is not
     resolved by this default -- it is only a starting point, and both
-    ``--archive-root`` and ``LRH_SESSION_ARCHIVE_ROOT`` take precedence."""
+    ``--archive-root`` and ``LRH_SESSION_ARCHIVE_ROOT`` take precedence.
 
-    return pathlib.Path.home() / ".local" / "share" / "lrh" / "session-archive"
+    ``Path.home()`` raises ``RuntimeError`` on the same unresolvable-home
+    conditions ``Path.expanduser()`` does (e.g. ``HOME`` unset and no passwd
+    entry); that failure is converted into a clean
+    :class:`ArchiveRootResolutionError` for consistency with the override
+    and env var paths below, instead of surfacing as an unhandled traceback.
+    """
+
+    try:
+        home = pathlib.Path.home()
+    except RuntimeError as err:
+        raise ArchiveRootResolutionError(
+            f"could not resolve home directory for default archive root: {err}"
+        ) from err
+    return home / ".local" / "share" / "lrh" / "session-archive"
+
+
+def _expand_user_path(path: pathlib.Path, *, description: str) -> pathlib.Path:
+    """Expand ``~`` in a path, converting an unresolvable-home failure into a
+    clean :class:`ArchiveRootResolutionError` instead of an unhandled
+    ``RuntimeError``.
+
+    ``Path.expanduser()`` raises ``RuntimeError`` when the home directory
+    cannot be resolved on the current platform (e.g. ``HOME`` unset and no
+    passwd entry) -- that failure otherwise surfaces as a raw Python
+    traceback instead of a documented, catchable CLI error.
+    """
+    try:
+        return path.expanduser()
+    except RuntimeError as err:
+        raise ArchiveRootResolutionError(
+            f"could not resolve {description}: {err}"
+        ) from err
 
 
 def resolve_archive_root(
@@ -559,10 +669,13 @@ def resolve_archive_root(
     """Resolve the archive root: ``override`` > env var > default."""
 
     if override:
-        return pathlib.Path(override).expanduser()
+        return _expand_user_path(pathlib.Path(override), description="archive root")
     env_value = os.environ.get(ARCHIVE_ROOT_ENV_VAR)
     if env_value:
-        return pathlib.Path(env_value).expanduser()
+        return _expand_user_path(
+            pathlib.Path(env_value),
+            description=f"{ARCHIVE_ROOT_ENV_VAR} value",
+        )
     return default_archive_root()
 
 
@@ -906,7 +1019,8 @@ def reconcile_child_id_aliases(
 
 
 # ---------------------------------------------------------------------------
-# /export zip metadata harvest (identity fields only -- never bodies/logs)
+# session-export-*.zip metadata harvest (identity fields only -- never
+# bodies/logs)
 # ---------------------------------------------------------------------------
 
 # Exactly the identity fields the governing proposal's archive layout
@@ -928,9 +1042,9 @@ class ExportMetadataError(Exception):
 
 
 def harvest_export_metadata(export_zip: pathlib.Path) -> dict[str, typing.Any]:
-    """Read only the permitted identity fields from an ``/export`` zip's
-    ``metadata.json`` -- never the transcript body or the bundled ``logs/``,
-    which is not opened or listed at all."""
+    """Read only the permitted identity fields from a desktop-app
+    ``session-export-*.zip``'s ``metadata.json`` -- never the transcript
+    body or the bundled ``logs/``, which is not opened or listed at all."""
 
     try:
         with zipfile.ZipFile(export_zip) as archive:
@@ -995,8 +1109,8 @@ def sync_export(
     *,
     updated_at: str,
 ) -> SessionRecord | None:
-    """Harvest one ``/export`` zip, persist its sanitized metadata copy,
-    then upsert the resulting host<->child<->PR mapping into the index.
+    """Harvest one ``session-export-*.zip``, persist its sanitized metadata
+    copy, then upsert the resulting host<->child<->PR mapping into the index.
 
     Returns ``None`` (with the persisted copy still written) when the
     metadata has no usable host id -- there is nothing to key an index

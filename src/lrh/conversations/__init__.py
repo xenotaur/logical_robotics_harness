@@ -7,6 +7,20 @@ from lrh.conversations.antigravity_export import (
     resolve_antigravity_archive_root,
     run_convert_antigravity_session_cli,
 )
+from lrh.conversations.claude_export import (
+    ClaudeExport,
+    ClaudeExportError,
+    convert_claude_session,
+    resolve_claude_archive_root,
+)
+from lrh.conversations.claude_session import (
+    CLAUDE_HOST_SESSION_ID_ENV,
+    CLAUDE_SESSION_ID_ENV,
+    CLAUDE_SESSION_TRANSCRIPT_PREFIX,
+    ClaudeSessionIdentity,
+    ClaudeSessionIdentityError,
+    resolve_current_claude_session_identity,
+)
 from lrh.conversations.codex_app_server_export import (
     CodexAppServerExport,
     CodexAppServerExportError,
@@ -71,6 +85,13 @@ __all__ = [
     "CodexArchiveError",
     "CodexArchiveExportResult",
     "CodexArchivePaths",
+    "ClaudeExport",
+    "ClaudeExportError",
+    "ClaudeSessionIdentity",
+    "ClaudeSessionIdentityError",
+    "CLAUDE_HOST_SESSION_ID_ENV",
+    "CLAUDE_SESSION_ID_ENV",
+    "CLAUDE_SESSION_TRANSCRIPT_PREFIX",
     "CodexFileExport",
     "CodexFileExportError",
     "CodexImportResult",
@@ -98,6 +119,7 @@ __all__ = [
     "build_raw_capture",
     "archive_codex_thread",
     "convert_antigravity_session",
+    "convert_claude_session",
     "convert_codex_file",
     "export_codex_thread",
     "import_codex_export_directories",
@@ -106,8 +128,10 @@ __all__ = [
     "render_codex_markdown",
     "render_thread",
     "resolve_codex_session_identity",
+    "resolve_current_claude_session_identity",
     "resolve_codex_archive_root",
     "resolve_antigravity_archive_root",
+    "resolve_claude_archive_root",
     "run_convert_antigravity_session_cli",
     "statistics_for_text",
 ]

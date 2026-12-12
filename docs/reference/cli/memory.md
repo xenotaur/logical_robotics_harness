@@ -7,10 +7,10 @@
 `~/.claude/projects/<project-slug>/memory/` (or `--claude-projects-root`).
 Every write goes through the same validated path (`write`, `import`,
 and `transfer` all converge on one internal writer), so a memory file
-is well-formed by construction rather than by convention. Ten
+is well-formed by construction rather than by convention. Eleven
 subcommands cover four stages: write-side (`write`, `list`, `validate`,
-`repair`), archive-side (`sync`), read-side (`read`, `search`), and
-portability (`export`, `import`, `transfer`).
+`repair`, `recover-orphans`), archive-side (`sync`), read-side (`read`,
+`search`), and portability (`export`, `import`, `transfer`).
 
 ## Organization
 
@@ -19,6 +19,7 @@ lrh memory write <name> --description ... --type ... --agent ...
 lrh memory list
 lrh memory validate
 lrh memory repair <name> --set FIELD=VALUE
+lrh memory recover-orphans
 lrh memory sync
 lrh memory read <name>
 lrh memory search <query>
@@ -27,7 +28,7 @@ lrh memory import --input <bundle>
 lrh memory transfer --from <path-or-slug> --to <path-or-slug>
 ```
 
-All ten subcommands accept `--project-root` (default `.`) except
+All eleven subcommands accept `--project-root` (default `.`) except
 `transfer`, which instead resolves both endpoints from `--from`/`--to`
 (see below). All accept `--claude-projects-root` to override the
 default `~/.claude/projects`.
@@ -59,6 +60,83 @@ interruption between the two always fails toward an unindexed-but-
 complete file — the state `validate` reports as `unindexed` and
 `repair` fixes by re-running this same write path.
 
+**Preserves unknown frontmatter keys on overwrite.** Overwriting an
+existing memory (a same-agent revision, or `--force`) preserves any
+frontmatter key outside this command's own schema — the same guarantee
+`repair` has. `import`/`transfer` carry a bundled record's unknown
+metadata through as well, on both a new-file write and an overwrite; on
+overwrite, the incoming record's value wins for a key both sides share,
+but a destination-only key is kept. A destination that's readable but has
+an extra this module can't safely re-nest (a block sequence, for
+example) fails the overwrite loudly rather than silently dropping it — a
+truly unreadable or malformed destination degrades to "nothing to
+preserve" instead, the same tolerance `--force` already has for that
+case.
+
+### Linked git worktrees share the main checkout's corpus
+
+When `--project-root` (default `.`) is inside a linked git worktree, every
+subcommand that takes it (all except `transfer`'s `--from`/`--to`)
+resolves the corpus of the worktree's **main checkout** instead of a
+worktree-suffixed one. Claude Code names a worktree session's transcript
+bucket after the literal working directory (`...--claude-worktrees-<name>`)
+but keys its auto-memory on the main repository, so a corpus keyed on the
+worktree path is one no future session reads. `write` prints a
+`note: ... is a linked git worktree; using the memory corpus of its main
+checkout ...` line to stderr when this mapping applies. A non-git
+directory, a bare repository, and a submodule are never remapped.
+Detection compares `git rev-parse --git-dir` with `--git-common-dir`, so it
+needs `git` on `PATH`; without it the path is used as given. `transfer`
+keeps its literal path-or-slug semantics, so it can still address a
+worktree-suffixed corpus explicitly. `sync` and `export` derive their
+archive path and `exported_from_slug` provenance from the main checkout as
+well, so a worktree session never creates a second, worktree-suffixed
+archive or false export origin.
+
+## `lrh memory recover-orphans`
+
+Copy memories that were written to a worktree-suffixed corpus (before the
+mapping above, or by an older `lrh` build) into the project's canonical
+corpus.
+
+```bash
+lrh memory recover-orphans
+lrh memory recover-orphans --apply
+lrh memory recover-orphans --apply --include-unattributed --format json
+```
+
+- Scans `--claude-projects-root` for `<canonical-slug>--claude-worktrees-*`
+  directories that contain a `memory/` directory. Underscores in the
+  directory name are treated as hyphens, so buckets written by builds that
+  predate the underscore fix (`WI-PROJECT-SLUG-SYMLINK-RESOLUTION`) are
+  found too. Only Claude Code's own `.claude/worktrees/` layout is
+  recognised.
+- Dry-run unless `--apply`: prints one `<action>: <path>` line per file
+  and writes nothing.
+- Non-destructive: `cp -n` semantics. An existing canonical file is never
+  overwritten (a differing one is reported as `conflict`, a byte-identical
+  one as `identical`), originals are left in place, and `MEMORY.md` gains
+  an entry for each file copied. With `--apply`, a byte-identical canonical
+  file that has no index entry is appended to the index (an existing
+  index line is never rewritten, but a file you deliberately left
+  unindexed is indexed), so a run interrupted between the copy and the
+  index write heals on rerun. The copy is an atomic no-clobber (`os.link`),
+  so a concurrent `write` is never overwritten and no partial file can be
+  left behind; a filesystem without hard-link support, or any other
+  per-file I/O failure, is reported as `conflict`/`malformed` and the run
+  continues.
+- Files with no `metadata.authored_by` (unknown provenance) are reported
+  as `unattributed` and skipped unless `--include-unattributed`.
+  Files that fail the same structural checks `validate` applies (missing
+  `name`, `description`, or a valid `metadata.type`) and unparseable
+  files are reported as `malformed` and skipped. Symlinked bucket or
+  `memory/` directories are ignored, and a symlinked memory file is
+  reported as `malformed` (`symlink; not followed`), matching `read` and
+  `search`.
+- `--format json` emits `source_dir`, `filename`, `action`, and `detail`
+  per file. Actions: `would_copy`, `copied`, `identical`, `conflict`,
+  `unattributed`, `malformed`.
+
 ## `lrh memory list`
 
 List the `MEMORY.md` index.
@@ -75,7 +153,8 @@ lrh memory list --format json
 
 ## `lrh memory validate`
 
-Audit a memory corpus, classifying every file into one of four buckets.
+Audit a memory corpus, classifying every file into one of four buckets,
+plus one independent cross-cutting check.
 
 ```bash
 lrh memory validate
@@ -91,6 +170,15 @@ memory files directly rather than the index; a `repair` candidate), and
 **malformed** (missing `name`/`description`/`metadata.type`). Always
 exits `0`; the counts and per-bucket file lists are the output to act on.
 
+**`name_mismatch`** is independent of the four buckets above — a file can
+be `conforming` by every other measure and still appear here. It lists a
+file whose `name:` field doesn't map back to its own on-disk filename
+(e.g. a `name:` missing the type prefix the filename carries). Left
+unfixed, `repair` on such a file used to silently write a second,
+differently-named file instead of correcting the original; `repair` now
+always writes back to the file it opened, correcting the `name:` field
+to match in the process.
+
 ## `lrh memory repair`
 
 Conservative, structural-only fix-up of one memory's frontmatter.
@@ -103,6 +191,30 @@ lrh memory repair feedback-x --set metadata.authored_by=claude_app --dry-run
 - `name` (positional, required).
 - `--set FIELD=VALUE`: repeatable; sets one frontmatter field per flag.
 - `--dry-run`: report what would be repaired without writing.
+
+**Preserves unknown frontmatter keys.** Any key outside this schema
+(`name`/`description`/`metadata.{type,authored_by,applies_to}`) — for
+example Claude Code auto-memory's own `node_type`, `originSessionId`,
+and `modified` on a memory it wrote before this command's schema
+existed — is carried through byte-for-byte, not merely semantically: an
+unquoted ISO timestamp survives exactly as written, rather than being
+reformatted by a YAML parse-then-dump round trip. A preserved key can
+never shadow or override a canonical field. A memory with only
+canonical keys repairs to the same output as before this guarantee
+existed. A preserved key's value must fit on its own line (a scalar, a
+null, or a single-line flow collection); a value that spans further
+lines (a block sequence or block scalar), a `metadata:` line written
+with inline flow-mapping content, or a key duplicated in the source
+fails with a clear error instead of guessing.
+
+**Always writes back to the file it read.** The destination path is
+derived from the `name` argument used to locate the file, never from
+the frontmatter's own `name:` field — a memory whose `name:` omits a
+type prefix its filename carries (`lrh memory validate`'s
+`name_mismatch` bucket) is still repaired in place, and its `name:`
+field is corrected to match. This is not the renaming `--set
+name=<...>` refuses above: nothing lets the caller choose an unrelated
+new name.
 
 ## `lrh memory sync`
 
@@ -192,8 +304,11 @@ lrh memory import --input bundle.jsonl --dry-run
 
 - `--input` (required): bundle input path.
 - `--name`: repeatable; restrict import to these memory names.
-- `--force`: overwrite even if `authored_by` differs from the bundled
-  record.
+- `--force`: required to overwrite an existing destination memory whose
+  content actually differs — same-agent, legacy (no `authored_by`), or
+  a differing `authored_by`. An incoming record that's already
+  byte-identical to the destination is written through regardless
+  (an idempotent re-import). See "Overwrite safety" below.
 - `--dry-run`: report what would be written, without touching the
   filesystem.
 
@@ -201,15 +316,32 @@ Prints one `wrote:`/`would write:`/`error:` line per record, then a
 summary line (`import complete: N written, M errors`, or the `dry-run:`
 equivalent). Exits `1` if any record errored, else `0`.
 
-**Known gap — same-agent overwrite is unconditional and unsnapshotted.**
-Unlike `sync`'s snapshot-before-overwrite guarantee, `import` (and
-`transfer` below) will silently overwrite a destination memory with no
-`--force` and no prior-content snapshot whenever the incoming record's
-`authored_by` matches the destination's — only a *cross-agent* mismatch
-is guarded. A local edit made directly at the destination since the
-bundle was created can be irrecoverably lost. This is a known,
-currently open issue — see
-[`WI-LRH-MEMORY-TRANSFER-SAFETY`](../../../project/work_items/proposed/WI-LRH-MEMORY-TRANSFER-SAFETY.md).
+**Overwrite safety.** `--force` is required to overwrite an existing
+destination memory whose content actually differs — same-agent, legacy
+(no `authored_by`), or a differing `authored_by` (a genuine cross-agent
+conflict). An incoming record that's already byte-identical to the
+destination is written through with no `--force` and no snapshot (an
+idempotent re-import is not an overwrite). For every other case except
+the differing-`authored_by` one, the destination's prior content is
+snapshotted first, into
+`<memory_dir>/history/<filename-stem>.<short-hash>.md` (deduplicated by
+content hash, no timestamp — the same version is never snapshotted
+twice). Note that `<filename-stem>` is the on-disk form, not the
+kebab-case memory name — hyphens become underscores (`feedback-x` →
+`feedback_x.md`), same as every other memory file. See
+[`WI-LRH-MEMORY-TRANSFER-SAFETY`](../../../project/work_items/resolved/WI-LRH-MEMORY-TRANSFER-SAFETY.md)
+for the history of this guard.
+
+**A bundle is untrusted input.** A record's `preserved_top_level_lines`/
+`preserved_metadata_lines` (unknown frontmatter keys carried from the
+source) are rejected — the whole record errors, nothing is written — if
+any line names a canonical key (`name`/`description`/`metadata.
+{type,authored_by,applies_to}`, which YAML would otherwise resolve as a
+silently-overriding duplicate) or contains an embedded newline. A bundle
+written before this preservation existed, which instead carried extras
+inside the full `metadata` dict, is still read correctly: its extras are
+recovered from `metadata` when the newer fields are absent from the
+record entirely.
 
 ## `lrh memory transfer`
 
@@ -231,6 +363,11 @@ lrh memory transfer --from /path/to/source --to /path/to/dest --agent claude_app
   slug — this holds regardless of whether that slug's directory already
   exists, so a fresh destination corpus (`--to a-new-slug`) works
   correctly rather than silently falling through to a misresolved path.
+  Unlike `--to`, `--from` has no legitimate "doesn't exist yet" case: if
+  it resolves to a corpus directory that doesn't exist, `transfer` fails
+  loudly with `MemoryValidationError` (exit `1`) rather than silently
+  reporting `0 written, 0 errors` — the error names the resolved slug
+  and suggests a `./` prefix if a relative path was intended.
 - `--name`, `--agent`: same filters as `export` — and the same
   requirement: at least one of `--name` or `--agent` is required
   (`transfer` reads its source through `export`'s own filtered path),
@@ -239,16 +376,17 @@ lrh memory transfer --from /path/to/source --to /path/to/dest --agent claude_app
 - `--force`, `--dry-run`: same semantics as `import`.
 
 Reports the same `wrote:`/`would write:`/`error:` lines and summary as
-`import`. **Shares `import`'s known same-agent overwrite gap above** —
+`import`, and shares `import`'s overwrite-safety guarantee above —
 `transfer`'s whole purpose is moving memories between corpora that are
-not both "the current project," so this gap is especially relevant to
-a cross-project refresh workflow; see
-[`WI-LRH-MEMORY-TRANSFER-SAFETY`](../../../project/work_items/proposed/WI-LRH-MEMORY-TRANSFER-SAFETY.md).
+not both "the current project," so a cross-project refresh workflow
+relies on that guard specifically; see
+[`WI-LRH-MEMORY-TRANSFER-SAFETY`](../../../project/work_items/resolved/WI-LRH-MEMORY-TRANSFER-SAFETY.md)
+for the history of this guard and the earlier bare-relative-slug
+resolution bug fixed alongside it.
 
 ## Related how-to guidance
 
-No how-to guide exists yet for `lrh memory`. See the
-[docs audit](../../../project/audits/docs/docs-audit-2026-08-21.md) for
-the identified gap and phased plan (a backup/restore guide for `sync`,
-and a move-memories-between-projects guide for
-`export`/`import`/`transfer`).
+- [Back up and restore project memory](../../how-to/back-up-and-restore-project-memory.md) —
+  the `sync` workflow.
+- [Move memories between projects](../../how-to/move-memories-between-projects.md) —
+  the `export`/`import`/`transfer` workflow.

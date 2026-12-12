@@ -23,6 +23,7 @@ Add content here when the title can naturally start with “How to ...” and th
 ## Guides
 
 - [Validate a project control directory](validate-a-project.md) — run current `lrh validate` checks against an LRH `project/` directory.
+- [Use the LRH Console desktop app](lrh-console-local-dogfood.md) — build, set up, use, and recover the optional Mac app that runs its own LRH Serve.
 - [Generate a context snapshot](generate-a-snapshot.md) — render current `lrh snapshot` context packets.
 - [Survey a source tree](survey-a-source-tree.md) — inventory a Python source tree with `lrh survey`.
 - [Use request templates](use-request-templates.md) — discover and render current `lrh request` prompts and template diagnostics.
@@ -36,3 +37,5 @@ Add content here when the title can naturally start with “How to ...” and th
 - [Keep skills up to date](keep-skills-up-to-date.md) — check for and apply updates to installed Claude Code skills.
 - [How to run a release](run-a-release.md) — validate, tag, smoke-test, and publish LRH releases.
 - [Project setup playbooks](project-setup/README.md) — reusable setup and hardening guidance for heterogeneous project repositories.
+- [Back up and restore project memory](back-up-and-restore-project-memory.md) — mirror an agent's memory corpus into a durable archive with `lrh memory sync`, and restore from it.
+- [Move memories between projects](move-memories-between-projects.md) — copy memories between two projects' corpora with `lrh memory export`/`import`/`transfer`.

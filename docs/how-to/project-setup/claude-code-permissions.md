@@ -35,7 +35,7 @@ directory is this repository itself, not a parent directory — see
   it is grouped with the write commands below instead.
 - **Routine write commands LRH skills run under their own human confirm
   gates** — `git fetch`, `git add`, `git commit`, `git push`,
-  `git checkout -b`, `git pull`, `gh pr view/list/create/diff`, and the
+  `git checkout -b`, `git checkout --detach`, `git pull`, `gh pr view/list/create/diff`, and the
   `lrh` subcommands (`validate`, `prompt`, `skills`, `work-items`,
   `request`, `snapshot`, `survey`). Every LRH skill that reaches these
   commands does so only after its own Step 4-style confirm gate has
@@ -56,8 +56,8 @@ directory is this repository itself, not a parent directory — see
 ## What is deliberately still denied
 
 `.claude/settings.json`'s `permissions.deny` list names the destructive or
-irreversible operations that must keep prompting even though a
-similarly-named safe command is allowed above. `deny` entries take
+irreversible operations that are hard-blocked (`deny` never prompts) even
+though a similarly-named safe command is allowed above. `deny` entries take
 precedence over `allow` entries, so these fire even though the broader
 `git push *` / `find *` allow rules above would otherwise match them too:
 
@@ -76,7 +76,17 @@ precedence over `allow` entries, so these fire even though the broader
 - `git reset --hard`
 - `git checkout .` / `git checkout -- <path>` / `git restore` (discards
   uncommitted changes)
-- `git branch -D` / `-d` (deletes a branch)
+- `git branch -D` / `-d` (deletes a branch). `-d` is grouped with `-D`
+  because the wildcard matcher cannot bind `-d` to its safe use: a rule
+  like `git branch -d tmp-*` would also match `git branch -d tmp-a -f`,
+  which git treats as a force delete. `/lrh-land`'s closeout avoids needing
+  either by pushing from a detached `HEAD` (`git checkout --detach
+  origin/main` ... `git push origin HEAD:main`) instead of a temporary
+  branch, so no branch is created and none needs deleting.
+  The final `git checkout <pr-branch>` is deliberately not allowlisted
+  (branch names vary), so it may prompt and the prompt should be approved.
+  If declined, `git checkout --detach origin/main` is a fallback that still
+  leaves a detached HEAD (at main's tip), not a branch.
 - `git clean`
 - `find ... -delete` / `-exec` / `-execdir` / `-ok` / `-okdir` /
   `-fprint` / `-fprintf` — `find`'s read-only reputation only holds for
@@ -95,6 +105,16 @@ agent-executes-merge path `DEC-AGENT-EXECUTED-MERGE-GATE` establishes as
 this repository's normal behavior. Leaving it out of both `allow` and
 `deny` gives the correct behavior instead: every invocation prompts,
 and an approved prompt still executes.
+
+`/lrh-land` and `/lrh-confirm-fixes` now present the merge as
+`lrh vcs merge <pr-url> --match-head-commit <sha>` (see
+[`lrh vcs`](../../reference/cli/vcs.md)), which calls `gh pr merge` itself
+after checking the PR is open and its head matches. The permission posture is
+the same: `lrh vcs merge` is in neither `allow` nor `deny`, so it prompts like
+any other merge. Whether to pre-approve it is a settings decision this
+repository has not made, and no setting here changes. A refusal by the harness
+before the command launches is reported by the calling session; `lrh` cannot
+see it.
 
 Merge authority specifically is documented in `AGENTS.md`'s "Pull
 requests and merge authority" section. The broader shape here — pre-approve

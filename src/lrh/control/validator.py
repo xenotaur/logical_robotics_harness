@@ -6,8 +6,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from lrh.control import execution_readiness, models, planning_tree, work_item_policy
-from lrh.control.parser import parse_frontmatter_mapping
+from lrh.control import (
+    execution_readiness,
+    frontmatter_lint,
+    models,
+    planning_tree,
+    work_item_policy,
+)
+from lrh.control.parser import parse_frontmatter_mapping, split_frontmatter_and_body
+from lrh.dependency_maps import view as dependency_map_view
 
 CONTRIBUTOR_REQUIRED_FIELDS = {"id", "type", "roles", "display_name", "status"}
 CONTRIBUTOR_TYPES = {"human", "agent"}
@@ -103,6 +110,15 @@ DESIGN_PROPOSAL_BUCKETS = ("proposed", "adopted", "rejected", "superseded")
 # plus these two sentinels; see the 2026-07-23 "Backend-Agnostic Session
 # Pointer Grammar" decision-log entry and project/executions/README.md.
 EXECUTION_TRANSCRIPT_SENTINELS = {"pending", "none"}
+
+# Issue codes scoped to ``views/dependency_maps/*.md``. They are errors for
+# ``lrh validate``, but no planning artifact depends on a view declaration, so
+# consumers that load planning state need not refuse to load over them.
+DEPENDENCY_MAP_VIEW_INVALID = "DEPENDENCY_MAP_VIEW_INVALID"
+DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE = "DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE"
+DEPENDENCY_MAP_VIEW_ISSUE_CODES = frozenset(
+    {DEPENDENCY_MAP_VIEW_INVALID, DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE}
+)
 
 
 @dataclass(frozen=True)
@@ -284,6 +300,7 @@ def validate_project(
         )
 
     if work_items_only:
+        _validate_frontmatter_lint(project_root, work_item_files, issues)
         return ValidationReport(issues=issues)
 
     workstream_files = _discover_workstream_files(project_root / "workstreams")
@@ -437,6 +454,10 @@ def validate_project(
         issues,
     )
 
+    _validate_dependency_map_views(
+        project_root, set(work_item_map), set(workstream_map), issues
+    )
+
     execution_files = [
         path
         for path in sorted((project_root / "executions").glob("**/*.md"))
@@ -448,7 +469,107 @@ def validate_project(
             continue
         _validate_execution_record(project_root, artifact, issues)
 
+    _validate_frontmatter_lint(
+        project_root, sorted(project_root.glob("**/*.md")), issues
+    )
+
     return ValidationReport(issues=issues)
+
+
+def _validate_frontmatter_lint(
+    project_root: Path,
+    paths: list[Path],
+    issues: list[ValidationIssue],
+) -> None:
+    """Report-only frontmatter lint pass, independent of typed-artifact
+    parsing above.
+
+    Runs the shared ``frontmatter_lint`` detector (the same one
+    ``lrh project doctor --fix-frontmatter`` uses) across the given
+    Markdown files with a frontmatter block, regardless of whether each
+    one parsed successfully elsewhere in this function -- the whole point
+    of this category is to catch content that *does* parse (so nothing
+    else here flags it) but changes meaning silently under real YAML.
+    Warnings only: this is advisory, never a reason to fail validation on
+    its own, per ``WI-FRONTMATTER-MIGRATION-LINT-GUARD``'s Required
+    Change 2.
+
+    Callers pass the specific file set for their scope (e.g. just
+    ``work_item_files`` for ``--work-items``) rather than this function
+    globbing the whole tree itself, so a scoped validation mode still
+    gets lint coverage for the files it actually validates.
+    """
+
+    for path in paths:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not text.startswith("---\n"):
+            continue
+        try:
+            frontmatter_text, _ = split_frontmatter_and_body(text)
+        except ValueError:
+            continue
+
+        for finding in frontmatter_lint.iter_unsafe_scalars(frontmatter_text):
+            issues.append(
+                _issue(
+                    project_root,
+                    path,
+                    "warning",
+                    "FRONTMATTER_LINT_UNSAFE_SCALAR",
+                    f"line {finding.line}, field '{finding.field}': "
+                    f"{finding.detail}",
+                )
+            )
+
+
+def _validate_dependency_map_views(
+    project_root: Path,
+    work_item_ids: set[str],
+    workstream_ids: set[str],
+    issues: list[ValidationIssue],
+) -> None:
+    """Check each ``views/dependency_maps/*.md`` declaration's shape and IDs."""
+
+    directory = project_root / "views" / "dependency_maps"
+    if not directory.is_dir():
+        return
+    for path in sorted(directory.glob("*.md")):
+        try:
+            view = dependency_map_view.parse_view(path, project_root.parent)
+        except OSError as err:
+            issues.append(
+                _issue(
+                    project_root, path, "error", DEPENDENCY_MAP_VIEW_INVALID, str(err)
+                )
+            )
+            continue
+        except dependency_map_view.ViewDeclarationError as err:
+            for problem in err.problems:
+                issues.append(
+                    _issue(
+                        project_root,
+                        path,
+                        "error",
+                        DEPENDENCY_MAP_VIEW_INVALID,
+                        problem,
+                    )
+                )
+            continue
+        for problem in dependency_map_view.reference_problems(
+            view, work_item_ids, workstream_ids
+        ):
+            issues.append(
+                _issue(
+                    project_root,
+                    path,
+                    "error",
+                    DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE,
+                    problem,
+                )
+            )
 
 
 def _discover_workstream_files(workstreams_dir: Path) -> list[Path]:

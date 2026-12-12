@@ -1,6 +1,4 @@
 import argparse
-import contextlib
-import io
 import json
 import pathlib
 import plistlib
@@ -12,6 +10,7 @@ import unittest.mock
 import zipfile
 
 from lrh import sessions_workflow
+from tests import testing_support
 
 
 class SessionsCliTest(unittest.TestCase):
@@ -55,6 +54,25 @@ class SessionsCliTest(unittest.TestCase):
             self.assertTrue(
                 (archive_root / "raw" / "-fake-proj" / "child-1.jsonl").exists()
             )
+
+    def test_sync_archive_root_unresolvable_home_reports_clean_error(self) -> None:
+        # A named-user tilde that cannot be resolved for --archive-root makes
+        # prompt_workflow_sessions.resolve_archive_root() raise
+        # ArchiveRootResolutionError; the CLI must report this as its
+        # documented concise nonzero error, not an unhandled traceback.
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_projects_root = pathlib.Path(tmp) / "claude-projects"
+            claude_projects_root.mkdir()
+
+            completed = self._run(
+                "sync",
+                "--claude-projects-root",
+                str(claude_projects_root),
+                "--archive-root",
+                "~this-user-definitely-does-not-exist-xyz123/archive",
+            )
+            self.assertEqual(completed.returncode, 1)
+            self.assertIn("could not resolve archive root", completed.stderr)
 
     def test_sync_dry_run_writes_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -256,7 +274,7 @@ class SessionsCliTest(unittest.TestCase):
                 "lrh.prompt_workflow_sessions.reconcile_child_id_aliases",
                 return_value=None,
             ) as reconcile:
-                with contextlib.redirect_stdout(io.StringIO()):
+                with testing_support.suppress_output(suppress_stderr=False):
                     exit_code = sessions_workflow._run_sync(args)
 
             self.assertEqual(exit_code, 0)
@@ -517,6 +535,46 @@ class SessionsCliTest(unittest.TestCase):
 
             self.assertEqual(completed.returncode, 1)
             self.assertIn("since_created_at must be an ISO timestamp", completed.stderr)
+
+    def test_deeplink_prints_the_claude_link_on_stdout(self) -> None:
+        host_id = "a6e3e7d1-6dca-4a75-999f-73b646ceb1fa"
+        completed = self._run("deeplink", f"claude-app:{host_id}")
+
+        self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+        self.assertEqual(
+            completed.stdout, f"claude://claude.ai/epitaxy/local_{host_id}\n"
+        )
+        self.assertEqual(completed.stderr, "")
+
+    def test_deeplink_prints_the_codex_link_on_stdout(self) -> None:
+        thread_id = "01a032cd-cef2-73c0-9714-b61b36ae4513"
+        completed = self._run("deeplink", f"codex-app:{thread_id}")
+
+        self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+        self.assertEqual(completed.stdout, f"codex://threads/{thread_id}\n")
+        self.assertEqual(completed.stderr, "")
+
+    def test_deeplink_without_a_known_link_exits_1_with_a_message_on_stderr(
+        self,
+    ) -> None:
+        for pointer in (
+            "pending",
+            "none",
+            "antigravity-app:a6e3e7d1-6dca-4a75-999f-73b646ceb1fa",
+            "claude-app:not-a-uuid",
+        ):
+            with self.subTest(pointer=pointer):
+                completed = self._run("deeplink", pointer)
+
+                self.assertEqual(completed.returncode, 1)
+                self.assertEqual(completed.stdout, "")
+                self.assertIn("no deep link is known", completed.stderr)
+
+    def test_deeplink_requires_a_pointer_argument(self) -> None:
+        completed = self._run("deeplink")
+
+        self.assertEqual(completed.returncode, 2)
+        self.assertEqual(completed.stdout, "")
 
 
 if __name__ == "__main__":

@@ -6,26 +6,39 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
+import typing
 from pathlib import Path
 
 from lrh import (
+    agent_skills_status,
+    chain_defaults_status,
     confirm_fixes_batch,
     gate_staleness,
     memory_workflow,
     prompt_workflow,
     prompt_workflow_match,
     prompt_workflow_search,
+    prompt_workflow_sessions,
     serve,
     sessions_workflow,
+    steward_evidence,
+    steward_snapshot,
+    steward_workflow,
 )
 from lrh import version as lrh_version
 from lrh.assist import request_cli, snapshot_cli, sourcetree_surveyor
 from lrh.cli import argcomplete_adapter
 from lrh.cli import github as github_cli
-from lrh.control import format_report, validate_project
+from lrh.cli import pr_brief as pr_brief_cli
+from lrh.cli import vcs as vcs_cli
+from lrh.control import format_report, frontmatter_migration, validate_project
 from lrh.conversations import (
     antigravity_export,
+    antigravity_session,
+    claude_export,
+    claude_session,
     codex_app_server_export,
     codex_archive,
     codex_file_export,
@@ -33,8 +46,14 @@ from lrh.conversations import (
     export_inspector,
     pdf_import,
 )
+from lrh.dependency_maps import snapshot as dependency_map_snapshot
+from lrh.dependency_maps import view as dependency_map_view
 from lrh.design import organize as design_organize
 from lrh.meta import workspace
+from lrh.pii import config as pii_config
+from lrh.pii import layer2 as pii_layer2
+from lrh.pii import output as pii_output
+from lrh.pii import scan as pii_scan
 from lrh.project import bootstrap, doctor
 from lrh.secrets import purge as secrets_purge
 from lrh.secrets import review as secrets_review
@@ -145,12 +164,30 @@ def main() -> None:
     conversation_subparsers.add_parser(
         "inspect-export",
         add_help=False,
-        help="Inspect a Codex conversation export Markdown artifact.",
+        help=(
+            "Inspect a Claude, Codex, or Antigravity conversation export "
+            "Markdown artifact."
+        ),
     )
     conversation_subparsers.add_parser(
         "export-antigravity-session",
         add_help=False,
         help="Convert a Google Antigravity session transcript log into Markdown.",
+    )
+    conversation_subparsers.add_parser(
+        "current-antigravity-conversation-id",
+        add_help=False,
+        help="Report the current Antigravity conversation id and session pointer.",
+    )
+    conversation_subparsers.add_parser(
+        "export-claude-session",
+        add_help=False,
+        help="Convert a Claude Code session transcript log into Markdown.",
+    )
+    conversation_subparsers.add_parser(
+        "current-claude-session-id",
+        add_help=False,
+        help="Report the current Claude Code session id and transcript path.",
     )
 
     subparsers.add_parser(
@@ -162,6 +199,18 @@ def main() -> None:
         "github",
         add_help=False,
         help="Query GitHub pull request comments/threads.",
+    )
+
+    subparsers.add_parser(
+        "pr-brief",
+        add_help=False,
+        help="Gather facts for and render a visual pull request briefing.",
+    )
+
+    subparsers.add_parser(
+        "vcs",
+        add_help=False,
+        help="Backend-neutral VCS actions (SHA-locked pull request merge).",
     )
 
     subparsers.add_parser(
@@ -253,7 +302,11 @@ def main() -> None:
     skills_install_parser.add_argument(
         "--diff",
         action="store_true",
-        help="print a unified diff of local modifications for skipped skills",
+        help=(
+            "preview without writing files (implies --dry-run) and report how"
+            " each installed item differs from source (a unified diff for"
+            " changed text files)"
+        ),
     )
     skills_status_parser = skills_subparsers.add_parser(
         "status",
@@ -265,6 +318,48 @@ def main() -> None:
         help="Check installed LRH skill drift and compatibility without writing files.",
     )
     add_skills_resolution_args(skills_check_parser)
+    skills_export_parser = skills_subparsers.add_parser(
+        "export",
+        help=(
+            "Export LRH skills for hosted assistants: one deterministic ZIP per"
+            " skill (chatgpt), or a Claude plugin marketplace tree"
+            " (claude-plugin)."
+        ),
+    )
+    skills_export_parser.add_argument(
+        "--target",
+        choices=("chatgpt", "claude-plugin"),
+        required=True,
+        help="hosted assistant to export for",
+    )
+    skills_export_parser.add_argument(
+        "--out",
+        required=True,
+        help=(
+            "directory to write into: <skill-name>.zip bundles (chatgpt), or"
+            " .claude-plugin/marketplace.json and plugins/lrh/ (claude-plugin),"
+            " leaving anything else there untouched"
+        ),
+    )
+    skills_export_parser.add_argument(
+        "--source",
+        default=None,
+        help=(
+            "canonical skill source: lrh-package, current-repo, or a filesystem"
+            " path (default: repo config or lrh-package)"
+        ),
+    )
+    skills_export_parser.add_argument(
+        "--skill",
+        action="append",
+        dest="skills",
+        metavar="NAME",
+        default=None,
+        help=(
+            "chatgpt only: export only this skill (repeatable); manual-only"
+            " skills are exported only when named here"
+        ),
+    )
 
     project_parser = subparsers.add_parser(
         "project",
@@ -320,6 +415,20 @@ def main() -> None:
         "--strict",
         action="store_true",
         help="return non-zero when warnings are present",
+    )
+    project_doctor_parser.add_argument(
+        "--fix-frontmatter",
+        action="store_true",
+        help=(
+            "one-time migration: re-quote unsafe frontmatter plain scalars "
+            "flagged by the FRONTMATTER_LINT_UNSAFE_SCALAR lint category. "
+            "Dry-run by default; pass --apply to write."
+        ),
+    )
+    project_doctor_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="with --fix-frontmatter, write the fixes instead of previewing them",
     )
 
     work_items_parser = subparsers.add_parser(
@@ -411,13 +520,48 @@ def main() -> None:
         help="output format (default: md)",
     )
 
+    agent_skills_parser = subparsers.add_parser(
+        "agent-skills",
+        help="project/agent_skills.yaml status commands.",
+    )
+    agent_skills_subparsers = agent_skills_parser.add_subparsers(
+        dest="agent_skills_command"
+    )
+    agent_skills_status_parser = agent_skills_subparsers.add_parser(
+        "status",
+        help=(
+            "Status view: whether project/agent_skills.yaml exists; the "
+            "effective value and provenance of sources, targets, and "
+            "scope; and install.overwrite's raw configured value."
+        ),
+    )
+    agent_skills_status_parser.add_argument(
+        "--project-root",
+        default=".",
+        help="target repository root (default: current directory)",
+    )
+    agent_skills_status_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+
     chain_defaults_parser = subparsers.add_parser(
         "chain-defaults",
-        help="Chain-defaults gate-staleness commands.",
+        help="Chain-defaults gate-staleness and status commands.",
     )
     chain_defaults_subparsers = chain_defaults_parser.add_subparsers(
         dest="chain_defaults_command"
     )
+    _plain_chain_defaults_error = chain_defaults_parser.error
+
+    def _chain_defaults_error(message: str) -> typing.NoReturn:
+        if "invalid choice" in message:
+            message = f"{message}\n{chain_defaults_status.capability_mismatch_hint()}"
+        _plain_chain_defaults_error(message)
+
+    chain_defaults_parser.error = _chain_defaults_error  # type: ignore[method-assign]
     chain_defaults_staleness_parser = chain_defaults_subparsers.add_parser(
         "check-staleness",
         help=(
@@ -429,6 +573,15 @@ def main() -> None:
         "--confirmed-commit",
         required=True,
         help="the commit stored consent was last confirmed against",
+    )
+    chain_defaults_staleness_parser.add_argument(
+        "--confirmed-at",
+        default=None,
+        help=(
+            "the profile's confirmed_at; the fingerprint store for user-scope "
+            "installed targets is accepted only when its stamp matches "
+            "(omitted: those targets fail closed)"
+        ),
     )
     chain_defaults_staleness_parser.add_argument(
         "--head",
@@ -445,6 +598,314 @@ def main() -> None:
         choices=("text", "json"),
         default="text",
         help="output format (default: text)",
+    )
+    chain_defaults_status_parser = chain_defaults_subparsers.add_parser(
+        "status",
+        help=(
+            "Single-read status view: the 4 human-decidable chain-defaults "
+            "fields, closeout_with_merge shown read-only, skip-consent hash "
+            "validity, and staleness -- all in one structured read."
+        ),
+    )
+    chain_defaults_status_parser.add_argument(
+        "--head",
+        default="HEAD",
+        help="commit-ish to check staleness against (default: HEAD)",
+    )
+    chain_defaults_status_parser.add_argument(
+        "--project-root",
+        default=".",
+        help="target repository root (default: current directory)",
+    )
+    chain_defaults_status_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    chain_defaults_restamp_parser = chain_defaults_subparsers.add_parser(
+        "restamp",
+        help=(
+            "Re-stamp confirmed_commit/confirmed_at and record user-scope "
+            "installed-target fingerprints bound to that same stamp, as one "
+            "act. Run only after a human re-confirmed the stale-files payload."
+        ),
+    )
+    chain_defaults_restamp_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "preview the stale-files list, the fingerprint plan, and the new "
+            "stamp without writing anything"
+        ),
+    )
+    chain_defaults_restamp_parser.add_argument(
+        "--expect-digest",
+        default=None,
+        help=(
+            "the plan_digest from the approved --dry-run preview; refuse "
+            "(exit 2, nothing written) if the plan has changed since"
+        ),
+    )
+    chain_defaults_restamp_parser.add_argument(
+        "--project-root",
+        default=".",
+        help="target repository root (default: current directory)",
+    )
+    chain_defaults_restamp_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+
+    steward_common = argparse.ArgumentParser(add_help=False)
+    steward_common.add_argument(
+        "--archive-root",
+        default=None,
+        help=(
+            "session archive root; the store is <archive-root>/claude/triage/ "
+            "(default: $LRH_SESSION_ARCHIVE_ROOT or ~/.local/share/lrh/session-archive)"
+        ),
+    )
+    steward_common.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    steward_parser = subparsers.add_parser(
+        "steward",
+        help="Session steward store: runs, leases, inbox and close-log rows.",
+    )
+    steward_subparsers = steward_parser.add_subparsers(dest="steward_command")
+    steward_subparsers.add_parser(
+        "init",
+        parents=[steward_common],
+        help=(
+            "Create the steward store, or adopt an existing one without "
+            "changing any file already in it."
+        ),
+    )
+    steward_start_parser = steward_subparsers.add_parser(
+        "start",
+        parents=[steward_common],
+        help="Open a steward run over one or more scopes.",
+    )
+    steward_start_parser.add_argument(
+        "--scope",
+        action="append",
+        required=True,
+        metavar="KIND:VALUE",
+        help=(
+            "scope entry; KIND is session, folder, repository or machine "
+            "(repeatable)"
+        ),
+    )
+    steward_start_parser.add_argument(
+        "--steward-session",
+        required=True,
+        help="id of the session running this steward run",
+    )
+    steward_start_parser.add_argument(
+        "--predecessor",
+        default=None,
+        help="run this one continues; a closed predecessor gets this run as successor",
+    )
+    steward_start_parser.add_argument(
+        "--allow-overlap",
+        action="store_true",
+        help="open the run even if an active run holds the same scope (warns)",
+    )
+    steward_start_parser.add_argument(
+        "--stale-hours",
+        type=float,
+        default=steward_workflow.DEFAULT_STALE_HOURS,
+        help="lease age after which a run no longer counts as active (default: 24)",
+    )
+    steward_status_parser = steward_subparsers.add_parser(
+        "status",
+        parents=[steward_common],
+        help=(
+            "Report active, stale and closed runs and, for a session, folder "
+            "or repository, which run owns it."
+        ),
+    )
+    steward_status_parser.add_argument("--session", default=None)
+    steward_status_parser.add_argument("--folder", default=None)
+    steward_status_parser.add_argument("--repository", default=None)
+    steward_status_parser.add_argument(
+        "--stale-hours",
+        type=float,
+        default=steward_workflow.DEFAULT_STALE_HOURS,
+        help="lease age after which a run counts as stale (default: 24)",
+    )
+    steward_renew_parser = steward_subparsers.add_parser(
+        "renew",
+        parents=[steward_common],
+        help="Renew an open run's lease (sets heartbeat_at to now).",
+    )
+    steward_renew_parser.add_argument("run_id", help="run to renew")
+    steward_renew_parser.add_argument(
+        "--stale-hours",
+        type=float,
+        default=steward_workflow.DEFAULT_STALE_HOURS,
+        help="lease age after which the run counts as stale (default: 24)",
+    )
+    steward_handover_parser = steward_subparsers.add_parser(
+        "handover",
+        parents=[steward_common],
+        help="Close a run with a handoff section and link its successor.",
+    )
+    steward_handover_parser.add_argument("run_id", help="run to close")
+    steward_handover_parser.add_argument(
+        "--handoff-file",
+        required=True,
+        help="Markdown file with the handoff (in flight, linked sessions, questions)",
+    )
+    steward_handover_parser.add_argument(
+        "--successor",
+        default=None,
+        help="run that takes over; linked both ways",
+    )
+    steward_inbox_parser = steward_subparsers.add_parser(
+        "inbox", help="Shared inbox commands."
+    )
+    steward_inbox_subparsers = steward_inbox_parser.add_subparsers(
+        dest="steward_inbox_command"
+    )
+    steward_inbox_add_parser = steward_inbox_subparsers.add_parser(
+        "add",
+        parents=[steward_common],
+        help="Allocate the next INBOX-NNN and append a run-tagged row.",
+    )
+    steward_inbox_add_parser.add_argument("--run", required=True, help="run id")
+    steward_inbox_add_parser.add_argument("--destination", required=True)
+    steward_inbox_add_parser.add_argument("--summary", required=True)
+    steward_inbox_add_parser.add_argument("--source", required=True)
+    steward_inbox_add_parser.add_argument("--where", default="")
+    steward_inbox_add_parser.add_argument(
+        "--status", dest="item_status", default="open", help="item status"
+    )
+    steward_log_parser = steward_subparsers.add_parser(
+        "log", help="Append-only session close log commands."
+    )
+    steward_log_subparsers = steward_log_parser.add_subparsers(
+        dest="steward_log_command"
+    )
+    steward_log_append_parser = steward_log_subparsers.add_parser(
+        "append",
+        parents=[steward_common],
+        help="Append one run-tagged row to the session close log.",
+    )
+    steward_log_append_parser.add_argument("--run", required=True, help="run id")
+    steward_log_append_parser.add_argument("--session", required=True)
+    steward_log_append_parser.add_argument(
+        "--date", default=None, help="row date (default: today, UTC)"
+    )
+    steward_log_append_parser.add_argument("--verdict", default="")
+    steward_log_append_parser.add_argument("--inbox-items", default="")
+    steward_log_append_parser.add_argument("--export", default="")
+    steward_log_append_parser.add_argument("--worktree-removed", default="")
+    steward_log_append_parser.add_argument("--archived", default="")
+    steward_evidence_parser = steward_subparsers.add_parser(
+        "evidence",
+        help=(
+            "Read-only per-session evidence: repository, PR, merge state, "
+            "execution records, worktree dirt, branch content on main."
+        ),
+    )
+    steward_evidence_parser.add_argument(
+        "--folder", default=None, help="the session's working folder"
+    )
+    steward_evidence_parser.add_argument(
+        "--branch", default=None, help="the session's branch"
+    )
+    steward_evidence_parser.add_argument("--session-id", default=None)
+    steward_evidence_parser.add_argument(
+        "--repository",
+        default=None,
+        help="owner/name; overrides or supplies the folder's origin repository",
+    )
+    steward_evidence_parser.add_argument(
+        "--pr",
+        default=None,
+        help="PR URL to use instead of matching by head branch (same repository only)",
+    )
+    steward_evidence_parser.add_argument(
+        "--input",
+        default=None,
+        help="JSON file listing {session_id, folder, branch} entries (batch mode)",
+    )
+    steward_evidence_parser.add_argument(
+        "--fetch",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="refresh origin's remote-tracking refs first (default: --fetch)",
+    )
+    steward_evidence_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    steward_validate_common = argparse.ArgumentParser(add_help=False)
+    steward_validate_common.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    steward_snapshot_parser = steward_subparsers.add_parser(
+        "snapshot", help="Steward snapshot commands."
+    )
+    steward_snapshot_subparsers = steward_snapshot_parser.add_subparsers(
+        dest="steward_snapshot_command"
+    )
+    steward_snapshot_validate_parser = steward_snapshot_subparsers.add_parser(
+        "validate",
+        parents=[steward_validate_common],
+        help=(
+            "Check a steward snapshot JSON file against schema v1 "
+            "(exit 0 valid, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_snapshot_validate_parser.add_argument("path", help="snapshot JSON file")
+    steward_threads_parser = steward_subparsers.add_parser(
+        "threads", help="Thread map (threads.yaml) commands."
+    )
+    steward_threads_subparsers = steward_threads_parser.add_subparsers(
+        dest="steward_threads_command"
+    )
+    steward_threads_validate_parser = steward_threads_subparsers.add_parser(
+        "validate",
+        parents=[steward_validate_common],
+        help=(
+            "Check a threads.yaml thread map "
+            "(exit 0 valid, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_threads_validate_parser.add_argument("path", help="threads.yaml file")
+
+    dependency_map_parser = subparsers.add_parser(
+        "dependency-map",
+        help="Read-only dependency-map snapshots for declared views.",
+    )
+    dependency_map_subparsers = dependency_map_parser.add_subparsers(
+        dest="dependency_map_command"
+    )
+    dependency_map_snapshot_parser = dependency_map_subparsers.add_parser(
+        "snapshot",
+        help=(
+            "Print the versioned JSON snapshot of a view declared in "
+            "project/views/dependency_maps/<view>.md."
+        ),
+    )
+    dependency_map_snapshot_parser.add_argument("view", help="the view id")
+    dependency_map_snapshot_parser.add_argument(
+        "--project-root",
+        default=".",
+        help="repository root (default: current directory)",
     )
 
     confirm_fixes_parser = subparsers.add_parser(
@@ -485,6 +946,48 @@ def main() -> None:
         ),
     )
     confirm_fixes_routine_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+
+    pii_parser = subparsers.add_parser(
+        "pii",
+        help="PII/misplaced-document detection commands.",
+    )
+    pii_subparsers = pii_parser.add_subparsers(dest="pii_command")
+    pii_scan_parser = pii_subparsers.add_parser(
+        "scan",
+        help="Read-only full-history PII/misplaced-document scan.",
+        epilog=(
+            "A local, deterministic heuristic scanner: no OCR, no ML/NLP\n"
+            "content classification, no cloud DLP calls. Layer 1 flags\n"
+            "suspicious file types/paths/names; Layer 2 scans content for\n"
+            "PII/secret patterns, scoped to Layer 1's flagged files by\n"
+            "default (see .lrh-pii.toml's content_scan_scope to widen this)."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    pii_scan_parser.add_argument(
+        "--project-root",
+        default=".",
+        help="target repository root to scan (default: current directory)",
+    )
+    pii_scan_parser.add_argument(
+        "--out-dir",
+        required=True,
+        help="directory to write pii_findings.json into",
+    )
+    pii_scan_parser.add_argument(
+        "--config",
+        default=None,
+        help=(
+            "path to a .lrh-pii.toml config file, overriding auto-discovery "
+            "at --project-root"
+        ),
+    )
+    pii_scan_parser.add_argument(
         "--format",
         choices=("text", "json"),
         default="text",
@@ -967,6 +1470,22 @@ def main() -> None:
             )
         )
 
+    if args.command == "pr-brief":
+        raise SystemExit(
+            pr_brief_cli.run_pr_brief_cli(
+                argv=passthrough_args,
+                prog="lrh pr-brief",
+            )
+        )
+
+    if args.command == "vcs":
+        raise SystemExit(
+            vcs_cli.run_vcs_cli(
+                argv=passthrough_args,
+                prog="lrh vcs",
+            )
+        )
+
     if args.command == "survey":
         raise SystemExit(
             sourcetree_surveyor.main(
@@ -1040,9 +1559,33 @@ def main() -> None:
                     prog="lrh conversation export-antigravity-session",
                 )
             )
+        if args.conversation_command == "export-claude-session":
+            raise SystemExit(
+                claude_export.run_convert_claude_session_cli(
+                    argv=passthrough_args,
+                    prog="lrh conversation export-claude-session",
+                )
+            )
+        if args.conversation_command == "current-claude-session-id":
+            raise SystemExit(
+                claude_session.run_current_claude_session_id_cli(
+                    argv=passthrough_args,
+                    prog="lrh conversation current-claude-session-id",
+                )
+            )
+        if args.conversation_command == "current-antigravity-conversation-id":
+            raise SystemExit(
+                antigravity_session.run_current_antigravity_conversation_id_cli(
+                    argv=passthrough_args,
+                    prog="lrh conversation current-antigravity-conversation-id",
+                )
+            )
         parser.error(
             "conversation requires a subcommand "
             "(try: lrh conversation export-antigravity-session, "
+            "lrh conversation current-antigravity-conversation-id, "
+            "lrh conversation export-claude-session, "
+            "lrh conversation current-claude-session-id, "
             "lrh conversation convert-codex-file, "
             "lrh conversation archive-codex-thread, "
             "lrh conversation export-codex-thread, "
@@ -1137,6 +1680,37 @@ def main() -> None:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
 
             project_root = Path(args.project_root).expanduser().resolve()
+
+            if args.fix_frontmatter:
+                # Scoped to project_root/"project" (the control-plane tree
+                # lrh validate also scans), not the whole repo root --
+                # project_root here is the repo root by "lrh project
+                # doctor" convention (see diagnose_project), and rewriting
+                # markdown outside project/ (skill mirrors under
+                # .claude/skills/, .agents/skills/, docs/, etc.) is out of
+                # this WI's stated scope and would desync the skill-mirror
+                # copies this same WI keeps in sync.
+                results = frontmatter_migration.fix_project(
+                    project_root / "project", apply=args.apply
+                )
+                total_fixes = sum(len(r.fixes) for r in results)
+                mode = "APPLIED" if args.apply else "DRY RUN"
+                for result in results:
+                    rel = result.path.relative_to(project_root)
+                    print(f"{mode}: {rel} ({len(result.fixes)} field(s))")
+                    for fix in result.fixes:
+                        print(
+                            f"  line {fix.line} [{fix.category}] {fix.field}: "
+                            f"{fix.before.strip()} -> {fix.after.strip()}"
+                        )
+                print(
+                    f"\n{mode}: {len(results)} file(s), {total_fixes} field(s)"
+                    + ("" if args.apply else " -- pass --apply to write")
+                )
+                raise SystemExit(0)
+            if args.apply:
+                parser.error("--apply requires --fix-frontmatter")
+
             diagnosis = doctor.diagnose_project(project_root)
             if args.json:
                 print(doctor.format_json_report(diagnosis))
@@ -1219,6 +1793,44 @@ def main() -> None:
             raise SystemExit(0)
         parser.error("work-items requires a subcommand (try: lrh work-items organize)")
 
+    if args.command == "agent-skills":
+        if args.agent_skills_command == "status":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            project_root = Path(args.project_root).expanduser().resolve()
+            try:
+                status = agent_skills_status.compute_status(project_root=project_root)
+            except agent_skills_status.AgentSkillsStatusError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            if args.format == "json":
+                print(agent_skills_status.format_json(status))
+            else:
+                print(agent_skills_status.format_text(status))
+            raise SystemExit(0)
+        parser.error(
+            "agent-skills requires a subcommand (try: lrh agent-skills status)"
+        )
+
+    if args.command == "dependency-map":
+        if passthrough_args:
+            parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+        if args.dependency_map_command != "snapshot":
+            dependency_map_parser.print_help(sys.stderr)
+            raise SystemExit(2)
+        project_root = Path(args.project_root).expanduser().resolve()
+        try:
+            snapshot = dependency_map_snapshot.build_snapshot(project_root, args.view)
+        except (
+            FileNotFoundError,
+            dependency_map_view.ViewDeclarationError,
+            dependency_map_snapshot.SnapshotError,
+        ) as err:
+            print(f"error: {err}", file=sys.stderr)
+            raise SystemExit(1) from err
+        print(snapshot.to_json())
+        raise SystemExit(0)
+
     if args.command == "chain-defaults":
         if args.chain_defaults_command == "check-staleness":
             if passthrough_args:
@@ -1229,6 +1841,7 @@ def main() -> None:
                     project_root=project_root,
                     confirmed_commit=args.confirmed_commit,
                     head=args.head,
+                    confirmed_at=args.confirmed_at,
                 )
             except gate_staleness.GateStalenessError as err:
                 # stderr, not stdout: --format json callers expect stdout to
@@ -1240,10 +1853,49 @@ def main() -> None:
             else:
                 print(gate_staleness.format_text(result))
             raise SystemExit(1 if result.stale else 0)
+        if args.chain_defaults_command == "status":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            project_root = Path(args.project_root).expanduser().resolve()
+            try:
+                status = chain_defaults_status.compute_status(
+                    project_root=project_root, head=args.head
+                )
+            except chain_defaults_status.ChainDefaultsStatusError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            if args.format == "json":
+                print(chain_defaults_status.format_json(status))
+            else:
+                print(chain_defaults_status.format_text(status))
+            raise SystemExit(0)
+        if args.chain_defaults_command == "restamp":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            project_root = Path(args.project_root).expanduser().resolve()
+            try:
+                plan = chain_defaults_status.plan_restamp(project_root=project_root)
+                if not args.dry_run:
+                    chain_defaults_status.apply_restamp(
+                        project_root, plan, expect_digest=args.expect_digest
+                    )
+            except chain_defaults_status.ChainDefaultsStatusError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            if args.format == "json":
+                print(chain_defaults_status.format_restamp_json(plan, args.dry_run))
+            else:
+                print(chain_defaults_status.format_restamp_text(plan, args.dry_run))
+            raise SystemExit(0)
         parser.error(
             "chain-defaults requires a subcommand "
-            "(try: lrh chain-defaults check-staleness)"
+            "(try: lrh chain-defaults status, check-staleness, or restamp)"
         )
+
+    if args.command == "steward":
+        if passthrough_args:
+            parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+        raise SystemExit(_run_steward(args, steward_parser))
 
     if args.command == "confirm-fixes":
         if args.confirm_fixes_command == "check-batch-routine":
@@ -1264,6 +1916,47 @@ def main() -> None:
             "confirm-fixes requires a subcommand "
             "(try: lrh confirm-fixes check-batch-routine)"
         )
+
+    if args.command == "pii":
+        if args.pii_command == "scan":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            project_root = Path(args.project_root).expanduser().resolve()
+            out_dir = Path(args.out_dir).expanduser().resolve()
+            config_path = (
+                Path(args.config).expanduser().resolve() if args.config else None
+            )
+            try:
+                result = pii_scan.run_scan(
+                    project_root=project_root,
+                    out_dir=out_dir,
+                    config_path=config_path,
+                )
+            except pii_config.PiiConfigError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            except pii_layer2.Layer2ContentReadError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            except pii_output.Layer1BlobReadError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            except subprocess.CalledProcessError as err:
+                print(
+                    f"error: git command failed ({' '.join(err.cmd)}); is "
+                    "--project-root a git repository?",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2) from err
+            except OSError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            if args.format == "json":
+                print(pii_scan.format_json(result))
+            else:
+                print(pii_scan.format_text(result))
+            raise SystemExit(0)
+        parser.error("pii requires a subcommand (try: lrh pii scan)")
 
     if args.command == "secrets":
         if args.secrets_command == "scan":
@@ -1767,6 +2460,11 @@ def main() -> None:
                 if local_scope is False:
                     parser.error("--local cannot be combined with --scope user")
                 local_scope = True
+            # --diff is a read-only report: it must never install missing
+            # skills or apply --force overwrites, so it always previews.
+            install_preview = args.skills_command == "install" and (
+                args.dry_run or args.diff
+            )
             try:
                 skills_plan = installer.resolve_agent_skills_install_plan(
                     target=args.target,
@@ -1779,7 +2477,7 @@ def main() -> None:
                         target=skills_plan.target,
                         local=skills_plan.local,
                         project_root=Path.cwd(),
-                        dry_run=args.dry_run,
+                        dry_run=install_preview,
                         force=args.force,
                         source=skills_plan.source,
                     )
@@ -1798,7 +2496,7 @@ def main() -> None:
                         print()
                     print(f"{report.target.value}: {report.skills_dir}")
                 if args.skills_command == "install":
-                    output = installer.format_report(report, dry_run=args.dry_run)
+                    output = installer.format_report(report, dry_run=install_preview)
                 elif args.skills_command == "status":
                     output = installer.format_inspection_report(
                         report, issue_label="notice"
@@ -1809,7 +2507,10 @@ def main() -> None:
                     print(output)
                 if args.skills_command == "install" and args.diff:
                     for result in report.results:
-                        if result.status == installer.SkillStatus.USER_MODIFIED:
+                        if result.status in {
+                            installer.SkillStatus.USER_MODIFIED,
+                            installer.SkillStatus.FORCED,
+                        }:
                             try:
                                 diff_text = installer.diff_skill(
                                     result.name,
@@ -1828,12 +2529,267 @@ def main() -> None:
             ):
                 raise SystemExit(1)
             raise SystemExit(0)
+        if args.skills_command == "export":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            from lrh.skills import exporter, installer
+
+            try:
+                skills_plan = installer.resolve_agent_skills_install_plan(
+                    project_root=Path.cwd(),
+                    source=args.source,
+                )
+                export_report = exporter.export_skills(
+                    out_dir=Path(args.out),
+                    source=skills_plan.source,
+                    skill_names=args.skills,
+                    target=args.target,
+                    project_root=Path.cwd(),
+                )
+            except (
+                installer.SkillSourceError,
+                exporter.SkillExportError,
+                OSError,
+            ) as err:
+                parser.error(str(err))
+            print(exporter.format_export_report(export_report))
+            raise SystemExit(1 if export_report.has_failures else 0)
         parser.error("skills requires a subcommand (try: lrh skills install)")
 
     if passthrough_args:
         parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
 
     print("Logical Robotics Harness bootstrap CLI")
+
+
+def _run_steward(
+    args: argparse.Namespace, steward_parser: argparse.ArgumentParser
+) -> int:
+    """Dispatch ``lrh steward``; returns the exit code."""
+
+    command = args.steward_command
+    if (
+        command is None
+        or (command == "inbox" and args.steward_inbox_command is None)
+        or (command == "log" and args.steward_log_command is None)
+        or (command == "snapshot" and args.steward_snapshot_command is None)
+        or (command == "threads" and args.steward_threads_command is None)
+    ):
+        steward_parser.error(
+            "steward requires a subcommand (try: lrh steward init, start, status, "
+            "renew, handover, inbox add, log append, evidence, snapshot validate, "
+            "or threads validate)"
+        )
+    if command == "evidence":
+        return _run_steward_evidence(args, steward_parser)
+    if command in ("snapshot", "threads"):
+        return _run_steward_validate(args)
+    now = steward_workflow.utc_now()
+    as_json = args.format == "json"
+    try:
+        archive_root = prompt_workflow_sessions.resolve_archive_root(args.archive_root)
+        if command == "init":
+            result = steward_workflow.init_store(archive_root, now=now)
+            print(
+                steward_workflow.format_json(result.to_dict())
+                if as_json
+                else steward_workflow.format_init_text(result)
+            )
+            return 0
+        if command == "start":
+            scope = [steward_workflow.parse_scope(text) for text in args.scope]
+            started = steward_workflow.start_run(
+                archive_root,
+                scope=scope,
+                steward_session=args.steward_session,
+                now=now,
+                predecessor=args.predecessor,
+                allow_overlap=args.allow_overlap,
+                stale_hours=args.stale_hours,
+            )
+            for overlap in started.overlaps:
+                print(
+                    f"warning: overlaps active run {overlap['run_id']} "
+                    f"on {overlap['scope']}",
+                    file=sys.stderr,
+                )
+            if as_json:
+                data = started.run.to_dict(now=now, stale_hours=args.stale_hours)
+                data["overlaps"] = list(started.overlaps)
+                print(steward_workflow.format_json(data))
+            else:
+                print(steward_workflow.format_run_text(started.run, verb="started"))
+            return 0
+        if command == "status":
+            target = steward_workflow.make_target(
+                session=args.session, folder=args.folder, repository=args.repository
+            )
+            report = steward_workflow.status(
+                archive_root, now=now, stale_hours=args.stale_hours, target=target
+            )
+            print(
+                steward_workflow.format_json(report.to_dict())
+                if as_json
+                else steward_workflow.format_status_text(report)
+            )
+            return 0
+        if command == "renew":
+            run = steward_workflow.renew_run(
+                archive_root, args.run_id, now=now, stale_hours=args.stale_hours
+            )
+            if as_json:
+                print(
+                    steward_workflow.format_json(
+                        run.to_dict(
+                            now=now, stale_hours=steward_workflow.DEFAULT_STALE_HOURS
+                        )
+                    )
+                )
+            else:
+                print(steward_workflow.format_run_text(run, verb="renewed"))
+            return 0
+        if command == "handover":
+            handoff_path = Path(args.handoff_file).expanduser()
+            try:
+                handoff = handoff_path.read_text(encoding="utf-8")
+            except OSError as err:
+                raise steward_workflow.StewardError(
+                    f"could not read handoff file {handoff_path}: {err}"
+                ) from err
+            run = steward_workflow.handover_run(
+                archive_root,
+                args.run_id,
+                handoff=handoff,
+                now=now,
+                successor=args.successor,
+            )
+            if as_json:
+                print(
+                    steward_workflow.format_json(
+                        run.to_dict(
+                            now=now, stale_hours=steward_workflow.DEFAULT_STALE_HOURS
+                        )
+                    )
+                )
+            else:
+                print(steward_workflow.format_run_text(run, verb="closed"))
+            return 0
+        if command == "inbox":
+            added = steward_workflow.inbox_add(
+                archive_root,
+                run_id=args.run,
+                destination=args.destination,
+                summary=args.summary,
+                source=args.source,
+                where=args.where,
+                item_status=args.item_status,
+            )
+            print(
+                steward_workflow.format_json(added.to_dict())
+                if as_json
+                else f"added: {added.inbox_id} (next_id now {added.next_id})"
+            )
+            return 0
+        appended = steward_workflow.log_append(
+            archive_root,
+            run_id=args.run,
+            session=args.session,
+            now=now,
+            date=args.date,
+            verdict=args.verdict,
+            inbox_items=args.inbox_items,
+            export=args.export,
+            worktree_removed=args.worktree_removed,
+            archived=args.archived,
+        )
+        print(
+            steward_workflow.format_json(appended.to_dict())
+            if as_json
+            else f"appended: {appended.row}"
+        )
+        return 0
+    except steward_workflow.OverlapError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
+    except (
+        steward_workflow.StewardError,
+        prompt_workflow_sessions.ArchiveRootResolutionError,
+        OSError,
+        UnicodeDecodeError,
+    ) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+
+
+def _run_steward_evidence(
+    args: argparse.Namespace, steward_parser: argparse.ArgumentParser
+) -> int:
+    """Dispatch ``lrh steward evidence``; returns the exit code."""
+
+    single = args.folder is not None or args.branch is not None
+    if args.input is not None and (single or args.session_id or args.pr):
+        steward_parser.error(
+            "steward evidence: use either --input or --folder/--branch, not both"
+        )
+    try:
+        if args.input is not None:
+            if args.repository is not None:
+                raise steward_evidence.EvidenceError(
+                    "--repository applies to one session; put it in the input entry"
+                )
+            requests = steward_evidence.load_requests(args.input)
+            batch = True
+        else:
+            if not args.folder or not args.branch:
+                steward_parser.error(
+                    "steward evidence requires --folder and --branch, or --input"
+                )
+            if args.repository is not None:
+                steward_evidence.normalize_repository(args.repository)
+            requests = [
+                steward_evidence.EvidenceRequest(
+                    folder=args.folder,
+                    branch=args.branch,
+                    session_id=args.session_id,
+                    repository=args.repository,
+                    pr=args.pr,
+                )
+            ]
+            batch = False
+    except steward_evidence.EvidenceError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    results = steward_evidence.collect_batch(requests, fetch=args.fetch)
+    if args.format == "json":
+        print(steward_evidence.format_json(results if batch else results[0]))
+    else:
+        print(steward_evidence.format_text(results))
+    return 0
+
+
+def _run_steward_validate(args: argparse.Namespace) -> int:
+    """``lrh steward snapshot validate`` / ``threads validate``.
+
+    Returns 0 when the file is valid (warnings allowed), 1 when it has
+    errors, and 2 when it cannot be read or parsed.
+    """
+    path = Path(args.path).expanduser()
+    try:
+        if args.steward_command == "snapshot":
+            data = steward_snapshot.load_snapshot(path)
+            errors, warnings = steward_snapshot.validate_snapshot(data)
+        else:
+            data = steward_snapshot.load_threads(path)
+            errors, warnings = steward_snapshot.validate_threads(data)
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    if args.format == "json":
+        result = steward_snapshot.result_dict(args.path, errors, warnings)
+        print(json.dumps(result, indent=2))
+    else:
+        print(steward_snapshot.format_text(args.path, errors, warnings))
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

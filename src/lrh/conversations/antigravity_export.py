@@ -6,17 +6,21 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
 from lrh import prompt_workflow_sessions
-from lrh.conversations import export_manifest, sensitivity
+from lrh.conversations import export_manifest, sensitivity, source_identity
 
 DEFAULT_ADAPTER_NAME = "antigravity_transcript_jsonl"
 ANTIGRAVITY_ARCHIVE_SUBDIR = "antigravity"
 EXPORTS_SUBDIR = "exports"
+
+
+_COLLISION_MESSAGE = "transcript source and output path must refer to different files"
 
 
 class AntigravityExportError(ValueError):
@@ -50,7 +54,7 @@ def convert_antigravity_session(
         raise AntigravityExportError(f"transcript path is not a file: {path}")
 
     try:
-        raw_bytes = path.read_bytes()
+        raw_bytes, source_stat = source_identity.read_bytes_with_identity(path)
     except OSError as err:
         raise AntigravityExportError(f"could not read transcript file: {path}") from err
 
@@ -117,6 +121,7 @@ def convert_antigravity_session(
 
     manifest_obj = export_manifest.ConversationExportManifest(
         source_sha256=source_sha256,
+        source_byte_count=len(raw_bytes),
         exported_at=now_iso,
         transcript_statistics=stats,
         sensitivity_scan=scan_metadata,
@@ -136,12 +141,12 @@ def convert_antigravity_session(
 
     if output_path is not None:
         out = output_path.expanduser()
+        _reject_source_output_collision(path, out)
         if out.exists() and not force:
             raise FileExistsError(f"output path already exists: {out}")
         out.parent.mkdir(parents=True, exist_ok=True)
         try:
-            out.write_text(full_markdown, encoding="utf-8")
-            _chmod_private_file(out)
+            _write_private_text(out, full_markdown, source_stat=source_stat)
         except OSError as err:
             raise AntigravityExportError(
                 f"could not write output export file: {out}"
@@ -154,11 +159,49 @@ def convert_antigravity_session(
     )
 
 
-def _chmod_private_file(path: Path) -> None:
+def _reject_source_output_collision(source: Path, destination: Path) -> None:
+    message = _COLLISION_MESSAGE
+    if destination.exists():
+        try:
+            if source.samefile(destination):
+                raise AntigravityExportError(message)
+        except OSError:
+            pass
     try:
-        path.chmod(0o600)
+        same_path = source.resolve(strict=True) == destination.resolve(strict=False)
     except OSError:
-        pass
+        same_path = source.absolute() == destination.absolute()
+    if same_path:
+        raise AntigravityExportError(message)
+
+
+def _write_private_text(
+    path: Path, content: str, *, source_stat: os.stat_result
+) -> None:
+    """Write ``content`` to ``path`` (0600), never truncating the source read.
+
+    The path-based collision check is not atomic with the write, so identity is
+    re-checked on the opened descriptor before anything is truncated or
+    chmod-ed: opening without ``O_TRUNC`` leaves the source intact if a link to
+    it was created after the path check. ``source_stat`` is the identity of the
+    file the transcript was read from, so renaming or replacing the source
+    pathname after the read cannot defeat the comparison.
+    """
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        if os.path.samestat(os.fstat(fd), source_stat):
+            raise AntigravityExportError(_COLLISION_MESSAGE)
+        os.ftruncate(fd, 0)
+        fchmod = getattr(os, "fchmod", None)
+        if fchmod is not None:
+            try:
+                fchmod(fd, 0o600)
+            except OSError:
+                pass
+        with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as handle:
+            handle.write(content)
+    finally:
+        os.close(fd)
 
 
 def resolve_antigravity_archive_root(
@@ -360,7 +403,11 @@ def run_convert_antigravity_session_cli(
     else:
         try:
             archive_root = resolve_antigravity_archive_root(args.archive_root)
-        except (AntigravityExportError, OSError) as err:
+        except (
+            AntigravityExportError,
+            prompt_workflow_sessions.ArchiveRootResolutionError,
+            OSError,
+        ) as err:
             print(f"error: {err}", file=sys.stderr)
             return 1
         now_utc = datetime.now(timezone.utc)

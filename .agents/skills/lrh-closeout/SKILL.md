@@ -4,8 +4,9 @@ description: 'Automate the post-execution closeout workflow for an LRH session. 
   a PR URL, WI ID, WS ID, or auto-detected from in-progress execution records, the
   skill assesses all artifact states, resolves the session transcript, presents a
   full closeout plan at a human gate, executes confirmed actions (landing execution
-  records via lrh prompt update-execution, resolving work items, closing workstreams,
-  adopting proposals), validates, prompts for session reflection, and reports.
+  records via lrh prompt update-execution, or creating one directly as landed when
+  the PR has none, resolving work items, closing workstreams, adopting proposals),
+  validates, prompts for session reflection, and reports.
 
   '
 ---
@@ -48,13 +49,41 @@ Load this before running any step:
    condition → action), execution record update protocol (field values, valid
    transitions, `pending`/`none` conventions), WI resolution protocol
    (`mv` commands, frontmatter fields), WS closeout protocol, proposal
-   adoption protocol, and session-transcript resolution (host-id env var →
-   `list_sessions` → View > Copy URL, `claude-app:<host-uuid-stem>` format,
-   `pending`/`none` sentinels). Read this before Step 2 and Step 5.
+   adoption protocol, and session-transcript resolution (via
+   `/lrh-session-id-claude`: the current window through the
+   `current-claude-session-id` resolver, then `list_sessions` by PR, branch,
+   or title, then a user pick; `pending` on any resolver failure or missing
+   host id; `claude-app:<host-uuid-stem>` format, `pending`/`none`
+   sentinels). Read this before Step 2 and Step 5.
 
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 4 (confirm gate).
 
@@ -68,7 +97,15 @@ Locate the execution record for this WI:
 ```bash
 find project/executions/<WI-ID>/ -name "*.md" 2>/dev/null
 ```
-If found, read the `pr:` field for the PR URL. If not found, warn and ask.
+If found, read the `pr:` field for the PR URL. If not found, the WI may have
+been implemented without `/lrh-implement` (see "No execution record" in
+Step 2). Search for its merged PR and ask the user to confirm the URL:
+```bash
+gh pr list --state merged --search '"<WI-ID>"' --json number,title,url
+```
+If the user confirms a PR, continue to Step 2 with that URL and carry the WI
+ID forward as the attribution candidate. If there is no PR, warn and leave
+the WI for human resolution.
 
 **If a WS ID was provided:**
 Read the workstream file to find its `work_items:` list, then find execution
@@ -76,13 +113,17 @@ records for each WI as above.
 
 **If no argument was provided (auto-detect):**
 ```bash
-grep -rl '^status: in_progress' project/executions/ --include='*.md'
+git grep --untracked -l '^status: in_progress' -- 'project/executions/*.md'
 ```
 
 For each candidate returned, read its `pr:` field. If exactly one candidate
 has a non-empty `pr:` field, use it. If multiple candidates match, list them
 and ask the user to select one. If none has a `pr:` field, list all candidates
-and ask the user to identify the target.
+and ask the user to identify the target. If the search returns no candidates
+at all, there is nothing to detect from: ask the user for the merged PR URL,
+then continue as for a PR URL input. Name the detected target before
+continuing; if the user says the closeout is for a different PR, take its
+URL instead.
 
 ### Step 2 — Assess state → build closeout plan
 
@@ -101,17 +142,167 @@ gh pr view <pr-url> --json state,mergeCommit \
 **2. Execution record(s):**
 Find all execution records linked to this PR by `pr:` field:
 ```bash
-grep -rl "^pr: <pr-url>" project/executions/ --include='*.md'
+git grep --untracked -lE "^pr: *[\"']?<pr-url>[\"']? *$" -- 'project/executions/*.md'
 ```
-If no records are found (common when `/lrh-implement` left `pr:` blank), fall
-back to listing all in-progress records:
+Some records quote the value (`pr: "https://..."`), and the end anchor keeps
+`/pull/87` from matching `/pull/872`. Never use a bare `^pr: <pr-url>` match:
+it misses quoted records, and a missed record can lead the "No execution
+record" branch below to create a duplicate. This search uses `git grep` per
+`AGENTS.md`, with `--untracked` because `/lrh-land` creates its backfill
+record and runs closeout before committing it; a tracked-only search would
+miss that record. Step 1's auto-detect uses the same form so that a record
+created earlier in the session, but not yet committed, is still found.
+If no records are found (common when `/lrh-implement` left `pr:` blank), do
+not list every `in_progress` record: a repository can hold hundreds, and the
+user would have to reject each one to reach the "No execution record" branch
+below. Build a short candidate list instead.
+
+*PR attribution IDs.* Collect the `WI-*` and `WS-*` IDs mentioned in the
+PR's title, body, head branch, and commit messages, plus any WI ID carried
+forward from Step 1. Branch names are usually lowercase, so uppercase the
+branch and split it on `/` before matching:
 ```bash
-grep -rl '^status: in_progress' project/executions/ --include='*.md'
+gh pr view <pr-url> --json title,body,headRefName,commits \
+  --jq '[.title, (.body // ""), (.headRefName | ascii_upcase | gsub("/"; "\n")),
+         (.commits[] | .messageHeadline + "\n" + .messageBody)] | join("\n")' \
+  | grep -oE '\b(WI|WS)-[A-Z0-9-]*[A-Z0-9]\b' | sort -u
 ```
-Present the fallback candidates to the user and ask which one(s) belong to
-this PR. For each matched record: check `status:` field. See decision matrix
+Keep only IDs with a file under `project/work_items/` or
+`project/workstreams/`. A branch can add a suffix after the ID (e.g.
+`wi-foo-bar-fix`), so when an ID has no file, drop trailing `-SEGMENT`s
+until one matches or nothing is left. For a WS hit, its `work_items:` count
+too. The fallback below and the work-item attribution step further down both
+use this list.
+
+*Narrowed fallback.* Get the head branch's last segment as an execution-ID
+slug, and the PR's open-to-merge window (starting at its earliest commit
+when that predates the PR):
+```bash
+gh pr view <pr-url> --json headRefName,createdAt,mergedAt,commits \
+  --jq '{slug: (.headRefName | split("/") | last | ascii_upcase | gsub("[^A-Z0-9]+"; "_")),
+         start: ([.createdAt] + [.commits[].authoredDate] | min),
+         end: .mergedAt}'
+```
+Then print the fields to match for every tracked `in_progress` record. Use
+`git grep`, not `grep -r`: a filesystem search also reads untracked scratch
+files (and nested worktree checkouts), which would show up as candidates and
+inflate the left-out count below.
+```bash
+git grep -l '^status: in_progress' -- 'project/executions/*.md' | while read -r f; do
+  printf '%s\t' "$f"
+  awk 'NR>1 && /^---$/{exit} /^(execution_id|work_item|pr|created_at):/' "$f" | tr '\n' ' '
+  echo
+done
+```
+A record is a candidate when any of these holds:
+
+- Its `execution_id` contains `_<slug>`. This also catches the PR's side
+  records (`_SELFREVIEW`, `_REVIEW`, `_CONFIRM`), including a diff-mode
+  self-review record created before the PR opened. Skip this test when the
+  slug is short or generic (`FIX`, `MAIN`, an auto-generated worktree name),
+  since it would match unrelated records.
+- Its `work_item` is one of the PR attribution IDs (a WI ID, or a WI listed
+  by a WS hit).
+- Its `pr:` is blank or a placeholder (empty, `null`, `""`, `pending`,
+  `draft`) and its `created_at` falls between `start` and `end`. Compare
+  instants, not strings: `created_at` values carry mixed UTC offsets, and
+  `gh` reports UTC with a `Z` suffix.
+
+If there are candidates, present them with the test each one matched and
+ask which belong to this PR. If there are none, go straight to the "No
+execution record" branch below without asking. Either way, say how many
+other `in_progress` records were left out, and list all of them if the user
+asks; that full list is the old fallback, still available on request.
+
+For each matched record: check `status:` field. See decision matrix
 in `references/closeout-workflow.md` for `in_progress` / `landed` / missing
 actions.
+
+**No execution record.** If the quote-tolerant `pr:` search above found
+nothing, and the narrowed fallback is also empty, or the user says none of
+its candidates (nor of the full list, if they asked for it) belongs to this
+PR, the PR has no execution record at all. This is routine for a fix that
+went from edit to commit to PR to merge without `/lrh-implement`, which is
+what normally creates the record.
+Plan to create one directly as `landed` at Step 5; do not just warn and stop.
+
+**Inlined by `/lrh-land`:** do not plan a new record, and skip the
+work-item attribution step and creation fields below. `/lrh-land` Step 7's
+no-primary backfill path creates an `AD_HOC` record before it re-runs these
+assessment steps, and this step's `pr:` search then finds it as an ordinary
+`in_progress` record. Creating a record here as well would give the PR two.
+In `/lrh-land` Step 6's preview pass, show the row as "none — `/lrh-land`
+backfill `AD_HOC` record, created then landed", with the `agent` the backfill
+will record and its `session_transcript` resolved at Step 3. That way the
+values `/lrh-land` Step 7 later writes have been shown at its gate. A WI the
+PR may belong to stays unresolved on this path; note it as a pending offer.
+
+**Direct invocation only:**
+
+- **Work-item attribution.** A PR that skipped `/lrh-implement` can still
+  belong to a real work item, so look before defaulting to `AD_HOC`. Offer
+  the PR attribution IDs collected above; for a WS hit, offer its
+  `work_items:` as candidates. Default to `AD_HOC` when nothing matches.
+  The user makes the final choice at Step 4, so this is a suggestion, not
+  a decision. If the user picks a WI, the record goes in that WI's bucket and the WI, WS, and
+  proposal assessments below apply to it as usual. If it stays `AD_HOC`,
+  there is no WI to resolve.
+- **Creation fields.** Propose the values the Step 4 gate shows:
+  - `work_item`: the attribution above (`<WI-ID>` or `AD_HOC`).
+  - `slug`: lower-kebab from the PR title or head branch, e.g.
+    `audit-principle-13-wording`.
+  - `agent`: the backend that did the work, not necessarily the one running
+    closeout. Default to the current backend only if this session did the
+    work; otherwise ask.
+  - `instruction_source`: the WI path, or a short description such as
+    `Ad-hoc user request (no /lrh-implement run); see PR #N`.
+- **Prior run under this slug.** Run the pre-mint slug check for the
+  proposed `slug` and `work_item` now, so its result is in the plan the
+  Step 4 gate shows rather than discovered after it:
+  ```bash
+  lrh prompt check-execution --slug <slug> --work-item <WI-ID or AD_HOC> --project-root .
+  ```
+  Show the result under the new record's row: "no prior run", or the
+  matched `execution_id` and its status. A `failed`, `reverted`, or
+  `superseded` match (exit `0`) becomes the new record's `rerun_of`; show
+  that value. On exit `1` the output can list several matches at once,
+  local and remote together (each match line ends `source=local` or
+  `source=PR#<N>`). Classify every match before acting; never let one
+  unrelated match decide the slug while another still needs checking:
+  1. If any match has a `planned` or unrecognized status, or the output says
+     "BLOCKING (unresolved recency)" (a missing or malformed `created_at`):
+     stop and ask the user to reconcile that record first. Do not adopt it
+     as this PR's record, since `lrh prompt update-execution` only moves
+     `in_progress` to `landed`, and do not create a new record around it.
+  2. For every `landed` or `in_progress` match with `source=PR#<N>`: the
+     record lives only on another open PR's head, so this checkout cannot
+     land it. First confirm the checkout contains this PR's merge, since a
+     local copy of a record always hides the remote copy at the same path:
+     if `git merge-base --is-ancestor <merge-commit-sha> HEAD` fails,
+     update the checkout and re-run Step 2. Then read each remote record's
+     `pr:`:
+     ```bash
+     git fetch origin refs/pull/<N>/head
+     git show FETCH_HEAD:<path> | grep -m1 '^pr:'
+     ```
+     If any names this PR, that PR #N is most likely a pending closeout PR
+     for this one: stop and report it, rather than creating a second
+     record. A remote match whose `pr:` names other work is never this
+     PR's record and needs no question.
+  3. For every `landed` or `in_progress` match with `source=local`: it may
+     be this PR's own record that the searches above missed (for example a
+     `landed` record with a blank `pr:`). Show each one and ask the user
+     whether it is. If one is, treat it as a matched record (land it if
+     `in_progress`, skip it if already `landed`) instead of creating one.
+  4. Only when no match belongs to this PR: propose a distinct slug and
+     re-run the check.
+
+  Exit `2` or `3` means the check did not run: report it and do not read it
+  as "no prior run". Step 5 always re-runs this check on the confirmed
+  `slug` and `work_item`, and re-asks if the result changed.
+
+See `references/closeout-workflow.md`'s "Creating a record when none exists"
+section.
 
 **3. Work item(s):**
 ```bash
@@ -147,6 +338,7 @@ Present the full plan as a table:
 |---|---|---|
 | PR #N | MERGED, commit `<sha>` | record commit |
 | Execution record `<id>` | `in_progress` | update to `landed` |
+| Execution record | none — no record exists for this PR | create new `<WI-ID or AD_HOC>` record directly as `landed` |
 | WI `<WI-ID>` | in `proposed/` | resolve and move |
 | WS `<WS-ID>` | in `proposed/`, 1/2 WIs resolved | skip — not all WIs resolved |
 | WS `<WS-ID>` | in `active/`, all WIs resolved | offer closeout — exit criteria confirmation required |
@@ -162,6 +354,12 @@ would misattribute provenance on whichever records don't share that backend.
 Repeat the branch-and-resolve procedure below once per matched record, keyed
 off that record's own `agent` field, and keep each record's resolved value
 separate for Step 5.
+
+A record Step 2 plans to **create** (no execution record), or the
+`/lrh-land` backfill record its preview row names, has no file yet;
+resolve its value the same way, keyed off the `agent` proposed in Step 2.
+For a Claude.app agent, use path 1 only if this window did the work;
+otherwise use path 2 (by PR) or path 3.
 
 **First, branch on the execution record's `agent`** — the pointer scheme is
 backend-specific, and running closeout from Claude must not associate the
@@ -189,49 +387,46 @@ For a Claude.app session the canonical stored value is
 `local_` stripped), not the child SDK id that names the JSONL file. Do **not**
 use JSONL-filename auto-detection: on Claude.app sessions it returns the child
 id, which differs from the host id on resumed/continued sessions and produces
-a pointer that session-management tools cannot resolve. Resolve in this order,
-stopping at the first that yields a confident value:
+a pointer that session-management tools cannot resolve.
 
-1. **Same session — env var (preferred).** Read the host id directly:
+**Resolve it with `/lrh-session-id-claude`.** That skill owns the
+resolution order, so it is not restated here. In summary:
 
-   ```bash
-   echo "$CLAUDE_CODE_HOST_SESSION_ID"   # e.g. local_4c3d03d6-...
-   ```
+1. **Same session — current window.** With no argument, the skill runs
+   `lrh conversation current-claude-session-id` (reading
+   `CLAUDE_CODE_HOST_SESSION_ID` directly only when the installed CLI lacks
+   that subcommand) and reports the pointer with the session's title and
+   branch from `get_session` (`"self"`).
 
-   Strip the `local_` prefix and propose `claude-app:<host-uuid-stem>`.
+   **Confirm before storing — the host id tracks the *current* window.**
+   On a long, resumed, or forked session it can differ from the session that
+   actually authored the work. Show the reported pointer, title, and branch
+   and ask, e.g. "In-session host id is `claude-app:<stem>` (session
+   "<title>", branch `<branch>`). Is this the session for this work?" If the
+   user says no, continue to path 2 or 3. When they confirm, store it.
 
-   **Confirm before storing — the env var tracks the *current* window.**
-   `CLAUDE_CODE_HOST_SESSION_ID` reflects the session window you are in right
-   now, and the host id **rotates when a session is resumed or continued**.
-   On a long or resumed session it can therefore differ from the session that
-   actually authored the work. So: show the value and ask the user to confirm
-   it, e.g. "In-session host id is `claude-app:<stem>` — is this the session
-   for this work?" If the user's **View > Copy URL** disagrees with the env
-   var, the browser URL wins (case 3). When they agree, store the env-var
-   value.
-
-   **This is the only path that may also capture a child-id alias.** Once
-   confirmed, `$CLAUDE_CODE_SESSION_ID` (still set in this same window) names
-   the same session as the confirmed host id — pair them in
-   `project/sessions/index.jsonl` at Step 5. Paths 2 and 3 below resolve a
-   host id belonging to a *different* window than the one running closeout
-   right now, so this pairing must not be made there — see
+   **This is the only path that may also capture a child-id alias.** The
+   skill reports the alias as *pairable* only here; pair it with the
+   confirmed host id in `project/sessions/index.jsonl` at Step 5. Paths 2 and
+   3 below resolve a host id belonging to a *different* window than the one
+   running closeout right now, so this pairing must not be made there — see
    `references/closeout-workflow.md`'s "Session identity capture" section.
 
-2. **Cross-session — `list_sessions` by PR number.** When closing out on
-   `main` after merge from a *different* session than the one that did the
-   work, the env var is not the right session. Use the session-management
-   `list_sessions` tool and match the target session by its `prNumber`
-   (it returns other sessions with `sessionId`, `prNumber`, `branch`); take
-   that session's `sessionId` (host id), strip `local_`, and store
-   `claude-app:<host-uuid-stem>`. Confirm the match with the user if more than
-   one session references the PR.
+2. **Cross-session — by PR number, then branch or title.** When closing
+   out on `main` after merge from a *different* session than the one that
+   did the work, run `/lrh-session-id-claude <pr-url>`. It matches the
+   session by `prNumber` via `list_sessions`, falls back to the PR's head
+   branch and then its title, and asks the user to pick when several
+   sessions match.
 
-3. **Manual — View > Copy URL.** If neither above yields a confident id, ask:
-   "Paste View > Copy URL for the session (e.g. `local_6f9b846e-...` from
-   `claude.ai/.../local_<uuid>`), or confirm `none`/`pending`." Store the
-   pasted id as `claude-app:<uuid>` (strip any `local_` prefix; UUID stem
-   only). The browser URL is authoritative over the env var when they differ.
+3. **Manual — pick from the session list.** If neither path yields a
+   confident id, the skill lists candidates (title, branch, PR, last
+   activity; archived sessions too when needed, plus the current session
+   from `get_session`, since `list_sessions` excludes it) and the user picks
+   one, or confirms `none`/`pending`. The Claude desktop app no longer
+   exposes View > Copy URL, so there is no browser URL to paste; a
+   `local_<uuid>` the user already has is accepted as the skill's argument.
+   A session picked this way never gets a child-id alias.
 
 4. **Sentinels — `none` vs `pending` (distinct, not interchangeable).**
    - `none`: the backend produced **no retrievable transcript** (e.g. a
@@ -245,8 +440,34 @@ stopping at the first that yields a confident value:
    work. See the 2026-07-23 "Backend-Agnostic Session Pointer Grammar"
    decision-log entry and `project/executions/README.md`.
 
+If `/lrh-session-id-claude` reports `session_transcript: pending` (the
+resolver failed, or no host id was available), keep `pending` for that
+record rather than guessing.
+
+**If `/lrh-session-id-claude` is not installed**, run the same resolver
+inline under the same restricted rule, never a bare env-var read:
+`lrh conversation current-claude-session-id --format json`, falling back to
+`$CLAUDE_CODE_HOST_SESSION_ID` only when the subcommand is unavailable
+(`lrh` not found, or `lrh` reports it as an invalid choice). Any other
+failure, or a `null` `session_transcript`, means `pending`.
+
 ### Step 4 — Confirm gate (human gate)
 
+**When inlined by `/lrh-land` Step 6/7 with a preview already presented:**
+do not ask this gate's question again merely because this step was reached.
+Compare the live assessment above against the preview `/lrh-land` Step 6
+already showed the human and got a reply to. If there is no material
+divergence (same resolution text, same WS exit-criteria answer, no newly
+appeared execution record, no WI/WS state change — a differing merge-commit
+SHA alone is never material, since the preview always expected it to be
+filled in after merge), that upstream approval satisfies this gate
+(`DEC-SINGLE-ASK-RUN-GATES`); continue to Step 5 without a second live
+reply. If any material field differs, ask this gate live with a structured
+diff, exactly as below. This special path applies only when `/lrh-land`
+provided a preview; direct `/lrh-closeout` invocation always uses the
+normal live gate below.
+
+<!-- GATE-DEFINITION -->
 Before touching any files, show the user:
 
 - PR URL, state (`MERGED`), and commit SHA
@@ -256,6 +477,18 @@ Before touching any files, show the user:
   Step 3 resolves a value per record (Step 5 writes each to its own
   record), so showing only one here would let the user confirm without
   ever seeing what gets written to the others.
+- For a record to be **created** because none exists (Step 2's "No
+  execution record"): the user is confirming record creation, not a status
+  change, so show the fields `/lrh-implement` Step 9 would have set:
+  `work_item` (`<WI-ID>` or `AD_HOC`), `slug`, `agent`,
+  `instruction_source`, `session_transcript`, and `status: landed` with the
+  `pr` and `commit` above. Then ask the attribution question directly, even
+  when the default is `AD_HOC`: "No execution record exists for this PR.
+  Does it belong to a work item (candidates: `<IDs from Step 2, or none
+  found>`), or should the record go in `AD_HOC`?" If the user names a WI,
+  set `instruction_source` to its path, re-run Step 2's WI, WS, and
+  proposal assessments for it, ask for its `resolution:` text (below), and
+  show the revised plan before final confirmation.
 - For any WI being resolved: the `resolution:` text to be written. If the
   user has not already stated it, ask: "What should the `resolution:` note
   say for `<WI-ID>`?" (one-line summary; e.g., `"Implemented and merged in PR #342 (commit abc1234)"`)
@@ -280,6 +513,7 @@ the revised plan before asking for final confirmation.
 **Wait for explicit confirmation before touching any files.** If the user
 redirects, updates the resolution text, or asks to skip an action, adjust the
 plan and show it again.
+<!-- /GATE-DEFINITION -->
 
 ### Step 5 — Execute confirmed actions
 
@@ -309,6 +543,74 @@ fields in-place, and prints `updated: <path>` on success.
 See `references/closeout-workflow.md` for valid field values and the
 `session_transcript:` `pending` convention.
 
+**New execution record** (if Step 2 found none and the user confirmed
+creating one):
+
+Do **not** use `lrh prompt update-execution` here: it only moves an existing
+`in_progress` record to `landed` and errors when there is no record. Check
+the confirmed slug for a prior record, mint a prompt ID in the confirmed
+bucket, check it, then create the record already landed in one call:
+
+```bash
+lrh prompt check-execution --slug <slug> --work-item <WI-ID or AD_HOC> --project-root .
+lrh prompt label --work-item <WI-ID or AD_HOC> --slug <slug> --project-root .
+lrh prompt check-execution --prompt-id "<prompt-id>" --project-root .
+lrh prompt record-execution \
+  --prompt-id "<prompt-id>" \
+  --work-item <WI-ID or AD_HOC> \
+  --slug <slug> \
+  --status landed \
+  --pr <pr-url> \
+  --commit <merge-commit-sha> \
+  --agent <agent> \
+  --instruction-source "<instruction-source>" \
+  --session-transcript <this-record's-resolved-value-from-step-3> \
+  --project-root .
+```
+
+Run the slug check before `lrh prompt label`: `label` mints a fresh
+timestamped ID every call, so the `--prompt-id` check after it can only
+catch an ID collision, never an earlier run under the same slug
+(`DEC-PRE-MINT-SLUG-IDEMPOTENCE-DEFAULT`). The slug check searches the
+checkout and open PRs. Step 2 already ran it and the plan showed its
+result; this run confirms that result still holds for the confirmed `slug`
+and `work_item`:
+
+- Same result as the plan showed: proceed. For a `failed`, `reverted`, or
+  `superseded` match, add `--rerun-of <its execution_id>` to
+  `record-execution`, as shown at the gate.
+- A different result (the user changed `slug` or `work_item` at Step 4, or
+  a record appeared since Step 2): stop, show the new result and the
+  `rerun_of` value it implies, and re-ask before creating the record. Handle
+  an exit `1` the way Step 2's "Prior run under this slug" does, checking
+  every match: a `planned`, unrecognized, or unresolved-recency match stops
+  for the user to reconcile it, and is never adopted or built around; any
+  `landed` or `in_progress` match with `source=PR#<N>` whose `pr:` names
+  this PR stops as a pending closeout PR; any such match with
+  `source=local` is this PR's record if the user says so. Pick a distinct
+  slug and re-confirm only when no match belongs to this PR.
+- `2` (usage error) or `3` (the check itself failed): stop and report. Do not
+  read either as "no prior record".
+
+For the `--prompt-id` check, the expected result is exit 1 with "No execution
+records found for prompt_id." — that is the go-ahead, not an error. Any other
+result (exit 0 with a record listed, or another failure): stop and report
+rather than creating a second record. Step 2's `pr:` search is the main
+duplicate guard; the slug check covers an earlier run under the same slug,
+and the `--prompt-id` check a prompt-ID collision. `record-execution` prints the new file's path. Replace
+its `TODO` body sections with an after-the-fact account:
+
+- `# Summary`: what the PR changed, in one or two sentences.
+- `# Result`: that the work was done without `/lrh-implement`, so this record
+  was created at closeout; the PR and merge commit; and the attribution
+  decision from Step 4 (the WI chosen, or `AD_HOC` and why).
+- `# Validation`: checks known to have run (PR CI, local runs named in the PR),
+  or "not recorded" when unknown. Do not invent results.
+- `# Follow-up`: deferred work, or "None".
+
+The new record then gets the same session identity capture as any other
+record, below.
+
 **Session identity capture** (only for records where Step 3's Claude.app
 branch — paths 1, 2, or 3 — resolved a confirmed host-uuid-stem; the
 host-to-PR association is worth recording for any of those three paths):
@@ -316,10 +618,21 @@ host-to-PR association is worth recording for any of those three paths):
 ```bash
 lrh prompt record-session-alias \
   --host-id <host-uuid-stem-confirmed-in-step-3> \
-  --child-id "$CLAUDE_CODE_SESSION_ID" \
+  --child-id <child-id-reported-as-pairable-in-step-3> \
+  --title "<title-from-step-3>" \
+  --branch <pr-head-branch> \
   --pr <pr-url> \
   --project-root .
 ```
+
+Take `--title` from what `/lrh-session-id-claude` reported at Step 3, and
+`--branch` from the PR's head branch (`gh pr view <pr-url> --json
+headRefName`), not from the app-recorded branch, which can be stale when a
+session switched branches inside its worktree. Omit `--title` when it was
+reported unavailable. (The index's `title` and `branch` are
+latest-value-wins; passing them here is what keeps sessions first indexed at
+closeout from having none, and using the PR's head branch keeps closeout
+from overwriting a correct branch with a stale one.)
 
 **Skip this step entirely** for records resolved via Step 3's `codex_app`,
 `codex_cloud`, `manual`, or other-non-Claude-backend branches. The
@@ -333,11 +646,12 @@ resolve. There is no analogous alias mechanism for non-Claude backends; do
 not pass any non-Claude-backend pointer value as `--host-id`.
 
 **Omit `--child-id` entirely** (do not pass the flag) for records resolved
-via path 2 (`list_sessions` by PR) or path 3 (pasted URL) — pairing a
-cross-session host id with the *current* window's child id would record a
-false alias. The command and its underlying merge both treat a missing
-child id as "nothing to add here," not as an error, so the host id and PR
-are still captured on those paths; only the alias is withheld. See
+via path 2 (`list_sessions` by PR) or path 3 (picked from the session
+list) — pairing a cross-session host id with the *current* window's child
+id would record a false alias. The command and its underlying merge both
+treat a missing child id as "nothing to add here," not as an error, so the
+host id and PR are still captured on those paths; only the alias is
+withheld. See
 `references/closeout-workflow.md`'s "Session identity capture" section.
 
 **Work items** (for each WI marked `resolve and move`):
@@ -345,6 +659,16 @@ are still captured on those paths; only the alias is withheld. See
 Edit the frontmatter in-place:
 - `status: proposed` → `status: resolved`
 - `resolution:` → set to the confirmed resolution text
+
+**Always quote free-text frontmatter scalar values when writing
+`resolution:`.** Never write bare prose directly after `key:` — an
+unquoted colon (e.g. `resolution: Fixed X: did Y`) or an unquoted ` #`
+(e.g. `resolution: Implemented in PR #614`) changes meaning or truncates
+silently under real YAML. Wrap the value in quotes instead, e.g.
+`resolution: 'Implemented and merged in PR #614'`. `lrh validate`'s
+`FRONTMATTER_LINT_UNSAFE_SCALAR` warning catches this after the fact
+(`WI-FRONTMATTER-MIGRATION-LINT-GUARD`), but writing it quoted the first
+time avoids the warning entirely.
 
 Then move the file:
 ```bash
@@ -454,6 +778,9 @@ git add -p   # or stage specific files
 git commit -m "chore(closeout): <summary of actions> (PR #N)"
 ```
 
+`git add -p` never stages untracked files. Stage a record created at Step 5
+(and any moved WI, WS, or proposal file) by explicit path.
+
 Report to the user:
 
 - Each action taken (file edited, file moved, validation result)
@@ -463,9 +790,9 @@ Report to the user:
 - If any `session_transcript` is still `pending`: remind the user to update it
   with the durable pointer for that record's own backend before archiving the
   session. For Claude.app records, that pointer is `claude-app:<host-uuid-stem>`
-  (from `$CLAUDE_CODE_HOST_SESSION_ID` or View > Copy URL, with `local_`
-  stripped). For Codex app or Codex Cloud records, use the corresponding
-  `codex-app:` or `codex-cloud:` pointer when available. Do **not** add this
+  (from `/lrh-session-id-claude`, with `local_` stripped). For Codex
+  app or Codex Cloud records, use the corresponding `codex-app:` or
+  `codex-cloud:` pointer when available. Do **not** add this
   reminder for `none` — that value is terminal.
 - Offer the backend-appropriate local transcript archival/export workflow when
   one is available.
@@ -495,6 +822,10 @@ Before reporting completion, verify:
 - [ ] Decision matrix applied to all discovered artifacts
 - [ ] Session transcript value resolved (or `pending` confirmed)
 - [ ] User confirmed at Step 4 before any files were touched
+- [ ] If no execution record existed: the user answered the WI/`AD_HOC`
+      attribution question at Step 4, and the record was created with one
+      `lrh prompt record-execution --status landed` call (not
+      `update-execution`; never when inlined by `/lrh-land`)
 - [ ] Each file read before editing; no partial edits
 - [ ] `lrh sessions closeout-sync --project-root .` ran after confirmed
       actions and before validation, or an explicit user-approved dry-run/skip

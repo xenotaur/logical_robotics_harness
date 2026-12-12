@@ -1,0 +1,351 @@
+# `lrh steward`
+
+`lrh steward` owns the session steward's store: its run records, their
+leases, and the run-tagged rows in the shared inbox and close log. It also
+gathers read-only evidence about individual sessions (`evidence`). The
+steward skills read and write the store only through these commands, so
+nothing in it is hand-edited. See `PROP-LRH-SESSION-STEWARD` for the design
+and `WS-LRH-SESSION-STEWARD` for the build order.
+
+The CLI only reads and writes files. It never calls the Claude desktop app's
+session tools; the skills do that.
+
+## Subcommands
+
+```bash
+lrh steward init [options]
+lrh steward start --scope KIND:VALUE [--scope ...] --steward-session ID [options]
+lrh steward status [--session ID] [--folder PATH] [--repository NAME] [options]
+lrh steward renew RUN_ID [options]
+lrh steward handover RUN_ID --handoff-file PATH [--successor RUN_ID] [options]
+lrh steward inbox add --run RUN_ID --destination D --summary TEXT --source TEXT [options]
+lrh steward log append --run RUN_ID --session TEXT [options]
+lrh steward evidence --folder PATH --branch NAME [options]
+lrh steward evidence --input FILE [options]
+lrh steward snapshot validate PATH [--format text|json]
+lrh steward threads validate PATH [--format text|json]
+```
+
+| Subcommand | Behavior |
+|---|---|
+| `init` | Creates the store, or adopts an existing one without changing any file in it. |
+| `start` | Opens a run over one or more scopes. Refuses an equal-specificity overlap with an active run unless `--allow-overlap` is given. |
+| `status` | Read-only. Lists active, stale and closed runs and, given a target, which run owns it. |
+| `renew` | Renews an open run's lease by setting `heartbeat_at` to now. |
+| `handover` | Closes a run, writes its handoff section, and links the successor both ways. |
+| `inbox add` | Allocates the next `INBOX-NNN` from `next_id` and appends a run-tagged row. |
+| `log append` | Appends one run-tagged row to the append-only close log. |
+| `evidence` | Read-only. Reports a session's repository, PR, merge state, execution records, worktree dirt and whether its branch is on the default branch. Does not touch the store. |
+| `snapshot validate` | Read-only. Checks a steward snapshot JSON file against schema v1. |
+| `threads validate` | Read-only. Checks a `threads.yaml` thread map. |
+
+Every subcommand except `evidence`, `snapshot validate` and `threads
+validate` takes these options (`evidence` takes only `--format`; the two
+validators take a path and `--format` only):
+
+| Option | Behavior |
+|---|---|
+| `--archive-root` | Session archive root. The store is `<archive-root>/claude/triage/`. Default: `$LRH_SESSION_ARCHIVE_ROOT`, else `~/.local/share/lrh/session-archive` (the same resolution as `lrh sessions`). Tests and dry runs should point this at a temporary directory. |
+| `--format` | `text` (default) or `json`. JSON goes to stdout; errors go to stderr only. |
+
+Exit codes: `0` on success, `1` when `start` refuses an overlap or `renew`
+refuses a run whose scope was taken over, `2` for any other error (no store,
+unknown or closed run, bad scope, non-positive `--stale-hours`, malformed
+file, missing subcommand).
+
+## Store layout
+
+```text
+<archive-root>/claude/triage/
+  runs/<run-id>.md        one record per run (CLI-owned frontmatter)
+  inbox.md                shared inbox; frontmatter holds next_id
+  session-close-log.md    append-only close log
+  snapshots/  digests/  rescued/
+```
+
+Other files already in the store, such as a pilot `controller.md`, `tools/`
+or dated folders, are left untouched and reported by `init` under
+`left untouched` (`other` in JSON).
+
+Commands that write to the store (`init`, `start`, `renew`, `handover`,
+`inbox add`, `log append`) hold an advisory lock on `.steward.lock` in the
+store where the platform supports one, and every write is atomic. `init`
+holds it while it checks for and creates `inbox.md` and
+`session-close-log.md`, so two `init` runs, or an `init` racing an append,
+can't replace a file that already has rows. Filesystem and decoding errors
+(an unwritable archive root, a file that isn't UTF-8) are reported as
+`error: ...` with exit `2`.
+
+## `init`
+
+Creates `claude/triage/`, `runs/`, `snapshots/`, `digests/`, `rescued/`,
+`inbox.md` (with `next_id: INBOX-001`) and `session-close-log.md`, each only
+if missing. An existing file is never rewritten or reformatted. It is
+reported as adopted. Running `init` twice is safe; the second run creates
+nothing.
+
+JSON fields: `store`, `created`, `adopted`, `other`.
+
+## `start`
+
+| Option | Behavior |
+|---|---|
+| `--scope KIND:VALUE` | Repeatable. `KIND` is `session`, `folder`, `repository` or `machine`. Folder values are made absolute and normalized. |
+| `--steward-session` | Id of the session running this steward run. |
+| `--predecessor RUN_ID` | The run this one continues. Refused if that run already has a successor or another run already continues it. If it is closed, it gets this run as its successor; if it is still open, `handover` links this run when it closes it. |
+| `--allow-overlap` | Open the run even when an active run already holds one of the same scopes. A warning goes to stderr. |
+| `--stale-hours` | Lease age after which a run stops counting as active when checking overlaps (default `24`). |
+
+The run id is the UTC start time plus a random suffix, such as
+`20261205T120000Z-3fa9`, so ids sort by start time. The record's
+frontmatter holds `run_id`, `steward_session`, `scope` (a list of
+`{kind, value}`), `status` (`active` or `closed`), `started_at`,
+`heartbeat_at`, `closed_at`, `predecessor` and `successor`, all as UTC
+timestamps or ids. The body has `## Notes` (free for the steward) and
+`## Handoff` (written by `handover`).
+
+An overlap means an active run already has a scope entry of the same kind
+and value. All `machine` entries count as the same target whatever their
+value, since the store belongs to one machine. A more specific scope inside
+a broader one, such as a session inside a folder run, is not an overlap.
+
+## `status`
+
+| Option | Behavior |
+|---|---|
+| `--session`, `--folder`, `--repository` | Describe a session to resolve ownership for. Give any combination. |
+| `--stale-hours` | Lease age after which an open run is reported as `stale` (default `24`). |
+
+Each run is reported as `active`, `stale` (open, but its `heartbeat_at` is
+older than the threshold) or `closed`. Stale and closed runs own nothing.
+
+**Ownership.** Among active runs whose scope matches the target, the most
+specific one owns it:
+
+1. `session` (the exact session id),
+2. `folder` (the target folder, or any folder under it; a deeper folder
+   beats a shallower one),
+3. `repository` (the exact repository name),
+4. `machine` (covers every session on the machine).
+
+If two or more runs tie at the most specific level, no run owns the target
+and the tie is reported as a conflict. Matching runs at a broader level are
+listed as delegating: they must leave that session to the owner.
+
+JSON fields: `store`, `now`, `stale_hours`, `counts` (`active`, `stale`,
+`closed`), `runs` (each with its frontmatter plus `state` and `path`), and
+`resolution` (`target`, `owner`, `owner_scope`, `conflict`, `delegating`),
+which is `null` when no target was given.
+
+## `renew`
+
+Sets an open run's `heartbeat_at` to now. A steward renews its lease while
+it works; a run that stops renewing goes stale after `--stale-hours`
+(default `24`) and another steward can take over its scope. A closed run
+can't be renewed. A stale run can't be renewed once an active run has taken
+over one of its scopes (exit `1`), since reviving it would tie with that
+run.
+
+## `handover`
+
+| Option | Behavior |
+|---|---|
+| `--handoff-file` | Markdown for the handoff: what's in flight, linked sessions, last questions asked. |
+| `--successor RUN_ID` | The run taking over. Its `predecessor` is set to this run. It is refused if that run already has a different predecessor, if another run was already started with `--predecessor` pointing at this run, if it is closed, or if it comes earlier in this run's handover chain (which would make a cycle). Without it, that run, if any, is linked as the successor. |
+
+Sets `status: closed` and `closed_at`, replaces the `## Handoff` section with
+the file's contents, and records the successor. Handing over an already
+closed run is an error.
+
+## `inbox add`
+
+| Option | Behavior |
+|---|---|
+| `--run` | Run id the row is tagged with. The run must exist and be open. |
+| `--destination` | Where the item should end up, such as `lrh-wi`, `cleanup` or `decision`. |
+| `--summary` | The item and its evidence. |
+| `--source` | Where it came from, such as a session. |
+| `--where` | Optional pointer (default empty). |
+| `--status` | Item status (default `open`). |
+
+Reads `next_id: INBOX-NNN` from the frontmatter, uses it as the new item's
+id, and increments it, keeping its zero padding. The row is appended to the
+end of the first table whose first column is `ID`. Columns are matched by
+header name (`ID`, `Status`, `Destination`, `Item...`, `Source`, `Where`,
+`Run`). If the table has no `Run` column, the run tag `` (run `<id>`) `` is
+added to the `Source` cell instead; the header is never rewritten. Only the
+`next_id` line and the new row change. The file keeps its permission bits
+and its line endings (LF or CRLF).
+
+JSON fields: `inbox_id`, `next_id`, `path`.
+
+## `log append`
+
+| Option | Behavior |
+|---|---|
+| `--run` | Run id the row is tagged with. The run must exist and be open. |
+| `--session` | The session's title and id. |
+| `--date` | Row date (default: today, UTC). |
+| `--verdict`, `--inbox-items`, `--export`, `--worktree-removed`, `--archived` | The other columns (default empty). |
+
+Appends one row to the end of the first table whose first column is `Date`,
+matching columns by header name. If the table has no `Run` column, the run
+tag goes in the `Session` cell. Earlier rows are never edited.
+
+JSON fields: `path`, `row`.
+
+## `evidence`
+
+Gathers the mechanical facts a steward needs to triage a session, without
+waking it. The session list (folder, branch) comes from the desktop app's
+session tools, which only skills can call, so the skill passes the values in.
+
+| Option | Behavior |
+|---|---|
+| `--folder`, `--branch` | The session's working folder and branch (single-session mode). |
+| `--session-id` | Optional id echoed in the result. |
+| `--repository OWNER/NAME` | Overrides, or supplies, the repository the folder's `origin` resolves to. A mismatch with the folder's origin is reported (`repository.mismatch`), not silently resolved. |
+| `--pr URL` | Use this PR instead of matching by head branch. Refused (`pr.status: refused`, `reason: pr_repository_mismatch`) unless both the requested URL and the URL gh returns for it are in the resolved repository (a returned URL elsewhere also records a `repository_redirect` error); a different head branch is flagged (`head_mismatch`). |
+| `--input FILE` | Batch mode: a JSON list of `{"session_id", "folder", "branch"}` objects (optionally `repository` and `pr`). Prints one JSON array. Not combinable with `--folder`, `--branch`, `--session-id`, `--pr` or `--repository`. |
+| `--fetch` / `--no-fetch` | Whether to fetch `origin` before reading the default branch (default: fetch). |
+| `--format` | `text` (default) or `json`. |
+
+What it checks, in order:
+
+1. **Folder.** `folder_status` is `ok`, `folder_missing` or
+   `not_a_git_repo`. Without a git folder the git-based sections are
+   `not_checked`, but `--repository` still lets the PR be matched.
+2. **Repository.** The raw `remote.origin.url` (not `git remote get-url`,
+   so `insteadOf` rewrites don't change the answer), normalized from GitHub
+   HTTPS or SSH form to `owner/name`. `origin_status` is `ok`, `no_origin`
+   or `non_github_remote`; no repository is guessed.
+3. **PR.** `gh pr list --repo <owner/name> --head <branch> --state all`.
+   Only PRs whose URL is in that repository and whose head is that branch
+   count, so a PR with the same number in another repository can never
+   match. If gh returns PRs only from another repository (for example after
+   a rename or transfer), nothing matches and a `repository_redirect` error
+   explains why. `pr.status` is `matched`, `no_pr`, `ambiguous_pr` (with
+   `candidates`), `refused`, `not_checked` or `error`.
+4. **Execution records.** On `origin/<default>`, not the working tree:
+   records under the repository root's `project/executions/` (also when the
+   folder is a subdirectory) whose frontmatter `pr:` equals the matched PR's
+   URL, quoted or not, with their `status`. `records.status` is `ok`,
+   `no_pr` (no single matched PR: `no_pr`, `ambiguous_pr`, `refused` or
+   `error`), `not_lrh_project` (no `project/executions/`) or
+   `default_branch_unknown`.
+5. **Worktree.** Counts of modified and untracked paths, the current branch,
+   and `on_branch` (whether the worktree is still on the reported branch).
+6. **Branch content.** The branch tip (local branch, else
+   `origin/<branch>`; `branch_missing` if neither exists) compared with
+   `origin/<default>` by patch id (`git cherry`): `unique_commits`.
+
+The default branch is `origin/HEAD`, falling back to `origin/main` and then
+`origin/master`.
+
+### Merged-PR coverage
+
+Squash merges change patch ids, so a squash-merged branch still shows unique
+commits. A merged PR can override that, but only for the revision it
+merged. `covered_by_merged_pr` is true only when all of these hold:
+
+- exactly one PR matched (else `coverage_reason: no_unique_pr`) and it is
+  merged (else `not_merged`);
+- its merge commit is in the local clone (else
+  `merge_commit_missing_locally`, typical under `--no-fetch`) and reachable
+  from `origin/<default>` (else `merged_into_other_branch`);
+- its head as merged is in the local clone (else
+  `merged_head_missing_locally`) and the branch tip has no commits after it
+  (else `commits_after_merged_head`).
+
+`on_default_branch` is true when the branch is covered. Otherwise it is
+false when `unique_commits` is above 0. When `unique_commits` is 0 it depends
+on the merge check, because `git cherry` skips merge commits: each merge
+commit on the branch is re-run with `git merge-tree --write-tree` and its
+recorded tree compared with the result. If every merge reproduces
+(`merge_check: clean`, or `no_merges`), `on_default_branch` is true. If any
+merge carries its own changes, had a conflict, or has more than two parents
+(`merge_check: unverified`, listed in `unverified_merges`), it is null:
+unknown, never true. `merge_check` is `not_needed` when the check didn't run.
+A branch that gained commits after its PR merged, or whose PR merged into
+another branch, is never reported as on the default branch.
+
+### Side effects
+
+Evidence never changes the inspected checkout's working tree, index or
+branches. Every git call sets `GIT_OPTIONAL_LOCKS=0` and
+`GIT_TERMINAL_PROMPT=0`, and, unless you set `GIT_SSH_COMMAND` or
+`GIT_SSH` yourself, `GIT_SSH_COMMAND="ssh -o BatchMode=yes"` so ssh never
+prompts. Status runs as `git --no-optional-locks
+status`. The fetch runs as `git fetch --no-auto-maintenance
+--no-write-commit-graph --no-write-fetch-head --no-tags --no-prune
+--recurse-submodules=no --refmap= origin
++refs/heads/*:refs/remotes/origin/*`: the empty refmap ignores the
+repository's own `remote.origin.fetch` mappings, so it moves only
+`refs/remotes/origin/*` refs and writes the fetched objects, and nothing
+else. `--no-fetch` skips it; the result's `fetched` field says whether it
+ran. The merge check writes its trees to a throwaway object directory, so
+the inspected repository gains no objects, with `GIT_NO_LAZY_FETCH=1` so a
+partial clone never fetches missing blobs.
+
+### Errors and exit codes
+
+A failure on one session (gh authentication, network, a git error) is
+recorded in that session's `errors` list as `{step, category, message}` and
+never stops the batch. gh failures keep `gh`'s own categories (`network`,
+`authentication`, `api`, `command`); other categories are `git`, `timeout`,
+`input`, `repository_redirect` and `internal` (an unexpected failure,
+recorded rather than raised; if it escapes every step, the entry has
+`folder_status: error`). The `gh` calls themselves have no timeout. Exit `0` when every session produced a
+result, even with negative findings; `2` for usage or input-file errors.
+
+JSON fields per session: `session_id`, `folder`, `branch`, `folder_status`,
+`repository` (`name`, `source`, `folder_repository`, `origin_status`,
+`mismatch`), `fetched`, `pr` (`status`, `searched_repository`, `reason` for
+`not_checked` and `refused`, `requested_pr` for a refused `--pr`,
+`candidates` for `ambiguous_pr`, and for a match `number`, `url`, `state`,
+`merged_at`, `merge_commit`, `base`, `head`, `head_oid`, `source`, plus
+`head_mismatch` with `--pr`), `default_branch`, `records` (`status`, `ref`,
+`items[]` of `path` and `status`), `worktree` (`status`, `modified`,
+`untracked`, `current_branch`, `on_branch`), `branch_content` (`status`,
+`default_ref`, `tip_ref`, `tip`, `unique_commits`, `covered_by_merged_pr`,
+`coverage_reason`, `merge_check`, `unverified_merges`, `on_default_branch`),
+and `errors`.
+
+## `snapshot validate`
+
+```bash
+lrh steward snapshot validate PATH [--format text|json]
+```
+
+Checks one steward snapshot JSON file against schema v1, documented in
+[Steward Snapshot](../schemas/steward-snapshot.md). It reads only the file at
+`PATH`: it never opens the store, the app's sessions or GitHub, so it works
+on a hand-written snapshot as well as on one a command wrote.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Valid. Warnings may still be reported. |
+| `1` | Invalid: at least one error. |
+| `2` | Usage error, or the file could not be read or is not valid JSON. The message goes to stderr and nothing goes to stdout. |
+
+Text output is a verdict line, then one line per finding:
+
+```text
+snapshots/latest.json: invalid (1 error(s), 1 warning(s))
+error [unknown_lock_pr] sessions[1].ask.locks[0].pr: example-org/alpha#99 has no entry in prs
+warning [missing_pr] sessions[0].prs[0]: example-org/alpha#40 has no entry in prs
+```
+
+JSON fields: `path`, `valid`, `errors`, `warnings`. Each finding is
+`{code, location, message}`; the codes are listed in the schema reference's
+[Validation rules](../schemas/steward-snapshot.md#validation-rules).
+
+## `threads validate`
+
+```bash
+lrh steward threads validate PATH [--format text|json]
+```
+
+Checks one `threads.yaml` thread map: thread ids, titles, parents, match keys
+and pins. Exit codes, text output and JSON fields are the same as for
+`snapshot validate`; `2` covers a file that is not valid YAML.

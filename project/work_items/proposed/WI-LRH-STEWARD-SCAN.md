@@ -40,12 +40,18 @@ forbidden_actions:
   - "call Claude desktop app session tools from the CLI"
 acceptance:
   - "lrh steward scan reads one Claude Code transcript (--transcript <path> or --session-id <id> resolved through the existing Claude transcript locator) or a batch (--input <json-file> of {session_id, transcript or session id, folder}), never writes to it, and emits per-session JSON with hard_stops and review_flags, each finding a {code, detail, evidence} object whose evidence names the transcript entry (index and timestamp)"
-  - "hard stops cover an open question or offer in the last turn (a wrap-up ask, AskUserQuestion or ExitPlanMode card not yet answered; a final text ending in '?'; the offer phrases in Decision 7 such as 'want me to', 'just say so', 'waiting on your'; a turn the user interrupted), an open PR the session acted on in any repository (PR state looked up by URL through an injectable gh runner, failures recorded per entry), and activity within --recent-days (default 2) of --now (default the current time)"
+  - "hard stops cover an open question or offer in the last turn (a wrap-up ask, or an AskUserQuestion or ExitPlanMode card whose answer has not come back as a tool result; a final text ending in '?'; the offer phrases in Decision 7 such as 'want me to', 'just say so', 'waiting on your'; a turn the user interrupted), an open PR the session acted on in any repository (PR state looked up by URL through an injectable gh runner, failures recorded per entry), and activity within --recent-days (default 2) of --now (default the current time)"
   - "review flags cover user prompts on 3 or more distinct days, memory writes (Write/Edit to a memory directory and shell writes into one), and self-initiated risky actions (gh pr merge, lrh vcs merge, a push to main, rm, git branch -D, git reset --hard, session archive or delete tool calls), each risky action reported with an excerpt of the preceding real user prompt; real user prompts exclude system reminders, harness events (task notifications, side-session events, system notifications), interrupt markers and compaction summaries"
-  - "unit tests use synthetic JSONL fixtures only (no real transcripts, no network, gh stubbed) and include one fixture per rule plus synthetic reconstructions of the nine Decision 7 case shapes (three unapproved actions, three misjudged live sessions, three missed question phrasings: an offer with no '?', 'just say so', and a question followed by a user interrupt); an answered AskUserQuestion card and a later wrap-up with no ask are not open questions; scripts/test passes, lrh validate reports 0 errors, and docs/reference/cli/steward.md documents scan"
+  - "unit tests use synthetic JSONL fixtures only (no real transcripts, no network, gh stubbed) and include one fixture per rule plus synthetic reconstructions of the nine Decision 7 case shapes (three unapproved actions, three misjudged live sessions, three missed question phrasings: an offer with no '?', 'just say so', and a question followed by a user interrupt); an answered AskUserQuestion or ExitPlanMode card and a later wrap-up with no ask are not open questions; scripts/test passes, lrh validate reports 0 errors, and docs/reference/cli/steward.md documents scan"
   - "before the PR is marked ready, the scan is run privately against the nine real Decision 7 cases from a case list kept outside the repository, and the execution record reports the outcome as case labels and pass/fail counts only, with every miss either fixed or listed as a known gap"
 required_evidence:
   - test_output
+artifacts_expected:
+  - "src/lrh/steward_scan.py (transcript parsing, hard stops, review flags, batch collection, JSON and text output)"
+  - "src/lrh/cli/main.py (lrh steward scan subparser and dispatch)"
+  - "tests/steward_scan_test.py and additions to tests/cli_tests/steward_test.py"
+  - "tests/fixtures/steward_scan/ (synthetic JSONL transcripts only)"
+  - "docs/reference/cli/steward.md (scan section) and docs/reference/cli/README.md (steward entry)"
 ---
 
 ## Summary
@@ -120,9 +126,9 @@ findings feed.
    system notifications, interrupt markers and compaction summaries).
 2. **Hard stops**, each as `{code, detail, evidence}`:
    - `open_question`: in the assistant turn after the last real prompt, a
-     wrap-up call with an `ask`, an `AskUserQuestion` call without a matching
-     answered tool result, or an `ExitPlanMode` call; a later wrap-up with no
-     ask clears it.
+     wrap-up call with an `ask`, or an `AskUserQuestion` or `ExitPlanMode`
+     call without a matching answered (approved or replied) tool result; a
+     later wrap-up with no ask clears it.
    - `open_offer`: the last assistant text ends in "?" or matches the offer
      phrases (Decision 7's list plus the prototype's, kept in one documented
      constant).
@@ -154,7 +160,7 @@ findings feed.
    entry produced a result, `2` for usage or input-file errors. It does not
    touch the steward store, so it needs no `--archive-root`.
 6. **Tests.** Synthetic JSONL fixtures under `tests/` (fabricated content,
-   fake session ids), one per rule, the answered-card and cleared-wrap-up
+   fake session ids), one per rule, the answered-card (both card types) and cleared-wrap-up
    negatives, and synthetic reconstructions of the nine case shapes.
 7. **Docs.** A `scan` section in `docs/reference/cli/steward.md`: inputs, each
    hard stop and review flag code, output fields, side effects (none), exit
@@ -178,7 +184,9 @@ findings feed.
   or a batch (`--input`), never writes to it, and emits per-session JSON with
   `hard_stops` and `review_flags`, each finding `{code, detail, evidence}`
   with the transcript entry index and timestamp.
-- Hard stops cover an unanswered question card, a final "?" or offer phrase,
+- Hard stops cover an unanswered question card (a wrap-up ask, or an
+  `AskUserQuestion` or `ExitPlanMode` card with no answer yet), a final "?"
+  or offer phrase,
   a user interrupt, an open PR the session acted on (state via an injectable
   gh runner), and activity within `--recent-days` of `--now`.
 - Review flags cover prompts on 3 or more days, memory writes (tool and
@@ -194,7 +202,7 @@ findings feed.
 ## Validation
 
 - scripts/test --log
-- PYTHONPATH=src python -m unittest tests.steward_scan_test tests.cli_tests.steward_test
+- scripts/test tests.steward_scan_test tests.cli_tests.steward_test
 - lrh validate
 - lrh steward scan --transcript tests/fixtures/steward_scan/open_offer_no_question_mark.jsonl --now 2026-12-12T00:00:00Z --format json
 

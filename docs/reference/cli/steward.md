@@ -200,7 +200,7 @@ session tools, which only skills can call, so the skill passes the values in.
 | `--folder`, `--branch` | The session's working folder and branch (single-session mode). |
 | `--session-id` | Optional id echoed in the result. |
 | `--repository OWNER/NAME` | Overrides, or supplies, the repository the folder's `origin` resolves to. A mismatch with the folder's origin is reported (`repository.mismatch`), not silently resolved. |
-| `--pr URL` | Use this PR instead of matching by head branch. Refused (`pr.status: refused`, `reason: pr_repository_mismatch`) unless it is in the resolved repository; a different head branch is flagged (`head_mismatch`). |
+| `--pr URL` | Use this PR instead of matching by head branch. Refused (`pr.status: refused`, `reason: pr_repository_mismatch`) unless both the requested URL and the URL gh returns for it are in the resolved repository (a returned URL elsewhere also records a `repository_redirect` error); a different head branch is flagged (`head_mismatch`). |
 | `--input FILE` | Batch mode: a JSON list of `{"session_id", "folder", "branch"}` objects (optionally `repository` and `pr`). Prints one JSON array. Not combinable with `--folder`, `--branch`, `--session-id`, `--pr` or `--repository`. |
 | `--fetch` / `--no-fetch` | Whether to fetch `origin` before reading the default branch (default: fetch). |
 | `--format` | `text` (default) or `json`. |
@@ -252,9 +252,17 @@ merged. `covered_by_merged_pr` is true only when all of these hold:
   `merged_head_missing_locally`) and the branch tip has no commits after it
   (else `commits_after_merged_head`).
 
-`on_default_branch` is true when `unique_commits` is 0 or the branch is
-covered. A branch that gained commits after its PR merged, or whose PR merged
-into another branch, is never reported as on the default branch.
+`on_default_branch` is true when the branch is covered. Otherwise it is
+false when `unique_commits` is above 0. When `unique_commits` is 0 it depends
+on the merge check, because `git cherry` skips merge commits: each merge
+commit on the branch is re-run with `git merge-tree --write-tree` and its
+recorded tree compared with the result. If every merge reproduces
+(`merge_check: clean`, or `no_merges`), `on_default_branch` is true. If any
+merge carries its own changes, had a conflict, or has more than two parents
+(`merge_check: unverified`, listed in `unverified_merges`), it is null:
+unknown, never true. `merge_check` is `not_needed` when the check didn't run.
+A branch that gained commits after its PR merged, or whose PR merged into
+another branch, is never reported as on the default branch.
 
 ### Side effects
 
@@ -264,9 +272,14 @@ branches. Every git call sets `GIT_OPTIONAL_LOCKS=0` and
 `GIT_SSH` yourself, `GIT_SSH_COMMAND="ssh -o BatchMode=yes"` so ssh never
 prompts. Status runs as `git --no-optional-locks
 status`. The fetch runs as `git fetch --no-auto-maintenance
---no-write-commit-graph origin`: it updates remote-tracking refs and writes
-the fetched objects and `FETCH_HEAD`, and nothing else. `--no-fetch` skips
-it; the result's `fetched` field says whether it ran.
+--no-write-commit-graph --no-write-fetch-head --no-tags --no-prune
+--recurse-submodules=no --refmap= origin
++refs/heads/*:refs/remotes/origin/*`: the empty refmap ignores the
+repository's own `remote.origin.fetch` mappings, so it moves only
+`refs/remotes/origin/*` refs and writes the fetched objects, and nothing
+else. `--no-fetch` skips it; the result's `fetched` field says whether it
+ran. The merge check writes its trees to a throwaway object directory, so
+the inspected repository gains no objects.
 
 ### Errors and exit codes
 
@@ -289,4 +302,5 @@ JSON fields per session: `session_id`, `folder`, `branch`, `folder_status`,
 `items[]` of `path` and `status`), `worktree` (`status`, `modified`,
 `untracked`, `current_branch`, `on_branch`), `branch_content` (`status`,
 `default_ref`, `tip_ref`, `tip`, `unique_commits`, `covered_by_merged_pr`,
-`coverage_reason`, `on_default_branch`), and `errors`.
+`coverage_reason`, `merge_check`, `unverified_merges`, `on_default_branch`),
+and `errors`.

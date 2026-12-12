@@ -14,9 +14,11 @@ waking the session and without judging it:
 Inspecting another session's checkout must not change it. Every git call
 sets ``GIT_OPTIONAL_LOCKS=0`` (so ``git status`` never rewrites the index)
 and ``GIT_TERMINAL_PROMPT=0``. The only write is the optional ``git fetch``,
-run with ``--no-auto-maintenance --no-write-commit-graph``; it updates
-remote-tracking refs and writes fetched objects and ``FETCH_HEAD``, and
-``--no-fetch`` skips it.
+run with an explicit ``refs/heads/*:refs/remotes/origin/*`` refspec, an
+empty ``--refmap``, ``--no-tags``, ``--no-prune``, no submodule recursion,
+no ``FETCH_HEAD`` and no maintenance; it moves only ``origin/*``
+remote-tracking refs and writes fetched objects, and ``--no-fetch`` skips
+it. The merge check below writes its trees to a throwaway object directory.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import os
 import pathlib
 import re
 import subprocess
+import tempfile
 import typing
 
 from lrh.integrations.github import gh_client, pr_ref
@@ -81,7 +84,7 @@ def load_requests(path: str | pathlib.Path) -> list[EvidenceRequest]:
     """Read an ``--input`` file: a JSON list of {session_id, folder, branch}."""
     try:
         data = json.loads(pathlib.Path(path).expanduser().read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as err:
+    except (OSError, UnicodeDecodeError, RuntimeError) as err:
         raise EvidenceError(f"could not read input file {path}: {err}") from err
     except json.JSONDecodeError as err:
         raise EvidenceError(f"input file {path} is not valid JSON: {err}") from err
@@ -165,10 +168,14 @@ class _Collector:
     # -- git -----------------------------------------------------------------
 
     def _git(
-        self, *args: str, timeout: int = GIT_TIMEOUT_SECONDS
+        self,
+        *args: str,
+        timeout: int = GIT_TIMEOUT_SECONDS,
+        extra_env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess:
         env = dict(os.environ)
         env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+        env.update(extra_env or {})
         if "GIT_SSH_COMMAND" not in env and "GIT_SSH" not in env:
             # Never let ssh prompt for a passphrase or host key mid-sweep.
             env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes"
@@ -299,7 +306,15 @@ class _Collector:
                 "--quiet",
                 "--no-auto-maintenance",
                 "--no-write-commit-graph",
+                "--no-write-fetch-head",
+                "--no-tags",
+                "--no-prune",
+                "--recurse-submodules=no",
+                # An empty refmap ignores remote.origin.fetch, so only the
+                # explicit refspec below decides which refs move.
+                "--refmap=",
                 "origin",
+                "+refs/heads/*:refs/remotes/origin/*",
                 timeout=FETCH_TIMEOUT_SECONDS,
             )
         except _GitFailure as err:
@@ -400,6 +415,19 @@ class _Collector:
                 )
             return {"status": "error", **base}
         summary = _summarize_pr(payload)
+        returned = _url_repository(summary["url"])
+        if returned != repository.lower():
+            self._record_error(
+                "pr",
+                "repository_redirect",
+                f"gh returned {summary['url']!r}, not a PR in {repository}",
+            )
+            return {
+                "status": "refused",
+                "reason": "pr_repository_mismatch",
+                "requested_pr": url,
+                **base,
+            }
         return {
             "status": "matched",
             "source": "explicit",
@@ -513,6 +541,16 @@ class _Collector:
         unique = sum(1 for line in cherry.stdout.splitlines() if line.startswith("+"))
         reason = self._coverage_reason(pr, tip, default_ref)
         covered = reason is None
+        unverified: list[str] = []
+        if covered:
+            merge_check, on_default = "not_needed", True
+        elif unique:
+            merge_check, on_default = "not_needed", False
+        else:
+            # git cherry skips merge commits, so a merge that brought in its
+            # own changes would otherwise read as "nothing unique".
+            merge_check, unverified = self._merge_check(default_ref, tip)
+            on_default = None if unverified else True
         return {
             "status": "ok",
             "default_ref": default_ref,
@@ -521,8 +559,57 @@ class _Collector:
             "unique_commits": unique,
             "covered_by_merged_pr": covered,
             "coverage_reason": reason,
-            "on_default_branch": unique == 0 or covered,
+            "merge_check": merge_check,
+            "unverified_merges": unverified,
+            "on_default_branch": on_default,
         }
+
+    def _merge_check(self, default_ref: str, tip: str) -> tuple[str, list[str]]:
+        """Re-run each merge on the branch; list the ones that don't reproduce.
+
+        A merge whose recorded tree differs from a clean re-merge of its
+        parents (an evil merge, a resolved conflict, an octopus) may carry
+        changes that are on no default-branch commit. ``git merge-tree``
+        writes its result trees into a throwaway object directory, so the
+        inspected repository gains no objects.
+        """
+        listing = self._git_ok(
+            "rev-list", "--merges", "--parents", f"{default_ref}..{tip}"
+        )
+        if listing is None:
+            raise _GitFailure("git", "git rev-list --merges failed")
+        merges = [line.split() for line in listing.splitlines() if line.strip()]
+        if not merges:
+            return "no_merges", []
+        objects = (
+            self._git_ok("rev-parse", "--path-format=absolute", "--git-path", "objects")
+            or ""
+        ).strip()
+        if not objects:
+            raise _GitFailure("git", "could not locate the object directory")
+        unverified = []
+        with tempfile.TemporaryDirectory(prefix="lrh-evidence-") as scratch:
+            env = {
+                "GIT_OBJECT_DIRECTORY": scratch,
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects,
+            }
+            for merge, *parents in merges:
+                if len(parents) != 2:
+                    unverified.append(merge)
+                    continue
+                remerge = self._git(
+                    "merge-tree", "--write-tree", *parents, extra_env=env
+                )
+                recorded = self._git_ok("rev-parse", f"{merge}^{{tree}}")
+                lines = remerge.stdout.splitlines()
+                if (
+                    remerge.returncode != 0
+                    or recorded is None
+                    or not lines
+                    or lines[0].strip() != recorded.strip()
+                ):
+                    unverified.append(merge)
+        return ("unverified" if unverified else "clean"), unverified
 
     def _coverage_reason(self, pr: dict, tip: str, default_ref: str) -> str | None:
         """None when a merged PR covers the branch, else why it doesn't."""
@@ -630,7 +717,9 @@ def format_text(results: typing.Sequence[dict]) -> str:
             )
         content = item.get("branch_content") or {}
         if content.get("status") == "ok":
-            verdict = "yes" if content["on_default_branch"] else "no"
+            verdict = {True: "yes", False: "no", None: "unknown"}[
+                content["on_default_branch"]
+            ]
             detail = f"{content['unique_commits']} unique commit(s)"
             if content["covered_by_merged_pr"]:
                 detail += ", covered by merged PR"

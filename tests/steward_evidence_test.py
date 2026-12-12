@@ -75,18 +75,18 @@ class FakeGh:
 
 
 class RepoFixture:
-    """A working clone whose origin URL is GitHub-shaped but points at a bare
-    repository on disk (url.<path>.insteadOf), so nothing touches the network."""
+    """A local repository whose origin URL is GitHub-shaped but never contacted.
+
+    Unit tests do not use a Git remote (AGENTS.md testing policy): "publishing"
+    a branch writes its ``refs/remotes/origin/*`` ref directly. Real fetches
+    are covered in ``tests/smoke/steward_evidence_smoke.py``.
+    """
 
     def __init__(self, root: pathlib.Path, repo: str, *, lrh_project=True):
         self.repo = repo
-        self.bare = root / f"{repo.replace('/', '_')}.git"
         self.work = root / repo.replace("/", "_")
-        url = f"https://github.com/{repo}.git"
-        _git(root, "init", "-q", "--bare", "-b", "main", str(self.bare))
         _git(root, "init", "-q", "-b", "main", str(self.work))
-        _git(self.work, "remote", "add", "origin", url)
-        _git(self.work, "config", f"url.{self.bare}.insteadOf", url)
+        _git(self.work, "remote", "add", "origin", f"https://github.com/{repo}.git")
         (self.work / "README.md").write_text("base\n")
         if lrh_project:
             records = self.work / "project" / "executions" / "AD_HOC"
@@ -102,12 +102,21 @@ class RepoFixture:
             )
         _git(self.work, "add", "-A")
         _git(self.work, "commit", "-q", "-m", "base")
-        _git(self.work, "push", "-q", "-u", "origin", "main")
+        self.publish("main")
         _git(
             self.work,
             "symbolic-ref",
             "refs/remotes/origin/HEAD",
             "refs/remotes/origin/main",
+        )
+
+    def publish(self, branch: str, source: str | None = None) -> None:
+        """Point origin/<branch> at a local commit, as if origin had it."""
+        _git(
+            self.work,
+            "update-ref",
+            f"refs/remotes/origin/{branch}",
+            source or f"refs/heads/{branch}",
         )
 
     def commit(self, name: str, text: str) -> str:
@@ -120,14 +129,14 @@ class RepoFixture:
         _git(self.work, "checkout", "-q", "-b", branch, "main")
         for index in range(commits):
             self.commit(f"{branch}{index}.txt", f"{branch} {index}\n")
-        _git(self.work, "push", "-q", "-u", "origin", branch)
+        self.publish(branch)
         return _git(self.work, "rev-parse", "HEAD")
 
     def squash_into(self, target: str, branch="feat") -> str:
         _git(self.work, "checkout", "-q", target)
         _git(self.work, "merge", "-q", "--squash", branch)
         _git(self.work, "commit", "-q", "-m", f"squash {branch}")
-        _git(self.work, "push", "-q", "origin", target)
+        self.publish(target)
         oid = _git(self.work, "rev-parse", "HEAD")
         _git(self.work, "checkout", "-q", branch)
         return oid
@@ -184,6 +193,8 @@ class ParsingTest(unittest.TestCase):
                     steward_evidence.load_requests(path)
             with self.assertRaises(steward_evidence.EvidenceError):
                 steward_evidence.load_requests(pathlib.Path(tmp) / "missing.json")
+            with self.assertRaises(steward_evidence.EvidenceError):
+                steward_evidence.load_requests("~nosuchuser_x/in.json")
 
 
 class FolderAndRepositoryTest(EvidenceTestBase):
@@ -213,7 +224,7 @@ class FolderAndRepositoryTest(EvidenceTestBase):
         self.assertTrue(repository["mismatch"])
 
     def test_non_github_origin_is_not_guessed(self) -> None:
-        _git(self.lrh.work, "remote", "set-url", "origin", str(self.lrh.bare))
+        _git(self.lrh.work, "remote", "set-url", "origin", "/srv/git/lrh.git")
         self.lrh.feature_branch()
         gh = FakeGh()
         result = self.collect(gh)
@@ -244,6 +255,22 @@ class PrMatchingTest(EvidenceTestBase):
         self.assertEqual(result["pr"]["status"], "refused")
         self.assertEqual(result["pr"]["reason"], "pr_repository_mismatch")
         self.assertEqual(gh.calls, [])
+
+    def test_explicit_pr_redirected_to_another_repository_is_refused(self) -> None:
+        self.lrh.feature_branch()
+        moved = _pr("o/renamed", 7, "feat", state="OPEN")
+        requested = "https://github.com/o/lrh/pull/7"
+
+        def redirecting(argv):
+            self.assertEqual(argv[:3], ["pr", "view", requested])
+            return moved
+
+        result = self.collect(redirecting, pr=requested)
+        self.assertEqual(result["pr"]["status"], "refused")
+        self.assertEqual(result["pr"]["reason"], "pr_repository_mismatch")
+        self.assertEqual(result["errors"][0]["category"], "repository_redirect")
+        self.assertEqual(result["records"]["status"], "no_pr")
+        self.assertEqual(result["branch_content"]["coverage_reason"], "no_unique_pr")
 
     def test_explicit_pr_flags_head_mismatch(self) -> None:
         self.lrh.feature_branch()
@@ -311,13 +338,13 @@ class RecordsTest(EvidenceTestBase):
         )
         _git(self.lrh.work, "add", "-A")
         _git(self.lrh.work, "commit", "-q", "-m", "bad record")
-        _git(self.lrh.work, "push", "-q", "origin", "feat:main")
+        self.lrh.publish("main", "feat")
         gh = FakeGh({"o/lrh": [_pr("o/lrh", 7, "feat", state="OPEN")]})
         requests = [
             steward_evidence.EvidenceRequest(folder=str(self.lrh.work), branch="feat"),
             steward_evidence.EvidenceRequest(folder="~nosuchuser_x/y", branch="feat"),
         ]
-        results = steward_evidence.collect_batch(requests, fetch=True, gh=gh)
+        results = steward_evidence.collect_batch(requests, fetch=False, gh=gh)
         self.assertEqual(results[0]["records"]["status"], "ok")
         self.assertEqual(len(results[0]["records"]["items"]), 3)
         self.assertEqual(results[1]["folder_status"], "folder_missing")
@@ -398,7 +425,7 @@ class BranchContentTest(EvidenceTestBase):
     def test_pr_merged_into_another_branch_is_not_covered(self) -> None:
         head = self.lrh.feature_branch(commits=2)
         _git(self.lrh.work, "branch", "release", "main")
-        _git(self.lrh.work, "push", "-q", "origin", "release")
+        self.lrh.publish("release")
         squash = self.lrh.squash_into("release")
         content = self.collect(self.merged(squash, head))["branch_content"]
         self.assertEqual(content["coverage_reason"], "merged_into_other_branch")
@@ -420,10 +447,54 @@ class BranchContentTest(EvidenceTestBase):
         self.assertFalse(content["on_default_branch"])
         _git(self.lrh.work, "checkout", "-q", "main")
         _git(self.lrh.work, "merge", "-q", "--ff-only", "feat")
-        _git(self.lrh.work, "push", "-q", "origin", "main")
+        self.lrh.publish("main")
         content = self.collect(gh)["branch_content"]
         self.assertEqual(content["unique_commits"], 0)
         self.assertTrue(content["on_default_branch"])
+
+    def back_merge_main(self, extra: str | None = None) -> None:
+        """Merge main into feat; with ``extra``, add a file in the merge."""
+        _git(self.lrh.work, "merge", "-q", "--no-ff", "--no-commit", "main")
+        if extra:
+            (self.lrh.work / extra).write_text("only in the merge\n")
+            _git(self.lrh.work, "add", extra)
+        _git(self.lrh.work, "commit", "-q", "-m", "merge main")
+        self.lrh.publish("feat")
+
+    def land_and_advance_main(self) -> None:
+        self.lrh.feature_branch(commits=2)
+        _git(self.lrh.work, "checkout", "-q", "main")
+        _git(self.lrh.work, "cherry-pick", "feat~1", "feat")
+        self.lrh.commit("main_later.txt", "main moved on\n")
+        self.lrh.publish("main")
+        _git(self.lrh.work, "checkout", "-q", "feat")
+
+    def test_change_only_in_a_merge_commit_is_not_on_the_default_branch(self) -> None:
+        self.land_and_advance_main()
+        self.back_merge_main(extra="merge_only.txt")
+        objects = self.lrh.work / ".git" / "objects"
+        before = sorted(str(path) for path in objects.rglob("*") if path.is_file())
+        content = self.collect(FakeGh())["branch_content"]
+        self.assertEqual(content["unique_commits"], 0)
+        self.assertEqual(content["merge_check"], "unverified")
+        self.assertEqual(len(content["unverified_merges"]), 1)
+        self.assertIsNone(content["on_default_branch"])
+        after = sorted(str(path) for path in objects.rglob("*") if path.is_file())
+        self.assertEqual(after, before)  # the re-merge wrote nothing here
+
+    def test_clean_back_merge_is_on_the_default_branch(self) -> None:
+        self.land_and_advance_main()
+        self.back_merge_main()
+        content = self.collect(FakeGh())["branch_content"]
+        self.assertEqual(content["unique_commits"], 0)
+        self.assertEqual(content["merge_check"], "clean")
+        self.assertTrue(content["on_default_branch"])
+
+    def test_merge_check_is_skipped_when_a_merged_pr_covers_the_branch(self) -> None:
+        head = self.lrh.feature_branch(commits=2)
+        squash = self.lrh.squash_into("main")
+        content = self.collect(self.merged(squash, head))["branch_content"]
+        self.assertEqual(content["merge_check"], "not_needed")
 
     def test_missing_branch_and_default_branch_fallback(self) -> None:
         content = self.collect(FakeGh(), branch="gone")["branch_content"]
@@ -433,36 +504,6 @@ class BranchContentTest(EvidenceTestBase):
         _git(self.lrh.work, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
         result = self.collect(FakeGh())
         self.assertEqual(result["default_branch"], "main")
-
-
-class FetchTest(EvidenceTestBase):
-    def test_fetch_refreshes_remote_tracking_refs(self) -> None:
-        self.lrh.feature_branch()
-        other = self.root / "other_clone"
-        _git(self.root, "clone", "-q", str(self.lrh.bare), str(other))
-        (other / "upstream.txt").write_text("x\n")
-        _git(other, "add", "upstream.txt")
-        _git(other, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "upstream")
-        _git(other, "push", "-q", "origin", "main")
-        upstream = _git(other, "rev-parse", "HEAD")
-        stale = self.collect(FakeGh(), fetch=False)
-        self.assertFalse(stale["fetched"])
-        fresh = self.collect(FakeGh(), fetch=True)
-        self.assertTrue(fresh["fetched"])
-        self.assertEqual(
-            _git(self.lrh.work, "rev-parse", "refs/remotes/origin/main"), upstream
-        )
-        self.assertEqual(fresh["worktree"]["current_branch"], "feat")
-
-    def test_fetch_failure_is_recorded_and_evidence_continues(self) -> None:
-        self.lrh.feature_branch()
-        url = "https://github.com/o/lrh.git"
-        _git(self.lrh.work, "config", f"url.{self.root / 'nowhere.git'}.insteadOf", url)
-        _git(self.lrh.work, "config", "--unset", f"url.{self.lrh.bare}.insteadOf")
-        result = self.collect(FakeGh(), fetch=True)
-        self.assertFalse(result["fetched"])
-        self.assertEqual(result["errors"][0]["step"], "fetch")
-        self.assertEqual(result["branch_content"]["status"], "ok")
 
 
 class BatchAndFormatTest(EvidenceTestBase):

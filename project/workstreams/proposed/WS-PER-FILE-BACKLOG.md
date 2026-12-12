@@ -18,7 +18,8 @@ related_design:
   - project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md
   - project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md
   - src/lrh/skills/_shared/prior-art-check.md
-work_items: []
+work_items:
+  - WI-LRH-BACKLOG-SCHEMA-AND-VIEWS
 exit_criteria:
   - "PROP-LRH-PER-FILE-BACKLOG adopted, with its Open Questions resolved or explicitly carried forward"
   - "lrh validate checks backlog entry frontmatter under project/backlog/ and lrh backlog list|search are implemented with tests"
@@ -80,8 +81,9 @@ are tracked as one coordinated effort rather than as unrelated work items.
 
 ## Work Items
 
-No work items have been created yet; `work_items:` is populated as each is
-filed. The planned items, in delivery order, are:
+Item 1 is filed as `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`; `work_items:` is
+populated as each later item is filed. The planned items, in delivery order,
+are:
 
 1. **Schema, validation, and read-only views** — frontmatter schema; `lrh
    validate` checks (lowercase-kebab ID equal to the filename stem and
@@ -89,7 +91,9 @@ filed. The planned items, in delivery order, are:
    status/bucket agreement, `noted` date, `promoted_to` when promoted,
    `(kind, subject)` uniqueness among open entries); `lrh backlog list`
    (filters `--status`, `--kind`, `--priority`; text, table, and JSON
-   output) and `lrh backlog search`.
+   output) and `lrh backlog search`. Filed as
+   `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`, which also settles the `related:`
+   value-shape rule.
 2. **Migrate LRH** — convert the 46 entries in `project/design/backlog.md`
    and the two proposal-local backlogs; replace each legacy file with a
    pointer stub; repoint references that cite an entry by heading text (for

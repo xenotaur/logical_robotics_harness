@@ -45,7 +45,9 @@ literals were preferred over the other two strategies. Two other adapters,
 use the shared manifest at all and were never reconciled against that entry
 either — one deliberately (`01_chatgpt_pdf_import.md` predates that entry by
 about three months and records its own contract on purpose), one by omission
-(`codex_archive.py`'s `attempt.json` format has no design record at all).
+(`codex_archive.py`'s `attempt.json` fields are specified in
+`WI-CODEX-EXPORT-DURABLE-ARCHIVE-DEFAULT`, but have no design proposal or
+validated contract).
 
 Another adapter is now planned: `WI-SESSION-SYNC-JULES-INGESTION` (proposed,
 unimplemented) plans Jules session-export ingestion, citing two existing
@@ -199,8 +201,9 @@ Small-to-medium scope, no single novel architectural build:
 2. Add the Family 3 cross-link comment and the Decision 5 enforcement-
    trigger comment to `export_manifest.py` (small work item or ad hoc
    change).
-3. Revise `WI-SESSION-SYNC-JULES-INGESTION`'s acceptance criteria per
-   Decision 4 (direct edit to the existing, unimplemented WI).
+3. Done in the change that introduced this note:
+   `WI-SESSION-SYNC-JULES-INGESTION` was revised per Decision 4 (direct edit
+   to the existing, unimplemented WI). No further edit to it is owed here.
 4. Family 2 contract implementation — timing depends on the Open Question
    below; if built now, a standalone work item; if deferred, tracked as a
    follow-on once Jules's zip format is reverse-engineered.
@@ -219,5 +222,5 @@ Small-to-medium scope, no single novel architectural build:
 - Parent proposal: `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Sibling design note (Family 3): `project/design/proposals/proposed/lrh-conversations-storage-interop/01_chatgpt_pdf_import.md`
 - Resolved backlog entry: `project/design/backlog.md` ("Generalize conversation export manifests beyond Codex before `/lrh-export`")
-- Work item to be revised: `project/work_items/proposed/WI-SESSION-SYNC-JULES-INGESTION.md`
+- Work item revised alongside this note: `project/work_items/proposed/WI-SESSION-SYNC-JULES-INGESTION.md`
 - Contract module: `src/lrh/conversations/export_manifest.py`

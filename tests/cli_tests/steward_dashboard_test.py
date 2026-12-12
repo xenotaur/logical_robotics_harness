@@ -125,6 +125,18 @@ class StewardSnapshotRenderCliTest(unittest.TestCase):
         names = sorted(path.name for path in self.root.iterdir())
         self.assertEqual(names, ["dashboard.html", "surrogate.json"])
 
+    def test_snapshot_named_like_a_temporary_survives(self) -> None:
+        snapshot = self.root / ".dashboard.html.tmp"
+        shutil.copy(FIXTURES / "snapshot_valid.json", snapshot)
+        before = snapshot.read_text(encoding="utf-8")
+        result = self._lrh(str(snapshot))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(snapshot.read_text(encoding="utf-8"), before)
+        page = self.root / "dashboard.html"
+        self.assertTrue(page.read_text(encoding="utf-8").startswith("<title>"))
+        names = sorted(path.name for path in self.root.iterdir())
+        self.assertEqual(names, [".dashboard.html.tmp", "dashboard.html"])
+
     def test_out_must_not_be_the_snapshot(self) -> None:
         snapshot = self._copy("snapshot_valid.json")
         before = snapshot.read_text(encoding="utf-8")

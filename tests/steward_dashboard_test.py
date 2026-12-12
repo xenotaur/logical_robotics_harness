@@ -219,6 +219,19 @@ class ReviewRegressionTest(RenderTestBase):
         card = self.card_for(self.page(), "Land the example docs")
         self.assertEqual(card.count("example-org/alpha#12 head moved"), 1)
 
+    def test_locked_and_recorded_heads_are_shown_in_full(self) -> None:
+        self.data["prs"]["example-org/alpha#12"]["head_sha"] = "aaaaaaa2"
+        self.session(2)["ask"]["locks"][0]["head_sha"] = "aaaaaaa1"
+        card = self.card_for(self.page(), "Land the example docs")
+        self.assertIn("<code>aaaaaaa1</code>", card)
+        self.assertIn("recorded head <code>aaaaaaa2</code>", card)
+        self.assertIn("Check before sending", card)
+
+    def test_narrow_tables_scroll_instead_of_hiding_columns(self) -> None:
+        page = self.page()
+        self.assertNotIn("display: none", page)
+        self.assertIn("overflow-x: auto", page)
+
     def test_boolean_open_threads_is_not_a_count(self) -> None:
         self.data["prs"]["example-org/alpha#12"]["open_threads"] = True
         self.assertNotIn("True open threads", self.page())

@@ -145,8 +145,9 @@ def status_badge(lifecycle: object) -> str:
     )
 
 
-def short_sha(value: object) -> str:
-    return esc(str(value)[:7]) if value else "unknown"
+def sha_text(value: object) -> str:
+    """A head SHA shown in full, so commits sharing a prefix stay distinct."""
+    return esc(value) if value else "unknown"
 
 
 def _list(value: object) -> list[typing.Any]:
@@ -464,8 +465,8 @@ def _ask_card(ctx: _Context, session: dict[str, typing.Any], index: int) -> str:
             pr = _dict(ctx.prs.get(lock.get("pr")))
             items.append(
                 f"<li>{pr_link(lock.get('pr'))} at "
-                f"<code>{short_sha(lock.get('head_sha'))}</code>"
-                f" (recorded head <code>{short_sha(pr.get('head_sha'))}</code>)</li>"
+                f"<code>{sha_text(lock.get('head_sha'))}</code>"
+                f" (recorded head <code>{sha_text(pr.get('head_sha'))}</code>)</li>"
             )
         locks_html = (
             f'<div class="locks"><span>Pinned to</span><ul>{"".join(items)}</ul></div>'

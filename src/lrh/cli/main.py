@@ -8,6 +8,7 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 import typing
 from pathlib import Path
 
@@ -2865,14 +2866,21 @@ def _run_steward_render(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    # Write beside the target and rename, so a failed write never leaves a
-    # truncated page or clobbers the previous one.
-    temp = out.with_name(f".{out.name}.tmp")
+    # Write to a uniquely named, exclusively created file beside the target
+    # and rename it into place, so a failed write never leaves a truncated
+    # page, and no existing file (the snapshot included) is ever reused as
+    # the temporary.
+    temp: Path | None = None
     try:
-        temp.write_bytes(encoded)
+        with tempfile.NamedTemporaryFile(
+            dir=out.parent, prefix=f".{out.name}.", suffix=".tmp", delete=False
+        ) as handle:
+            temp = Path(handle.name)
+            handle.write(encoded)
         temp.replace(out)
     except OSError as err:
-        temp.unlink(missing_ok=True)
+        if temp is not None:
+            temp.unlink(missing_ok=True)
         print(f"error: could not write {out}: {err}", file=sys.stderr)
         return 2
     print(f"wrote: {out}")

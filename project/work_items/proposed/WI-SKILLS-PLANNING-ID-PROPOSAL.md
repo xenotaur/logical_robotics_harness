@@ -29,7 +29,7 @@ acceptance:
   - lrh-work-item, lrh-proposal, and lrh-workstream Inputs sections make the ID/slug argument optional; a supplied value is used unchanged and keeps today's already-exists handling (report the match, ask overwrite, extend, or abort)
   - when the argument is omitted, each skill derives a candidate ID/slug after its existing interview and research steps and before its Step 4 slug derivation, without repeating those steps
   - a colliding proposed candidate is reported to the user (it may signal duplicate work) and replaced with a different candidate
-  - a new deterministic CLI check (e.g. lrh work-items check-id, lrh workstreams check-id, an equivalent for proposals) replaces each skill's inlined find as the collision check, searching local buckets and open PRs (including forks) and reusing the cross-PR search in src/lrh/prompt_workflow_slug.py without changing its behavior
+  - a new deterministic CLI check (e.g. lrh work-items check-id, lrh workstreams check-id, an equivalent for proposals) replaces each skill's inlined find (both the Step 1 lookup and the Step 7 pre-write re-check) as the collision check, searching local buckets and open PRs (including forks) and reusing the cross-PR search in src/lrh/prompt_workflow_slug.py without changing its behavior
   - each new CLI check has unit tests covering no-match, local-match, and cross-PR-match cases
   - the existing Step 5 confirmation gate is unchanged - the proposed ID is shown and confirmed before any write, exactly as a user-supplied ID is today
   - every tracked copy of the three skills (.claude/skills, .agents/skills, .gemini/plugins/lrh/skills, plugins/lrh/skills) is regenerated with lrh skills install and lrh skills export, and skills_mirror_sync_test.py and skills_claude_plugin_sync_test.py pass
@@ -138,9 +138,14 @@ extend, or abort), and only a colliding *proposed* candidate is swapped for
 a new one. Deriving the candidate after Step 3 and before Step 4 (which
 derives its slug from the ID) avoids repeating the interview and research.
 The existing `lrh work-items`/`lrh workstreams` CLI groups already exist
-(`src/lrh/cli/main.py:434`, `src/lrh/cli/main.py:1082`); a
-`proposals`-scoped equivalent does not yet exist and will need to be added
-or folded into an adjacent group.
+(`src/lrh/cli/main.py:434`, `src/lrh/cli/main.py:1082`, as of `main` at
+`72cb796e`; these line numbers drift as `main` moves, so the implementer
+should re-derive them rather than trust them); a `proposals`-scoped
+equivalent does not yet exist and will need to be added or folded into an
+adjacent group. The existing `prompt_workflow_slug.py` search matches
+execution-record filenames by trailing segment, so reusing its cross-PR
+search for planning-artifact IDs will likely need a small shared helper
+rather than a direct call.
 
 Explicitly not in scope: an algorithm that invents the ID from a title
 without model involvement (a fully automated allocator was evaluated and
@@ -160,6 +165,10 @@ the Step 5 confirmation gate in any of the three skills.
   without repeating them, then derive a candidate ID/slug and run the new
   CLI check on it before Step 4 derives its slug. A colliding candidate is
   reported (it may signal duplicate work) and a different one proposed.
+- Each skill carries a second inlined `find` in its Step 7 (Write file)
+  pre-write re-check, which exists because main may advance after Step 1
+  ran. Replace it with the same CLI check, so no inlined `find` remains in
+  any of the three skills.
 - Add the new collision-check CLI surface: extend `lrh work-items` and
   `lrh workstreams` with a `check-id` (or similarly named) subcommand; add
   an equivalent for proposals (new `proposals` subparser group or an

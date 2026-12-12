@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-SNAPSHOT-SCHEMA
 title: "Steward snapshot schema v1 and threads.yaml format, with lrh steward snapshot/threads validate"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #900 (merge c2db30c1): steward snapshot schema v1 and the threads.yaml format documented in docs/reference/schemas/steward-snapshot.md, lrh steward snapshot validate and lrh steward threads validate, synthetic fixtures and tests.'
 owner: anthony
 contributors:
   - anthony
@@ -38,9 +38,9 @@ forbidden_actions:
   - "call Claude desktop app session tools or the network from the validator"
   - "create or publish an artifact"
 acceptance:
-  - "docs/reference/schemas/steward-snapshot.md documents steward snapshot schema v1 (PROP-LRH-WORK-DASHBOARD Decisions 3-4): every top-level, thread, user_action, session, ask, parked, done, verified and PR field; the lifecycle, ask kind and ask gate vocabularies; the action-batch section mapping; content limits; and the evolution rules. It also documents the threads.yaml format (Decision 1): thread fields, match keys and pins. It is linked from docs/reference/schemas/README.md"
+  - "docs/reference/schemas/steward-snapshot.md documents steward snapshot schema v1 (PROP-LRH-WORK-DASHBOARD Decisions 3-4): every top-level, thread, user_action, session, ask, parked, done, verified and PR field; all seven fixed vocabularies (lifecycle, triage, ask.kind, ask.gate, done.reason, generator.kind, assigned_by); the action-batch section mapping; content limits; and the evolution rules. It also documents the threads.yaml format (Decision 1): thread fields, match keys and pins. It is linked from docs/reference/schemas/README.md"
   - "lrh steward snapshot validate PATH and lrh steward threads validate PATH report errors and warnings in text or --format json, and exit 0 when valid, 1 when invalid, and 2 for a usage error or an unreadable or unparsable file"
-  - "The snapshot validator enforces the rules listed under Required Changes. Unknown fields are ignored; a schema_version other than 1 is an error"
+  - "The snapshot and threads validators enforce every rule in Required Changes 2-3. Unknown fields are ignored; a schema_version other than 1 is an error"
   - "tests/fixtures/steward/ holds synthetic fixtures only (no real session ids, titles, PRs or transcript text): one valid snapshot that uses every lifecycle value and every ask kind, one valid threads.yaml with nesting three deep and pins, and one invalid fixture per rule"
   - "Unit and CLI tests cover every rule; scripts/test passes; lrh validate reports 0 errors; docs/reference/cli/steward.md documents both subcommands"
 required_evidence:
@@ -121,11 +121,17 @@ The decisions this item encodes:
    - field tables for the snapshot (`schema`, `schema_version`,
      `generated_at`, `generator`, `sources`, `threads`, `user_actions`,
      `sessions`, `prs`, `ready_to_start`) and for each nested object;
-   - the lifecycle, `ask.kind` and `ask.gate` vocabularies;
-   - the `assigned_by` vocabulary, one value per assigning rule of the
-     proposal's Decision 2: `pin`, `work_item`, `workstream`, `pr_author`,
-     `repo`, `sidebar_group`. Title keywords only suggest a thread, and an
+   - all seven fixed vocabularies: `lifecycle`, `triage`, `ask.kind`,
+     `ask.gate`, `done.reason`, `generator.kind` and `assigned_by`;
+   - the `assigned_by` vocabulary, naming the assigning rule of the
+     proposal's Decision 2 that decided: `pin` (rule 1), `work_item` or
+     `workstream` (rule 2), `pr_author` (rule 3), `repo` (rule 4),
+     `sidebar_group` (rule 5). Title keywords only suggest a thread, and an
      Unsorted session has no thread, so neither has an `assigned_by` value;
+   - a session's `thread` object, `{id, assigned_by, candidates}`. An
+     Unsorted session has `id: null` and `assigned_by: null`, and
+     `candidates` lists the thread ids that tied (Decision 2's "its
+     candidates");
    - whether each field is required or optional, including the fields this
      item adds beyond the proposal's text: `parked.waits_on`,
      `parked.trigger`, `done.evidence` and `close_log_row`;
@@ -139,15 +145,22 @@ The decisions this item encodes:
    - a value is outside its vocabulary (`lifecycle`, `triage`, `ask.kind`,
      `ask.gate`, `done.reason`, `generator.kind`, `assigned_by`);
    - a lifecycle lacks its detail:
-     - `waiting_on_user` needs `ask` with a non-empty `ready_reply`;
+     - `waiting_on_user` needs `ask`, which needs `kind`, `gate` and
+       `question`;
      - `parked` needs `parked.waits_on` and `parked.trigger`;
      - `done` needs `done.reason` and `done.evidence`;
      - `archived` needs `close_log_row`;
-   - a `thread.id` names no declared thread;
+   - a `simple_yes` or `choose` ask lacks a non-empty `ready_reply`
+     (`outside_step`, `real_decision` and `moot` asks may have none);
+   - a session's `thread.id` and `thread.assigned_by` are not both set or
+     both null;
+   - a `thread.id` or a `thread.candidates` entry names no declared thread;
+   - a thread id is not a lowercase slug, or appears twice;
    - a thread's `parent` is unknown, or parents form a cycle;
    - a PR key is not of the form `owner/repo#n`;
    - an `ask.locks[].pr` names no key in `prs`;
-   - a timestamp is not ISO-8601 with a UTC offset;
+   - a timestamp is not an ISO-8601 date-time with seconds and a `Z` or
+     `+HH:MM` / `-HH:MM` offset;
    - a session id does not start with `local_`, or appears twice;
    - `question` is longer than 300 characters.
 
@@ -158,7 +171,7 @@ The decisions this item encodes:
 
    Unknown fields are ignored.
 3. **Threads validation.** Errors for each of these:
-   - a duplicate thread id;
+   - a duplicate thread id, or one that is not a lowercase slug;
    - a missing `title`;
    - an unknown `parent`, or a cycle;
    - a `match` key outside `repos`, `workstreams`, `work_items`,

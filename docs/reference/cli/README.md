@@ -28,7 +28,7 @@ Add content here when the reader already knows which command they need and wants
 - [`request`](request.md) — render request prompts and inspect request-template resolution, including `audit_docs` and `organize_docs`.
 - [`conversation`](conversation.md) — convert local conversation artifacts such as ChatGPT PDF exports.
 - [`sessions`](sessions.md) — reconcile execution-record session pointers with the private session archive.
-- [`steward`](steward.md) — manage the session steward's store (runs, leases, ownership, run-tagged inbox and close-log rows) and gather read-only per-session evidence.
+- [`steward`](steward.md) — manage the session steward's store (runs, leases, ownership, run-tagged inbox and close-log rows), gather read-only per-session evidence, and validate snapshot and thread-map files.
 - [`serve`](serve.md) — start the safe-default local read-only server skeleton.
 - [`dependency-map`](dependency-map.md) — print the read-only snapshot of a declared dependency-map view.
 - [`work-items`](work-items.md) — validate, audit, and diagnose prompt-readiness for work-item files.

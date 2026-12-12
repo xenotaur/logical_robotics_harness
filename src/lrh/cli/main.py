@@ -24,6 +24,7 @@ from lrh import (
     serve,
     sessions_workflow,
     steward_evidence,
+    steward_snapshot,
     steward_workflow,
 )
 from lrh import version as lrh_version
@@ -848,6 +849,43 @@ def main() -> None:
         default="text",
         help="output format (default: text)",
     )
+    steward_validate_common = argparse.ArgumentParser(add_help=False)
+    steward_validate_common.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    steward_snapshot_parser = steward_subparsers.add_parser(
+        "snapshot", help="Steward snapshot commands."
+    )
+    steward_snapshot_subparsers = steward_snapshot_parser.add_subparsers(
+        dest="steward_snapshot_command"
+    )
+    steward_snapshot_validate_parser = steward_snapshot_subparsers.add_parser(
+        "validate",
+        parents=[steward_validate_common],
+        help=(
+            "Check a steward snapshot JSON file against schema v1 "
+            "(exit 0 valid, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_snapshot_validate_parser.add_argument("path", help="snapshot JSON file")
+    steward_threads_parser = steward_subparsers.add_parser(
+        "threads", help="Thread map (threads.yaml) commands."
+    )
+    steward_threads_subparsers = steward_threads_parser.add_subparsers(
+        dest="steward_threads_command"
+    )
+    steward_threads_validate_parser = steward_threads_subparsers.add_parser(
+        "validate",
+        parents=[steward_validate_common],
+        help=(
+            "Check a threads.yaml thread map "
+            "(exit 0 valid, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_threads_validate_parser.add_argument("path", help="threads.yaml file")
 
     dependency_map_parser = subparsers.add_parser(
         "dependency-map",
@@ -2534,13 +2572,18 @@ def _run_steward(
         command is None
         or (command == "inbox" and args.steward_inbox_command is None)
         or (command == "log" and args.steward_log_command is None)
+        or (command == "snapshot" and args.steward_snapshot_command is None)
+        or (command == "threads" and args.steward_threads_command is None)
     ):
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
-            "renew, handover, inbox add, log append, or evidence)"
+            "renew, handover, inbox add, log append, evidence, snapshot validate, "
+            "or threads validate)"
         )
     if command == "evidence":
         return _run_steward_evidence(args, steward_parser)
+    if command in ("snapshot", "threads"):
+        return _run_steward_validate(args)
     now = steward_workflow.utc_now()
     as_json = args.format == "json"
     try:
@@ -2722,6 +2765,31 @@ def _run_steward_evidence(
     else:
         print(steward_evidence.format_text(results))
     return 0
+
+
+def _run_steward_validate(args: argparse.Namespace) -> int:
+    """``lrh steward snapshot validate`` / ``threads validate``.
+
+    Returns 0 when the file is valid (warnings allowed), 1 when it has
+    errors, and 2 when it cannot be read or parsed.
+    """
+    path = Path(args.path).expanduser()
+    try:
+        if args.steward_command == "snapshot":
+            data = steward_snapshot.load_snapshot(path)
+            errors, warnings = steward_snapshot.validate_snapshot(data)
+        else:
+            data = steward_snapshot.load_threads(path)
+            errors, warnings = steward_snapshot.validate_threads(data)
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    if args.format == "json":
+        result = steward_snapshot.result_dict(args.path, errors, warnings)
+        print(json.dumps(result, indent=2))
+    else:
+        print(steward_snapshot.format_text(args.path, errors, warnings))
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

@@ -251,7 +251,9 @@ def _compare(ref: pr_ref.PullRequestRef, base: str, head_sha: str) -> dict[str, 
 def _base_tip(ref: pr_ref.PullRequestRef, base: str) -> tuple[str, str]:
     """Return `(sha, error)` for the base branch's current tip.
 
-    `baseRefOid` can be months stale, so it is never used as a substitute.
+    `baseRefOid` can be months stale. On failure the caller still records it
+    as `pr.base_sha` (with `pr.base_sha_is_tip` false), but never trial-merges
+    against it.
     """
     try:
         sha = gh_client.run_gh(

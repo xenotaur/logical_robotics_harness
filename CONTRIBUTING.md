@@ -268,6 +268,11 @@ lrh skills install --local --target all --source "$tmp" --force --diff
 lrh skills install --local --target all --source "$tmp" --force
 ```
 
+`--force` also rewrites a stale Antigravity `.gemini/plugins/lrh/plugin.json`,
+whichever skills the scratch directory holds. If the preview lists
+`plugin.json` as well, that file is out of sync independently of your change:
+keep its rewrite out of your commit and report it separately.
+
 Then regenerate the plugin marketplace. The export always rebuilds the whole
 plugin from `src`, writes only `.claude-plugin/marketplace.json` and
 `plugins/lrh/`, and removes skills that no longer exist in `src`:

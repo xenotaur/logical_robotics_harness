@@ -249,12 +249,17 @@ which item the warning names:
   overwrite or extend an existing skill, or when you edit
   `src/lrh/skills/<name>/` again after installing (for example, a Step 7
   frontmatter fix). Regenerate just that skill with the scratch-source recipe
-  in CONTRIBUTING.md's "Claude Code skills" section.
+  in CONTRIBUTING.md's "Claude Code skills" section. That recipe runs with
+  `--force`, which also rewrites a stale Antigravity `plugin.json`; if its
+  preview lists `plugin.json` too, treat that as the next case and keep the
+  rewritten manifest out of your commit.
 - **Anything else** — another skill, or the Antigravity `plugin.json`. That
-  item is already out of sync, either on your base branch or through an
-  uncommitted edit in your working tree. Leave it alone and do not add
-  `--force` to the repo-wide command — that would rewrite unrelated items
-  into this PR. Revert your own stray edit if that is the cause; otherwise
+  item is already out of sync — on your base branch, through an uncommitted
+  edit in your working tree, or because the `lrh` on your `PATH` is installed
+  from a different checkout whose renderer differs from this one (check
+  `pip show lrh`, or run `lrh` with `PYTHONPATH=$PWD/src`). Leave it alone
+  and do not add `--force` to the repo-wide command — that would rewrite
+  unrelated items into this PR. Revert your own stray edit if that is the cause; otherwise
   report the out-of-sync item so it can be fixed separately. The mirror sync
   test fails until that item is back in sync.
 

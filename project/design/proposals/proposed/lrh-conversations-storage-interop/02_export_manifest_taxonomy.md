@@ -34,11 +34,12 @@ beyond Codex before `/lrh-export`" entry (opened 2026-08-07, touched again
 2026-09-09, never resolved) asked for a deliberate choice among three
 `kind`-versioning strategies before more non-Codex adapters landed on
 `export_manifest.ConversationExportManifest`. That choice was never made
-explicitly. In the meantime, three independent adapters —
-`codex_file_export.py`, `codex_app_server_export.py`, `antigravity_export.py`,
-and `claude_export.py` — each converged on the same per-tool-`kind`-literal
+explicitly. In the meantime, adapters for three tools (Codex, Antigravity, Claude),
+implemented across four producer modules (`codex_file_export.py`,
+`codex_app_server_export.py`, `antigravity_export.py`, and
+`claude_export.py`), each converged on the same per-tool-`kind`-literal
 pattern (`KIND`, `KIND_ANTIGRAVITY`, `KIND_CLAUDE` in `export_manifest.py`)
-without the gate ever being formally closed. Two other adapters,
+without the gate ever being formally resolved. Two other adapters,
 `codex_archive.py` (backing `archive-codex-thread` and
 `import-codex-exports`) and `pdf_import.py` (backing `convert-pdf`), do not
 use the shared manifest at all and were never reconciled against the gate
@@ -73,9 +74,9 @@ taxonomy now, while the WI is still open and free to amend.
   role for the export-manifest question specifically.
 - Backlog: Found — `project/design/backlog.md`, "Generalize conversation
   export manifests beyond Codex before `/lrh-export`" (opened 2026-08-07,
-  touched 2026-09-09, unresolved). This note is written to close it.
-- Recommendation: Close the backlog entry on adoption of this note, with a
-  pointer back to it.
+  touched 2026-09-09, unresolved). This note is written to resolve it.
+- Recommendation: Once this note is adopted, close the backlog entry in a
+  follow-up change, with a pointer back to it.
 
 ## Design Decisions
 
@@ -89,14 +90,25 @@ Options considered (from the original backlog entry):
 - Schema-versioned compatibility rules, with `kind` stable and
   `schema_version` as the real compatibility axis.
 
-**Chosen: backward-compatible, per-tool `kind` literals.** Three
-independent adapters (Codex, Antigravity, Claude) already converged on this
+**Chosen: backward-compatible, per-tool `kind` literals.** Adapters for
+three tools (Codex, Antigravity, Claude) already converged on this
 pattern without coordination — empirical validation stronger than a
 speculative choice among the other two would provide. It also requires no
 migration of existing on-disk artifacts, unlike the fully-general option,
 and no versioning machinery for a compatibility problem (`schema_version`
 drift) that has not yet actually occurred, unlike the schema-versioned
-option. This closes `backlog.md`'s gate.
+option. On adoption, this resolves `backlog.md`'s gate; the backlog entry
+itself is closed in a follow-up change (Implementation Plan step 1).
+
+**Invariant to specify:** a per-tool `kind` only works as a discriminator
+if it constrains `source_tool`. Today `ConversationExportManifest.
+__post_init__` validates `kind` and `source_tool` against independent
+allowlists (`SUPPORTED_KINDS`, `SUPPORTED_SOURCE_TOOLS`), so contradictory
+metadata such as `kind: lrh_codex_conversation_export` with
+`source_tool: antigravity` is accepted, and `inspect-export` reports it
+valid. The follow-up implementation must define the valid
+`kind`-to-`source_tool` mapping and validate the pair, not just each
+field. This note does not change the manifest; it records the requirement.
 
 **Follow-up:** remove the dead `"lrh_conversation_export"` literal from
 `SUPPORTED_KINDS` in `export_manifest.py` — a half-started generalization
@@ -125,8 +137,8 @@ out "is the source live" as the taxonomy key.
   foreign, non-LRH-tool artifact into a private transcript. Member:
   `pdf_import.py`.
 
-This note adds a short comment to `export_manifest.py` cross-linking
-Family 3's rationale, so "why doesn't this adapter use the shared
+A follow-up change (Implementation Plan step 3) will add a short comment
+to `export_manifest.py` cross-linking Family 3's rationale, so "why doesn't this adapter use the shared
 contract" is answerable from the code itself, not only from a proposal
 three directories away.
 
@@ -155,12 +167,15 @@ rather than leaving ambiguous which of its two cited precedents
 No lint/test tooling is built now. Only one more adapter (Jules) is
 currently planned, and building conformance tooling for a two-instance
 outlier pattern risks encoding the wrong abstraction before real
-requirements are known. Instead: a short comment is added at the top of
-`export_manifest.py` stating a concrete trigger — "if a fourth Family-1
+requirements are known. Instead, a follow-up change (Implementation Plan step 3) will add a short
+comment at the top of `export_manifest.py` stating a concrete trigger — "if a fourth Family-1
 adapter or a second Family-2 adapter ships without using the relevant
 contract, escalate to a lint/conformance-test enforcement design" — placed
 in the file itself rather than only in `backlog.md`, since a backlog-only
 gate already failed to prevent two silent bypasses of the original rule.
+Until that comment lands, this note and the backlog entry are the only
+record of the trigger; this design-only change does not touch
+`export_manifest.py`.
 
 ## Non-Goals
 
@@ -180,8 +195,9 @@ gate already failed to prevent two silent bypasses of the original rule.
 
 Small-to-medium scope, no single novel architectural build:
 
-1. Close `backlog.md:50-91`, referencing this note.
-2. Remove the dead `"lrh_conversation_export"` `SUPPORTED_KINDS` literal
+1. After this note is adopted, close `backlog.md:50-91`, referencing it.
+2. Specify and implement pairwise `kind`/`source_tool` validation in
+   `ConversationExportManifest` (Decision 1's invariant), and remove the dead `"lrh_conversation_export"` `SUPPORTED_KINDS` literal
    (small work item or ad hoc change).
 3. Add the Family 3 cross-link comment and the Decision 5 enforcement-
    trigger comment to `export_manifest.py` (small work item or ad hoc

@@ -2,10 +2,10 @@
 execution_id: 2026_09_22_06_25_10_WI_SKILLS_PLANNING_ID_PROPOSAL
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_PLANNING_ID_PROPOSAL)[2026-09-22T06:23:14+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/707
-commit: 
+commit: ba5a921f75326664073d629b4e10babeb8e2d9a2
 created_at: 2026-09-22T06:25:10+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-SKILLS-PLANNING-ID-PROPOSAL.md

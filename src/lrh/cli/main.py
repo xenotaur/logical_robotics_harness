@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import typing
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from lrh import (
     prompt_workflow_sessions,
     serve,
     sessions_workflow,
+    steward_evidence,
     steward_snapshot,
     steward_workflow,
 )
@@ -57,6 +60,7 @@ from lrh.project import bootstrap, doctor
 from lrh.secrets import purge as secrets_purge
 from lrh.secrets import review as secrets_review
 from lrh.secrets import scan as secrets_scan
+from lrh.steward_dashboard import render as steward_dashboard_render
 from lrh.work_items import audit as work_items_audit
 from lrh.work_items import organize as work_items_organize
 from lrh.work_items import readiness as work_items_readiness
@@ -807,6 +811,47 @@ def main() -> None:
     steward_log_append_parser.add_argument("--export", default="")
     steward_log_append_parser.add_argument("--worktree-removed", default="")
     steward_log_append_parser.add_argument("--archived", default="")
+    steward_evidence_parser = steward_subparsers.add_parser(
+        "evidence",
+        help=(
+            "Read-only per-session evidence: repository, PR, merge state, "
+            "execution records, worktree dirt, branch content on main."
+        ),
+    )
+    steward_evidence_parser.add_argument(
+        "--folder", default=None, help="the session's working folder"
+    )
+    steward_evidence_parser.add_argument(
+        "--branch", default=None, help="the session's branch"
+    )
+    steward_evidence_parser.add_argument("--session-id", default=None)
+    steward_evidence_parser.add_argument(
+        "--repository",
+        default=None,
+        help="owner/name; overrides or supplies the folder's origin repository",
+    )
+    steward_evidence_parser.add_argument(
+        "--pr",
+        default=None,
+        help="PR URL to use instead of matching by head branch (same repository only)",
+    )
+    steward_evidence_parser.add_argument(
+        "--input",
+        default=None,
+        help="JSON file listing {session_id, folder, branch} entries (batch mode)",
+    )
+    steward_evidence_parser.add_argument(
+        "--fetch",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="refresh origin's remote-tracking refs first (default: --fetch)",
+    )
+    steward_evidence_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
     steward_validate_common = argparse.ArgumentParser(add_help=False)
     steward_validate_common.add_argument(
         "--format",
@@ -829,6 +874,33 @@ def main() -> None:
         ),
     )
     steward_snapshot_validate_parser.add_argument("path", help="snapshot JSON file")
+    steward_snapshot_render_parser = steward_snapshot_subparsers.add_parser(
+        "render",
+        help=(
+            "Render a steward snapshot into the work dashboard page "
+            "(exit 0 rendered, 1 invalid, 2 unreadable)."
+        ),
+    )
+    steward_snapshot_render_parser.add_argument("path", help="snapshot JSON file")
+    steward_snapshot_render_parser.add_argument(
+        "--out",
+        default=None,
+        help="output path (default: dashboard.html next to the snapshot)",
+    )
+    steward_snapshot_render_parser.add_argument(
+        "--format",
+        choices=steward_dashboard_render.FORMATS,
+        default="artifact",
+        help=(
+            "artifact (default): the page body for a claude.ai artifact publish; "
+            "standalone: a complete HTML document"
+        ),
+    )
+    steward_snapshot_render_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="validate only; print findings without writing the page",
+    )
     steward_threads_parser = steward_subparsers.add_parser(
         "threads", help="Thread map (threads.yaml) commands."
     )
@@ -2535,9 +2607,13 @@ def _run_steward(
     ):
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
-            "renew, handover, inbox add, log append, snapshot validate, or "
-            "threads validate)"
+            "renew, handover, inbox add, log append, evidence, snapshot validate, "
+            "snapshot render, or threads validate)"
         )
+    if command == "evidence":
+        return _run_steward_evidence(args, steward_parser)
+    if command == "snapshot" and args.steward_snapshot_command == "render":
+        return _run_steward_render(args)
     if command in ("snapshot", "threads"):
         return _run_steward_validate(args)
     now = steward_workflow.utc_now()
@@ -2677,6 +2753,52 @@ def _run_steward(
         return 2
 
 
+def _run_steward_evidence(
+    args: argparse.Namespace, steward_parser: argparse.ArgumentParser
+) -> int:
+    """Dispatch ``lrh steward evidence``; returns the exit code."""
+
+    single = args.folder is not None or args.branch is not None
+    if args.input is not None and (single or args.session_id or args.pr):
+        steward_parser.error(
+            "steward evidence: use either --input or --folder/--branch, not both"
+        )
+    try:
+        if args.input is not None:
+            if args.repository is not None:
+                raise steward_evidence.EvidenceError(
+                    "--repository applies to one session; put it in the input entry"
+                )
+            requests = steward_evidence.load_requests(args.input)
+            batch = True
+        else:
+            if not args.folder or not args.branch:
+                steward_parser.error(
+                    "steward evidence requires --folder and --branch, or --input"
+                )
+            if args.repository is not None:
+                steward_evidence.normalize_repository(args.repository)
+            requests = [
+                steward_evidence.EvidenceRequest(
+                    folder=args.folder,
+                    branch=args.branch,
+                    session_id=args.session_id,
+                    repository=args.repository,
+                    pr=args.pr,
+                )
+            ]
+            batch = False
+    except steward_evidence.EvidenceError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    results = steward_evidence.collect_batch(requests, fetch=args.fetch)
+    if args.format == "json":
+        print(steward_evidence.format_json(results if batch else results[0]))
+    else:
+        print(steward_evidence.format_text(results))
+    return 0
+
+
 def _run_steward_validate(args: argparse.Namespace) -> int:
     """``lrh steward snapshot validate`` / ``threads validate``.
 
@@ -2700,6 +2822,93 @@ def _run_steward_validate(args: argparse.Namespace) -> int:
     else:
         print(steward_snapshot.format_text(args.path, errors, warnings))
     return 1 if errors else 0
+
+
+def _same_file(first: Path, second: Path) -> bool:
+    """True when two paths name one file.
+
+    Compares device and inode when both exist, so a path that differs only
+    in case on a case-insensitive filesystem (the macOS default), a symlink
+    or a hard link is caught; falls back to resolved paths otherwise.
+    """
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return first.resolve() == second.resolve()
+
+
+def _current_umask() -> int:
+    """The process umask (reading it requires setting it, so restore it)."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+def _run_steward_render(args: argparse.Namespace) -> int:
+    """``lrh steward snapshot render``.
+
+    Validates the snapshot first. Returns 0 when the page was written (or,
+    with ``--check``, when the snapshot is valid), 1 when the snapshot has
+    errors (nothing is written), and 2 when it cannot be read or parsed or
+    the page cannot be written.
+    """
+    path = Path(args.path).expanduser()
+    try:
+        data = steward_snapshot.load_snapshot(path)
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    errors, warnings = steward_snapshot.validate_snapshot(data)
+    if args.check:
+        print(steward_snapshot.format_text(args.path, errors, warnings))
+        return 1 if errors else 0
+    if errors:
+        print(
+            steward_snapshot.format_text(args.path, errors, warnings), file=sys.stderr
+        )
+        print("error: not rendered; fix the errors above", file=sys.stderr)
+        return 1
+    for finding in warnings:
+        print(
+            f"warning [{finding.code}] {finding.location}: {finding.message}",
+            file=sys.stderr,
+        )
+    out = Path(args.out).expanduser() if args.out else path.parent / "dashboard.html"
+    if _same_file(out, path):
+        print("error: --out must not be the snapshot itself", file=sys.stderr)
+        return 2
+    page = steward_dashboard_render.render(data, output_format=args.format)
+    try:
+        encoded = page.encode("utf-8")
+    except UnicodeEncodeError as err:
+        print(
+            f"error: the snapshot holds text that cannot be written as UTF-8 "
+            f"(such as a lone surrogate escape): {err}",
+            file=sys.stderr,
+        )
+        return 2
+    # Write to a uniquely named, exclusively created file beside the target
+    # and rename it into place, so a failed write never leaves a truncated
+    # page, and no existing file (the snapshot included) is ever reused as
+    # the temporary.
+    temp: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=out.parent, prefix=f".{out.name}.", suffix=".tmp", delete=False
+        ) as handle:
+            temp = Path(handle.name)
+            handle.write(encoded)
+        # mkstemp creates the file 0600; give the page the mode an ordinary
+        # write would, as `lrh pr-brief` does.
+        temp.chmod(0o666 & ~_current_umask())
+        temp.replace(out)
+    except OSError as err:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+        print(f"error: could not write {out}: {err}", file=sys.stderr)
+        return 2
+    print(f"wrote: {out}")
+    return 0
 
 
 if __name__ == "__main__":

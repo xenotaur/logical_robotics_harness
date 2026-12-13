@@ -238,6 +238,9 @@ The pilot's action batch maps onto the snapshot like this:
 
 - `snapshots/<UTC-timestamp>.json`, plus `snapshots/latest.json`, in the
   steward store. `lrh steward init` creates `snapshots/`.
+- The work dashboard page is rendered from a snapshot by
+  [`lrh steward snapshot render`](../cli/steward.md#snapshot-render); it is
+  derived output, not part of the store's contract.
 
 ## Evolution
 

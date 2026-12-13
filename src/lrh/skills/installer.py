@@ -1114,17 +1114,48 @@ def _compatibility_issues(
                 )
             )
         else:
-            policy = metadata.get("policy")
-            if policy is not None and not isinstance(policy, dict):
-                issues.append(
-                    SkillCheckIssue(
-                        skill_name=skill_name,
-                        code="invalid_codex_metadata",
-                        message="policy in agents/openai.yaml must be a mapping",
-                    )
-                )
+            issues.extend(_codex_policy_issues(skill_name, metadata))
 
     return issues
+
+
+def _codex_policy_issues(
+    skill_name: str, metadata: dict[str, Any]
+) -> list[SkillCheckIssue]:
+    """Report the malformed invocation-policy values export rejects.
+
+    Mirrors `lrh skills export --target chatgpt`: a present `policy` must be a
+    mapping (a blank one is not "no policy"), and a present
+    `policy.allow_implicit_invocation` must be true or false.
+    """
+    if "policy" not in metadata:
+        return []
+    policy = metadata["policy"]
+    if not isinstance(policy, dict):
+        return [
+            SkillCheckIssue(
+                skill_name=skill_name,
+                code="invalid_codex_metadata",
+                message=(
+                    "policy in agents/openai.yaml must be a mapping; remove the"
+                    " key to declare no policy"
+                ),
+            )
+        ]
+    if "allow_implicit_invocation" in policy and not isinstance(
+        policy["allow_implicit_invocation"], bool
+    ):
+        return [
+            SkillCheckIssue(
+                skill_name=skill_name,
+                code="invalid_codex_metadata",
+                message=(
+                    "policy.allow_implicit_invocation in agents/openai.yaml must"
+                    " be true or false; remove the key to declare no policy"
+                ),
+            )
+        ]
+    return []
 
 
 def inspection_report_has_failures(report: SkillInspectionReport) -> bool:

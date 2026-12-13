@@ -9,6 +9,7 @@ import hashlib
 import html
 import http.server
 import json
+import os
 import shlex
 import socket
 import socketserver
@@ -21,11 +22,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from lrh import core_state, desktop_protocol
+from lrh import core_state, desktop_protocol, work_item_browser
 from lrh import version as lrh_version
 from lrh.assist import run_packet, run_report, work_item_prompt_core
 from lrh.control import loader as control_loader
 from lrh.control import models as control_models
+from lrh.control import roadmap as control_roadmap
 from lrh.conversations import export_inspector
 from lrh.dependency_maps import layout as dependency_map_layout
 from lrh.dependency_maps import render as dependency_map_render
@@ -174,8 +176,8 @@ def dependency_map_payload(
 
     Returns the versioned snapshot JSON, 404 for a malformed path, an unknown
     project, or an unknown view, 409 for a registered project with no local
-    checkout, 422 for an invalid view declaration, or 500 if the project's
-    control files cannot be loaded.
+    checkout or no LRH project directory, 422 for an invalid view declaration,
+    or 500 if the project's control files cannot be loaded.
     """
 
     parts = [urllib.parse.unquote(part) for part in remainder.split("/") if part]
@@ -209,7 +211,8 @@ def render_dependency_map_page(
 
     Returns 404 for an unknown view, 422 for an invalid declaration, and 500
     if the sources cannot be read; the last two render an explanatory page, as
-    do an unknown project (404) and a project with no local checkout (409).
+    do an unknown project (404) and a project with no local checkout or no LRH
+    project directory (409).
     """
 
     try:
@@ -1314,6 +1317,7 @@ def render_project_operational_dashboard(
       {ready_leaf_count}; leaves not flagged:
       {readiness_deficient_leaf_count}; blocked leaves: unknown / not
       implemented.</p>
+      <p><a href=\"{work_items_url}\">Browse work items by workstream</a></p>
     </section>
     <section class=\"lrh-console-region\"><h2>Capability gaps</h2>{gaps}</section>
     <section class=\"lrh-console-region\"><h2>Diagnostics and details</h2>
@@ -1324,6 +1328,7 @@ def render_project_operational_dashboard(
 </div>
 </body></html>""".format(
             styles=_base_styles(),
+            work_items_url=f"/project/{_url_quote(project_selector)}/work-items",
             display_name=display_name,
             project_id=project_id,
             locator=locator,
@@ -2357,7 +2362,8 @@ def render_workbench_index(config: ServeConfig) -> str:
     <header class=\"lrh-page-header\">
       <p class=\"lrh-eyebrow\">LRH Console preview</p>
       <h1>LRH Prompt/Packet/Report Workbench</h1>
-      <p><a href=\"/\">Back to read-only viewer</a></p>
+      <p><a href=\"/\">Back to read-only viewer</a> ·
+      <a href=\"{work_items_url}\">Browse work items by workstream</a></p>
       <aside class=\"lrh-guardrail-callout\" aria-label=\"Workbench guardrails\">
         This local workbench previews package-rendered Markdown from existing
         LRH project-control files. Rendering happens only when you select a preview
@@ -2387,7 +2393,12 @@ def render_workbench_index(config: ServeConfig) -> str:
   </div>
 </body>
 </html>
-""".format(styles=_base_styles(), item_rows=item_rows, diagnostics=diagnostics)
+""".format(
+        styles=_base_styles(),
+        item_rows=item_rows,
+        diagnostics=diagnostics,
+        work_items_url=f"/project/{_url_quote(SERVED_PROJECT_SELECTOR)}/work-items",
+    )
 
 
 def render_workbench_artifact_page(
@@ -2586,6 +2597,49 @@ renderer.</p>
     return 200, page
 
 
+def work_item_browser_payload(
+    config: ServeConfig, project_selector: str, query: dict[str, str]
+) -> tuple[int, dict[str, object]]:
+    """Answer ``/api/project/<project_id>/work-items`` read-only.
+
+    Returns the grouped, filtered list; the selector's 404 or 409 error; or
+    404 when the project's control files cannot be loaded.
+    """
+
+    try:
+        scoped_config = _config_for_project_selector(config, project_selector)
+    except ProjectSelectorError as error:
+        return error.status, error.to_payload()
+    try:
+        state = core_state.load_core_project_state(
+            scoped_config.resolved_project_root(), cache=_STATE_CACHE
+        )
+    except (FileNotFoundError, OSError, ValueError) as error:
+        return 404, {"error": "not_found", "message": str(error)}
+    roadmap = control_roadmap.load_roadmap(state.identity.project_dir)
+    return 200, work_item_browser.browser_payload(
+        state,
+        roadmap,
+        project_selector,
+        work_item_browser.parse_filters(query),
+    )
+
+
+def render_work_item_browser_page(
+    config: ServeConfig, project_selector: str, query: dict[str, str]
+) -> tuple[int, str]:
+    """Render ``/project/<project_id>/work-items``; JSON body on a load error."""
+
+    try:
+        _config_for_project_selector(config, project_selector)
+    except ProjectSelectorError as error:
+        return error.status, render_project_selector_error_page(error)
+    status_code, payload = work_item_browser_payload(config, project_selector, query)
+    if status_code != 200:
+        return status_code, json.dumps(payload)
+    return 200, work_item_browser.render_page(payload, _base_styles())
+
+
 def _run_packet_validation_text(path: Path, *, declared: bool) -> tuple[str, bool]:
     """Whether run-packet generation would succeed for one work item, as HTML,
     with its errors when it would not, and that result as a boolean.
@@ -2637,7 +2691,8 @@ class ProjectSelectorError(Exception):
     """A ``/project/<project_id>/`` selector names no locally readable project.
 
     ``status`` is 404 when nothing matches the selector, and 409 when it names
-    a registered project that has no local checkout to read.
+    a registered project with no local checkout, or whose checkout has no LRH
+    project directory.
     """
 
     def __init__(
@@ -2648,6 +2703,7 @@ class ProjectSelectorError(Exception):
         error: str,
         message: str,
         registry_name: str | None = None,
+        next_actions: tuple[str, ...] | None = None,
     ) -> None:
         super().__init__(message)
         self.selector = selector
@@ -2655,14 +2711,25 @@ class ProjectSelectorError(Exception):
         self.error = error
         self.message = message
         self.registry_name = registry_name
+        self._next_actions = next_actions
+
+    @property
+    def next_actions(self) -> tuple[str, ...]:
+        """The commands that fix the error, most direct first."""
+
+        if self._next_actions is not None:
+            return self._next_actions
+        if self.registry_name is None:
+            return ()
+        return (
+            f"lrh meta set {shlex.quote(self.registry_name)} --local-repo-path PATH",
+        )
 
     @property
     def next_action(self) -> str | None:
-        """The command that binds a local checkout, for a no-checkout error."""
+        """The first command in ``next_actions``, or None."""
 
-        if self.registry_name is None:
-            return None
-        return f"lrh meta set {shlex.quote(self.registry_name)} --local-repo-path PATH"
+        return self.next_actions[0] if self.next_actions else None
 
     def to_payload(self) -> dict[str, object]:
         """Return the JSON error body the API routes send."""
@@ -2674,6 +2741,8 @@ class ProjectSelectorError(Exception):
         }
         if self.next_action is not None:
             payload["next_action"] = self.next_action
+        if self._next_actions is not None:
+            payload["next_actions"] = list(self.next_actions)
         return payload
 
 
@@ -2686,7 +2755,8 @@ def _config_for_project_selector(
     checkout. ``main``, the served project's own selector, falls back to the
     served project only when no Meta workspace exists or the registry reads
     cleanly and no record matches it. A registered project without a local
-    checkout raises a 409 ``ProjectSelectorError`` and anything else,
+    checkout, or whose checkout has no LRH project directory, raises a 409
+    ``ProjectSelectorError`` and anything else,
     including an ambiguous selector or an unreadable registry, a 404, so a
     page never shows the served project's data under another project's name.
     """
@@ -2762,12 +2832,112 @@ def _config_for_project_selector(
             ),
             registry_name=registry_name,
         )
+    if not resolved_path.is_dir():
+        # is_dir, as /meta's missing_project check uses: a file is no project.
+        raise _no_project_directory_error(
+            project_selector,
+            registry_name=registry_name,
+            repo_path=selection.resolved_repo_path,
+            project_path=resolved_path,
+        )
     return ServeConfig(
         host=config.host,
         port=config.port,
         project_root=resolved_path,
         allow_nonlocal_host=config.allow_nonlocal_host,
     )
+
+
+def _no_project_directory_error(
+    project_selector: str,
+    *,
+    registry_name: str,
+    repo_path: Path | None,
+    project_path: Path,
+) -> ProjectSelectorError:
+    """Build the 409 for a checkout that has no LRH project directory.
+
+    ``lrh project init`` always creates ``<repo>/project``, so it is offered
+    only when that path is free: on its own when the record resolves to it,
+    or followed by a repoint to ``project`` for a custom ``project_dir``. A
+    file or symlink at ``<repo>/project`` blocks init, which then cannot
+    create the templates beneath it, so only a repoint is offered and the
+    message names what is in the way and says to move it aside. A symlink
+    there that leads outside the checkout is treated the same way: Meta will
+    not resolve a project directory outside the repository, so neither init
+    nor a repoint to ``project`` would clear the 409.
+    """
+
+    name = shlex.quote(registry_name)
+    repoint = f"lrh meta set {name} --project-dir DIR"
+    repo = repo_path if repo_path is not None else project_path.parent
+    default_path = repo / "project"
+    init = f"lrh project init --project-root {shlex.quote(str(repo))}"
+    is_default = os.path.normpath(project_path) == os.path.normpath(default_path)
+    if project_path.exists() or project_path.is_symlink():
+        problem = f'is "{project_path}", which exists but is not a directory'
+    else:
+        problem = f'is "{project_path}", which does not exist'
+    message = (
+        f"Project {registry_name!r} has a local checkout, but its LRH project "
+        f"directory {problem}."
+    )
+    # A dangling symlink also blocks init: exists() is False, but the
+    # templates still cannot be created beneath it.
+    symlink_target = _symlink_target_state(default_path, repo)
+    escapes = symlink_target in ("outside", "unresolvable")
+    default_blocked = escapes or (
+        (default_path.exists() or default_path.is_symlink())
+        and not default_path.is_dir()
+    )
+    if default_blocked:
+        if symlink_target == "unresolvable":
+            blocker = "a symlink that cannot be resolved"
+        elif escapes:
+            blocker = "a symlink that leads outside the checkout"
+        elif default_path.is_symlink():
+            blocker = "a symlink"
+        else:
+            blocker = "a file"
+        message += (
+            f' "lrh project init" cannot create "{default_path}" while '
+            f"{blocker} is there; move it aside first, or point the project at "
+            "an existing project directory."
+        )
+        next_actions: tuple[str, ...] = (repoint,)
+    elif is_default:
+        next_actions = (init, repoint)
+    elif default_path.is_dir():
+        next_actions = (repoint, f"lrh meta set {name} --project-dir project")
+    else:
+        next_actions = (
+            repoint,
+            f"{init} && lrh meta set {name} --project-dir project",
+        )
+    return ProjectSelectorError(
+        project_selector,
+        status=409,
+        error="no_project_directory",
+        message=message,
+        registry_name=registry_name,
+        next_actions=next_actions,
+    )
+
+
+def _symlink_target_state(path: Path, root: Path) -> str | None:
+    """Classify where a symlink at ``path`` leads, or None if it is not one.
+
+    Returns "inside" or "outside" ``root``, or "unresolvable" for a symlink
+    loop or a link that cannot be read, which ``Path.resolve`` raises on.
+    """
+
+    if not path.is_symlink():
+        return None
+    try:
+        target = path.resolve()
+    except (OSError, RuntimeError):
+        return "unresolvable"
+    return "inside" if target.is_relative_to(root.resolve()) else "outside"
 
 
 def _registry_has_no_match(
@@ -2789,7 +2959,19 @@ def render_project_selector_error_page(error: ProjectSelectorError) -> str:
     """Render the page for a selector that names no locally readable project."""
 
     selector = html.escape(error.selector)
-    if error.next_action is None:
+    if error.error == "no_project_directory":
+        title = "No LRH project directory"
+        commands = "".join(
+            f"<li><code>{html.escape(command)}</code></li>"
+            for command in error.next_actions
+        )
+        detail = (
+            f"<p>{html.escape(error.message)}</p>"
+            "<p>Point the project at its LRH project directory, or create one, "
+            "then reload this page:</p>"
+            f"<ul>{commands}</ul>"
+        )
+    elif error.next_action is None:
         title = "Project not found"
         detail = (
             f"<p>{html.escape(error.message)}</p>"
@@ -3922,6 +4104,9 @@ def make_handler(config: ServeConfig) -> type[http.server.BaseHTTPRequestHandler
                     else:
                         self._write_text(status_code, "text/html; charset=utf-8", body)
                     return
+                if len(parts) == 2 and parts[1] == "work-items":
+                    self._write_work_item_browser(parts[0])
+                    return
                 if len(parts) == 3 and parts[1] == "designs":
                     status_code, body = render_design_detail_page(
                         config, parts[0], parts[2]
@@ -3974,6 +4159,14 @@ def make_handler(config: ServeConfig) -> type[http.server.BaseHTTPRequestHandler
             if route == "/api/project":
                 self._write_json(200, project_viewer_payload(config))
                 return
+            if route.startswith("/api/project/"):
+                selector = self._work_item_browser_api_selector(route)
+                if selector is not None:
+                    status_code, payload = work_item_browser_payload(
+                        config, selector, self._query_values()
+                    )
+                    self._write_json(status_code, payload)
+                    return
             if route.startswith("/api/project/"):
                 status_code, payload = dependency_map_payload(
                     config, route.removeprefix("/api/project/")
@@ -4036,6 +4229,9 @@ def make_handler(config: ServeConfig) -> type[http.server.BaseHTTPRequestHandler
                             else "text/html; charset=utf-8"
                         ),
                     )
+                    return
+                if len(parts) == 2 and parts[1] == "work-items":
+                    self._write_work_item_browser(parts[0], head=True)
                     return
                 if len(parts) == 3 and parts[1] == "work-items":
                     self._write_project_work_item(parts[0], parts[2], head=True)
@@ -4102,6 +4298,14 @@ def make_handler(config: ServeConfig) -> type[http.server.BaseHTTPRequestHandler
                 )
                 self._write_head(status_code, content_type)
                 return
+            if route.startswith("/api/project/"):
+                selector = self._work_item_browser_api_selector(route)
+                if selector is not None:
+                    status_code, _payload = work_item_browser_payload(
+                        config, selector, self._query_values()
+                    )
+                    self._write_head(status_code, "application/json; charset=utf-8")
+                    return
             if route.startswith("/api/project/"):
                 status_code = dependency_map_head_status(
                     config, route.removeprefix("/api/project/")
@@ -4182,6 +4386,32 @@ def make_handler(config: ServeConfig) -> type[http.server.BaseHTTPRequestHandler
                 self._write_head(status_code, "application/json; charset=utf-8")
             else:
                 self._write_json(status_code, json.loads(body))
+
+        def _write_work_item_browser(
+            self, project_selector: str, *, head: bool = False
+        ) -> None:
+            status_code, body = render_work_item_browser_page(
+                config, project_selector, self._query_values()
+            )
+            if body.startswith("<!doctype html>"):
+                if head:
+                    self._write_head(status_code, "text/html; charset=utf-8")
+                else:
+                    self._write_text(status_code, "text/html; charset=utf-8", body)
+            elif head:
+                self._write_head(status_code, "application/json; charset=utf-8")
+            else:
+                self._write_json(status_code, json.loads(body))
+
+        def _work_item_browser_api_selector(self, route: str) -> str | None:
+            parts = [
+                urllib.parse.unquote(part)
+                for part in route.removeprefix("/api/project/").split("/")
+                if part
+            ]
+            if len(parts) == 2 and parts[1] == "work-items":
+                return parts[0]
+            return None
 
         def _write_project_prompt(
             self, project_selector: str, work_item_id: str, *, head: bool = False

@@ -136,7 +136,7 @@ lrh serve --desktop-protocol
 
 ## Project selectors
 
-The dependency-map routes and the
+The dependency-map routes, the work-item browser, and the
 `/project/<project_id>/work-items/<work_item_id>` and
 `.../work-items/<work_item_id>/prompt` pages read the project that
 `<project_id>` names:
@@ -152,14 +152,48 @@ The dependency-map routes and the
 - A registered project with no local checkout returns 409 Conflict. That
   covers a project registered with only a `repo_locator`, and a project whose
   bound checkout path no longer exists, for example because the checkout was
-  moved or deleted. Only the bound repository path is checked, so a checkout
-  that exists without its `project/` directory is not reported this way. The
+  moved or deleted. Only the bound repository path is checked here; a
+  checkout that exists without its project directory is the next case. The
   HTML routes render a "No local checkout" page in the frame. It gives the
   reason, including the missing path when there is one, and the command
   that binds a checkout: `lrh meta set <name> --local-repo-path PATH`. The
   JSON route returns an object whose `error` is `no_local_checkout`, with
   `project`, `message`, and `next_action` fields. HEAD returns the same
   status as GET.
+- A registered project whose local checkout exists, but whose LRH project
+  directory does not, also returns 409 Conflict. This happens when the
+  repository was never set up with `lrh project init`, or when the record's
+  `project_dir` names the wrong directory. The HTML routes render a "No LRH
+  project directory" page that names the missing directory and lists the
+  commands that fix it:
+  - For the default `<repo>/project` directory: `lrh project init
+    --project-root <repo>` to create it, or `lrh meta set <name>
+    --project-dir DIR` to point the record at an existing one.
+  - For a custom `project_dir`: `lrh meta set <name> --project-dir DIR`, or
+    `lrh project init --project-root <repo>` followed by `lrh meta set
+    <name> --project-dir project`. `lrh project init` always creates
+    `<repo>/project`, so on its own it does not fix a custom directory. If
+    `<repo>/project` already exists as a directory inside the checkout, the
+    second command is just `lrh meta set <name> --project-dir project`.
+  - If a file sits at `<repo>/project`, or a symlink that is broken, leads
+    outside the checkout, or cannot be resolved (a symlink loop), `lrh
+    project init` cannot create a usable directory there, so only `lrh meta
+    set <name> --project-dir DIR` is offered. The message names what is in
+    the way and says to move it aside before initializing. When the project
+    directory itself is that file, the message says it exists but is not a
+    directory. A symlink loop is handled this way only for a record without
+    an explicit `project_dir`; a record whose explicit `project_dir` is a
+    symlink loop is not yet handled by these routes.
+  - A record whose explicit `project_dir` resolves outside the checkout,
+    for example through such a symlink, is reported as having no local
+    checkout instead, because the Meta registry does not resolve a project
+    directory outside the repository.
+
+  The JSON route returns an object whose `error` is `no_project_directory`.
+  Its `next_action` is the first command, and `next_actions` lists them all.
+  HEAD returns the same status as GET. A project directory that exists but
+  declares no views is not an error: its dependency-map index returns 200
+  with "No dependency-map views".
 - Any other `project_id` returns 404, including an ambiguous selector or a
   registry that cannot be read: a "Project not found" page from the HTML
   routes, or an object whose `error` is `project_not_found` from the JSON
@@ -170,6 +204,30 @@ name.
 
 ## Work-item routes
 
+- `/project/<project_id>/work-items`: the work-item browser. It lists every
+  work item in the named project, grouped under its parent workstream, with an
+  `Unparented` group last. Workstream groups follow the planning tree: a
+  workstream comes before its child workstreams, which say what they are part
+  of. Within a group, active work items come first, then
+  proposed, resolved, and abandoned ones. Each row shows the status (with a glyph as well as
+  a color), the type, the active-leaf and execution-ready flags, the roadmap
+  phases, and links to the detail and prompt pages. A roadmap section lists
+  the phases from `project/roadmap/*.md` in `order`. The parentless
+  `roadmap.md` is the roadmap root, not a phase. If the project does not
+  validate, the page says so, and says whether its work items could be loaded.
+- Query filters narrow the list and combine with AND: `status`, `type`,
+  `workstream` (a workstream ID, or `Unparented`), `roadmap` (a phase ID),
+  `ready` (`yes` or `no`, whether the work item sets its `execution_ready`
+  flag; a blocked item can set it and still show a Blocked pill), and `active` (`yes` or
+  `no`, the active-leaf flag). A work item matches a phase when it lists the
+  phase in `related_roadmap` itself or its parent workstream does; the row
+  says which. A value that no work item can have, including a `ready` or `active`
+  value other than `yes` or `no`, returns an empty list with a note, not an
+  error. Unknown query keys are ignored.
+- The filters are links, not a form, because the CSP sets
+  `form-action 'none'`. The page needs no script.
+- `/api/project/<project_id>/work-items`: the same data as JSON, with the
+  same filters.
 - `/project/<project_id>/work-items/<work_item_id>`: the work item's
   readiness detail page in the named project: prompt-readiness, the
   execution-ready flag, whether its run packet passes generation's own
@@ -180,9 +238,10 @@ name.
 - `/project/<project_id>/work-items/<work_item_id>/prompt?download=1`: the
   same prompt as a Markdown attachment. Both pages' download links use this
   route, so the download always comes from the named project.
-- Both routes return 404 for an unknown work item, and the
-  [Project selectors](#project-selectors) statuses for a selector that names
-  no readable project. HEAD returns the same status and content type as GET.
+- The detail and prompt routes return 404 for an unknown work item. Every
+  work-item route returns the [Project selectors](#project-selectors) statuses
+  for a selector that names no readable project. HEAD returns the same status
+  and content type as GET.
 - The served project's `/workbench/prompt?work_item=<id>` routes are
   unchanged.
 

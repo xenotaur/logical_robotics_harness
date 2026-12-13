@@ -63,7 +63,8 @@ are tracked as one coordinated effort rather than as unrelated work items.
   `WS-LRH-MEMORY-COMMAND` (resolved), which staged `PROP-LRH-MEMORY-COMMAND`
   into write, archive, read, and portability work items.
 - Sibling repos: prosoc `WI-CARD-AUDIT-BACKLOG-SYNC` (project-local
-  table-append helper, in flight; not on prosoc `main` as of 2026-11-11).
+  table-append helper with row dedupe, merged in prosoc PR #148 on
+  2026-11-13).
 - External libraries: Backlog.md (`MrLesk/Backlog.md`) — assessed in the
   proposal; its file layout is borrowed, the tool is not adopted.
 - Recommendation: Proceed.
@@ -72,10 +73,10 @@ are tracked as one coordinated effort rather than as unrelated work items.
 - Work items: None found.
 - Proposals: `PROP-LRH-PER-FILE-BACKLOG` — the governing proposal, not a
   competing one.
-- Backlog: No matching LRH entry; prosoc `backlog.md` § "Tooling" requests
-  automated appends.
-- Recommendation: Link prosoc `WI-CARD-AUDIT-BACKLOG-SYNC` when it lands, so
-  prosoc's migration work item can retarget it.
+- Backlog: No matching LRH entry; prosoc `backlog.md` § "Tooling" records
+  automated appends as implemented by `WI-CARD-AUDIT-BACKLOG-SYNC`.
+- Recommendation: Link prosoc `WI-CARD-AUDIT-BACKLOG-SYNC` from prosoc's
+  migration work item, so that work item retargets the helper.
 
 ## Work Items
 
@@ -91,18 +92,24 @@ filed. The planned items, in delivery order, are:
    output) and `lrh backlog search`.
 2. **Migrate LRH** — convert the 46 entries in `project/design/backlog.md`
    and the two proposal-local backlogs; replace each legacy file with a
-   pointer stub; repoint section-by-heading references (for example
-   `src/lrh/skills/_shared/prior-art-check.md:6` and `:99`,
-   `src/lrh/skills/_shared/chain-defaults.md:7`,
-   `src/lrh/skills/_shared/lifecycle-chain.md:6`) and their installed skill
-   copies. Depends on item 1.
+   pointer stub; repoint references that cite an entry by heading text (for
+   example `src/lrh/skills/_shared/chain-defaults.md:7`,
+   `src/lrh/skills/lrh-work-item/SKILL.md:202`,
+   `src/lrh/skills/lrh-review-response/SKILL.md:193`, and
+   `src/lrh/skills/lrh-implement/references/execution-session-reference.md:300`)
+   and their installed skill copies; update the prior-art check's backlog
+   step (`src/lrh/skills/_shared/prior-art-check.md:99`). Other pointers to
+   the backlog file as a whole (for example
+   `src/lrh/prompt_workflow_slug.py:551` and
+   `src/lrh/skills/lrh-land/references/land-workflow.md:256`) keep resolving
+   through the stub; repoint them in the same pass. Depends on item 1.
 3. **Write side** — `lrh backlog add` (ID and `(kind, subject)` dedupe),
    `close`, and `organize`. Gated: started only when a skill needs to write
    entries automatically (for example, audit-finding collation). Depends on
    items 1 and 2, preserving the read-side, then migration, then write-side
    order stated in Purpose.
 4. **Downstream migration work items** — one filed in each of Taurworks
-   (2 entries), LCATS (about 35 entries plus a pointer entry for the
+   (2 entries), LCATS (about 30 entries plus a pointer entry for the
    Gettenberg register), and prosoc (about 43 table rows plus prose
    sections). Executed in those repositories, on their own schedules.
    Depends on item 2, so each repository migrates against a proven LRH

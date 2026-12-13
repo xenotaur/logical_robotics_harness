@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-EVIDENCE
 title: "lrh steward evidence: mechanical per-session evidence (repository, PR, merge state, records, worktree, branch on main)"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented in PR #901: `lrh steward evidence` reports per-session repository, branch-matched PR within that repository, merge state, execution records on the default branch, worktree dirt, and branch content on main, with merged-PR coverage and a merge-commit check, read-only apart from the optional origin-only fetch.'
 owner: anthony
 contributors:
   - anthony

@@ -1,7 +1,8 @@
 # `lrh steward`
 
 `lrh steward` owns the session steward's store: its run records, their
-leases, and the run-tagged rows in the shared inbox and close log. The
+leases, and the run-tagged rows in the shared inbox and close log. It also
+gathers read-only evidence about individual sessions (`evidence`). The
 steward skills read and write the store only through these commands, so
 nothing in it is hand-edited. See `PROP-LRH-SESSION-STEWARD` for the design
 and `WS-LRH-SESSION-STEWARD` for the build order.
@@ -19,7 +20,10 @@ lrh steward renew RUN_ID [options]
 lrh steward handover RUN_ID --handoff-file PATH [--successor RUN_ID] [options]
 lrh steward inbox add --run RUN_ID --destination D --summary TEXT --source TEXT [options]
 lrh steward log append --run RUN_ID --session TEXT [options]
+lrh steward evidence --folder PATH --branch NAME [options]
+lrh steward evidence --input FILE [options]
 lrh steward snapshot validate PATH [--format text|json]
+lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check]
 lrh steward threads validate PATH [--format text|json]
 ```
 
@@ -32,11 +36,15 @@ lrh steward threads validate PATH [--format text|json]
 | `handover` | Closes a run, writes its handoff section, and links the successor both ways. |
 | `inbox add` | Allocates the next `INBOX-NNN` from `next_id` and appends a run-tagged row. |
 | `log append` | Appends one run-tagged row to the append-only close log. |
+| `evidence` | Read-only. Reports a session's repository, PR, merge state, execution records, worktree dirt and whether its branch is on the default branch. Does not touch the store. |
 | `snapshot validate` | Read-only. Checks a steward snapshot JSON file against schema v1. |
+| `snapshot render` | Writes the work dashboard page from a valid snapshot. Changes no other file. |
 | `threads validate` | Read-only. Checks a `threads.yaml` thread map. |
 
-Every subcommand except `snapshot validate` and `threads validate` takes
-these options (the two validators take a path and `--format` only):
+Every subcommand except `evidence`, `snapshot validate`, `snapshot render`
+and `threads validate` takes these options (`evidence` takes only
+`--format`; the two validators take a path and `--format` only; `snapshot
+render` takes the options in its own section):
 
 | Option | Behavior |
 |---|---|
@@ -189,6 +197,123 @@ tag goes in the `Session` cell. Earlier rows are never edited.
 
 JSON fields: `path`, `row`.
 
+## `evidence`
+
+Gathers the mechanical facts a steward needs to triage a session, without
+waking it. The session list (folder, branch) comes from the desktop app's
+session tools, which only skills can call, so the skill passes the values in.
+
+| Option | Behavior |
+|---|---|
+| `--folder`, `--branch` | The session's working folder and branch (single-session mode). |
+| `--session-id` | Optional id echoed in the result. |
+| `--repository OWNER/NAME` | Overrides, or supplies, the repository the folder's `origin` resolves to. A mismatch with the folder's origin is reported (`repository.mismatch`), not silently resolved. |
+| `--pr URL` | Use this PR instead of matching by head branch. Refused (`pr.status: refused`, `reason: pr_repository_mismatch`) unless both the requested URL and the URL gh returns for it are in the resolved repository (a returned URL elsewhere also records a `repository_redirect` error); a different head branch is flagged (`head_mismatch`). |
+| `--input FILE` | Batch mode: a JSON list of `{"session_id", "folder", "branch"}` objects (optionally `repository` and `pr`). Prints one JSON array. Not combinable with `--folder`, `--branch`, `--session-id`, `--pr` or `--repository`. |
+| `--fetch` / `--no-fetch` | Whether to fetch `origin` before reading the default branch (default: fetch). |
+| `--format` | `text` (default) or `json`. |
+
+What it checks, in order:
+
+1. **Folder.** `folder_status` is `ok`, `folder_missing` or
+   `not_a_git_repo`. Without a git folder the git-based sections are
+   `not_checked`, but `--repository` still lets the PR be matched.
+2. **Repository.** The raw `remote.origin.url` (not `git remote get-url`,
+   so `insteadOf` rewrites don't change the answer), normalized from GitHub
+   HTTPS or SSH form to `owner/name`. `origin_status` is `ok`, `no_origin`
+   or `non_github_remote`; no repository is guessed.
+3. **PR.** `gh pr list --repo <owner/name> --head <branch> --state all`.
+   Only PRs whose URL is in that repository and whose head is that branch
+   count, so a PR with the same number in another repository can never
+   match. If gh returns PRs only from another repository (for example after
+   a rename or transfer), nothing matches and a `repository_redirect` error
+   explains why. `pr.status` is `matched`, `no_pr`, `ambiguous_pr` (with
+   `candidates`), `refused`, `not_checked` or `error`.
+4. **Execution records.** On `origin/<default>`, not the working tree:
+   records under the repository root's `project/executions/` (also when the
+   folder is a subdirectory) whose frontmatter `pr:` equals the matched PR's
+   URL, quoted or not, with their `status`. `records.status` is `ok`,
+   `no_pr` (no single matched PR: `no_pr`, `ambiguous_pr`, `refused` or
+   `error`), `not_lrh_project` (no `project/executions/`) or
+   `default_branch_unknown`.
+5. **Worktree.** Counts of modified and untracked paths, the current branch,
+   and `on_branch` (whether the worktree is still on the reported branch).
+6. **Branch content.** The branch tip (local branch, else
+   `origin/<branch>`; `branch_missing` if neither exists) compared with
+   `origin/<default>` by patch id (`git cherry`): `unique_commits`.
+
+The default branch is `origin/HEAD`, falling back to `origin/main` and then
+`origin/master`.
+
+### Merged-PR coverage
+
+Squash merges change patch ids, so a squash-merged branch still shows unique
+commits. A merged PR can override that, but only for the revision it
+merged. `covered_by_merged_pr` is true only when all of these hold:
+
+- exactly one PR matched (else `coverage_reason: no_unique_pr`) and it is
+  merged (else `not_merged`);
+- its merge commit is in the local clone (else
+  `merge_commit_missing_locally`, typical under `--no-fetch`) and reachable
+  from `origin/<default>` (else `merged_into_other_branch`);
+- its head as merged is in the local clone (else
+  `merged_head_missing_locally`) and the branch tip has no commits after it
+  (else `commits_after_merged_head`).
+
+`on_default_branch` is true when the branch is covered. Otherwise it is
+false when `unique_commits` is above 0. When `unique_commits` is 0 it depends
+on the merge check, because `git cherry` skips merge commits: each merge
+commit on the branch is re-run with `git merge-tree --write-tree` and its
+recorded tree compared with the result. If every merge reproduces
+(`merge_check: clean`, or `no_merges`), `on_default_branch` is true. If any
+merge carries its own changes, had a conflict, or has more than two parents
+(`merge_check: unverified`, listed in `unverified_merges`), it is null:
+unknown, never true. `merge_check` is `not_needed` when the check didn't run.
+A branch that gained commits after its PR merged, or whose PR merged into
+another branch, is never reported as on the default branch.
+
+### Side effects
+
+Evidence never changes the inspected checkout's working tree, index or
+branches. Every git call sets `GIT_OPTIONAL_LOCKS=0` and
+`GIT_TERMINAL_PROMPT=0`, and, unless you set `GIT_SSH_COMMAND` or
+`GIT_SSH` yourself, `GIT_SSH_COMMAND="ssh -o BatchMode=yes"` so ssh never
+prompts. Status runs as `git --no-optional-locks
+status`. The fetch runs as `git fetch --no-auto-maintenance
+--no-write-commit-graph --no-write-fetch-head --no-tags --no-prune
+--recurse-submodules=no --refmap= origin
++refs/heads/*:refs/remotes/origin/*`: the empty refmap ignores the
+repository's own `remote.origin.fetch` mappings, so it moves only
+`refs/remotes/origin/*` refs and writes the fetched objects, and nothing
+else. `--no-fetch` skips it; the result's `fetched` field says whether it
+ran. The merge check writes its trees to a throwaway object directory, so
+the inspected repository gains no objects, with `GIT_NO_LAZY_FETCH=1` so a
+partial clone never fetches missing blobs.
+
+### Errors and exit codes
+
+A failure on one session (gh authentication, network, a git error) is
+recorded in that session's `errors` list as `{step, category, message}` and
+never stops the batch. gh failures keep `gh`'s own categories (`network`,
+`authentication`, `api`, `command`); other categories are `git`, `timeout`,
+`input`, `repository_redirect` and `internal` (an unexpected failure,
+recorded rather than raised; if it escapes every step, the entry has
+`folder_status: error`). The `gh` calls themselves have no timeout. Exit `0` when every session produced a
+result, even with negative findings; `2` for usage or input-file errors.
+
+JSON fields per session: `session_id`, `folder`, `branch`, `folder_status`,
+`repository` (`name`, `source`, `folder_repository`, `origin_status`,
+`mismatch`), `fetched`, `pr` (`status`, `searched_repository`, `reason` for
+`not_checked` and `refused`, `requested_pr` for a refused `--pr`,
+`candidates` for `ambiguous_pr`, and for a match `number`, `url`, `state`,
+`merged_at`, `merge_commit`, `base`, `head`, `head_oid`, `source`, plus
+`head_mismatch` with `--pr`), `default_branch`, `records` (`status`, `ref`,
+`items[]` of `path` and `status`), `worktree` (`status`, `modified`,
+`untracked`, `current_branch`, `on_branch`), `branch_content` (`status`,
+`default_ref`, `tip_ref`, `tip`, `unique_commits`, `covered_by_merged_pr`,
+`coverage_reason`, `merge_check`, `unverified_merges`, `on_default_branch`),
+and `errors`.
+
 ## `snapshot validate`
 
 ```bash
@@ -217,6 +342,67 @@ warning [missing_pr] sessions[0].prs[0]: example-org/alpha#40 has no entry in pr
 JSON fields: `path`, `valid`, `errors`, `warnings`. Each finding is
 `{code, location, message}`; the codes are listed in the schema reference's
 [Validation rules](../schemas/steward-snapshot.md#validation-rules).
+
+## `snapshot render`
+
+```bash
+lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check]
+```
+
+Turns one steward snapshot into the work dashboard page
+([`PROP-LRH-WORK-DASHBOARD`](../../../project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md)
+Decisions 5-6). It validates the snapshot first, exactly as `snapshot
+validate` does, and renders nothing if there is any error. Like the
+validator, it reads only the file at `PATH`. It does not publish the page:
+publishing a private artifact is the steward digest's job.
+
+| Argument or option | Behavior |
+|---|---|
+| `PATH` | The snapshot JSON file. |
+| `--out PATH` | Output path. Default: `dashboard.html` next to the snapshot, so rendering `snapshots/latest.json` in the store writes `snapshots/dashboard.html` there. An existing page is replaced atomically, with the mode an ordinary write would give it. The snapshot itself is never overwritten, even through a symlink or a name differing only in case. |
+| `--format` | `artifact` (default) writes the page body for a claude.ai artifact publish, with no doctype wrapper. `standalone` wraps it in a complete HTML document to open directly. |
+| `--check` | Validate only and print the verdict as `snapshot validate` does; write nothing. |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Rendered (or, with `--check`, valid). Warnings go to stderr (stdout with `--check`). |
+| `1` | The snapshot has errors; they go to stderr (stdout with `--check`) and nothing is written. |
+| `2` | Usage error, the file could not be read or is not valid JSON, `--out` names the snapshot itself, or the page could not be written (including text that cannot be encoded as UTF-8). |
+
+The page shows, in order:
+
+1. A header: counts of sessions, waiting on you, working, parked, ready to
+   close and Unsorted, and the snapshot time. All counts and ages are
+   derived from the snapshot; none are stored in it.
+2. **Needs you:** the steps outside any session (`user_actions`), then each
+   `waiting_on_user` session in exactly one group, shown in this order:
+   outside steps, merges, one reply to resume, real decisions, close-outs.
+   A session goes to the first group it matches, in this order:
+   `ask.kind: outside_step`; `moot`; `real_decision`; a `closeout` gate with
+   `task_done`; a `merge` gate; anything else (`simple_yes` or `choose`).
+3. **Threads:** the thread tree, with lifecycle counts at every node (a node
+   counts its descendants), each opening to a table of its sessions.
+4. **Parked**, **Ready to close** (`ready_to_archive`, with any hard stops),
+   **Unsorted** (with the tied threads) and **Ready to start**.
+
+Each Needs-you card shows the exact sidebar title and group, the quoted
+question, its evidence (`verified`) and age, and, when `ask.ready_reply` is
+present, the reply with a **Copy** button and every `{pr, head_sha}` lock it
+is pinned to. A card is marked **Check before sending** when it has no
+`verified` evidence, when its evidence or any locked PR's `checked_at` is
+more than 24 hours older than `generated_at`, or when any lock's `head_sha`
+names a different commit from that PR's recorded head (a short SHA that
+prefixes the other counts as the same commit).
+
+The page is self-contained and safe to publish privately:
+
+- Every snapshot value is HTML-escaped and shown exactly as written.
+- The snapshot is embedded as JSON in a `<script type="application/json">`
+  element, escaped so no value can close it.
+- It loads nothing external (system fonts, no images or remote scripts).
+- Its only links are same-page `#` anchors, PR keys linked to their GitHub
+  pages, and `https://` URLs found in text. Sessions are never linked.
+- Status is a text label plus a shape, never colour alone.
 
 ## `threads validate`
 

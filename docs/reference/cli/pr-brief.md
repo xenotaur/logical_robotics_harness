@@ -44,7 +44,7 @@ given, `2` for an invalid target, an unusable `--repo-dir`, or a `gh` failure.
 | `--format` | `artifact` (default) writes the page body for a claude.ai Artifact publish, with no doctype wrapper. `standalone` wraps it in a complete HTML document to open directly. |
 | `--check` | Validate only; print warnings and errors without writing HTML. |
 
-Validation errors (a section with the wrong JSON type, a missing `pr.repo` or `pr.number`, a non-integer line count, a narrative field of the wrong type (for example a number for `summary` or a list for `severity`), an unknown category, severity, confidence, or tone; a
+Validation errors (a section with the wrong JSON type, a missing `pr.repo` or `pr.number`, a non-integer line count, a non-list `status.conflicts.files`, a narrative field of the wrong type (for example a number for `summary` or a list for `severity`), an unknown category, severity, confidence, or tone; a
 figure id that is malformed, duplicated, or reserved; an empty figure) stop
 the render with exit status `1`. Warnings (an empty headline summary, a file
 without a gist, narrative for a path not in the PR, a `pr.url` that is not http(s), which also drops the GitHub link) are printed to stderr and

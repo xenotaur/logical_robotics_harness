@@ -2,10 +2,10 @@
 id: WI-SKILLS-OPENAI-POLICY-NULL-FAILSAFE
 title: 'Fail safe on a blank policy in agents/openai.yaml (PR #810 follow-up)'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #904 (commit 906cdcf6)'
 owner: anthony
 contributors:
   - anthony

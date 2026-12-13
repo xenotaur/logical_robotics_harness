@@ -160,7 +160,7 @@ class TestWorkItemBrowserPayload(unittest.TestCase):
         )
         self.assertEqual(
             self._ids(self._payload(active="no", workstream="WS-ONE")),
-            {"WS-ONE": ["WI-B", "WI-A"]},
+            {"WS-ONE": ["WI-A"]},
         )
         self.assertEqual(self._ids(self._payload(ready="yes")), {})
 

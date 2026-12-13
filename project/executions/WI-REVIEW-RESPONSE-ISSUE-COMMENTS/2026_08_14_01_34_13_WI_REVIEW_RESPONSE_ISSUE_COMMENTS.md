@@ -3,7 +3,7 @@ execution_id: 2026_08_14_01_34_13_WI_REVIEW_RESPONSE_ISSUE_COMMENTS
 prompt_id: PROMPT(WI-REVIEW-RESPONSE-ISSUE-COMMENTS:WI_REVIEW_RESPONSE_ISSUE_COMMENTS)[2026-08-13T07:02:40+00:00]
 work_item: WI-REVIEW-RESPONSE-ISSUE-COMMENTS
 status: in_progress
-rerun_of: 
+rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/553
 commit: 20c30b7d1b135dc1f826929836c88a2761683182
 created_at: 2026-08-14T01:34:13+00:00

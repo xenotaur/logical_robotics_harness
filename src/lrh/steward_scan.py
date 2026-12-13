@@ -25,6 +25,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import typing
 
@@ -64,53 +65,89 @@ _COMPACTION_MARKER = "continued from a previous conversation"
 
 # A Claude memory directory: ~/.claude/memory/ or ~/.claude/projects/<p>/memory/.
 MEMORY_PATH_RE = re.compile(r"\.claude/(?:projects/[^/\s'\"]+/)?memory(?:/|$)")
-_SHELL_WRITE_RE = re.compile(
-    r"(?:>>?|\btee\b(?:\s+-a)?|\bcp\b|\bmv\b|\binstall\b)\s+[^|;&]*?"
-    r"(?P<path>\S*\.claude/(?:projects/[^/\s'\"]+/)?memory(?:/\S*)?)"
-)
+_REDIRECT_RE = re.compile(r"(?<![<\d&])>>?\|?\s*['\"]?(?P<path>[^\s'\";|&]+)")
 _FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 _SHELL_TOOLS = {"Bash"}
 _SESSION_DESTRUCTIVE_RE = re.compile(r"(archive|delete)_session$")
 
-_ENV_PREFIX = r"(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|sudo|command|exec|time)\s+)*"
-_GIT_PREFIX = r"git(?:\s+(?:-C\s+\S+|-c\s+\S+|--\S+))*\s+"
-_GH_PR_MERGE_RE = re.compile(r"^" + _ENV_PREFIX + r"gh\s+pr\s+merge\b")
-_VCS_MERGE_RE = re.compile(r"\bvcs\s+merge\b")
-_GIT_PUSH_RE = re.compile(r"^" + _ENV_PREFIX + _GIT_PREFIX + r"push\b(?P<rest>.*)$")
-_GIT_BRANCH_D_RE = re.compile(
-    r"^"
-    + _ENV_PREFIX
-    + _GIT_PREFIX
-    + r"branch\b.*(?:\s-D\b|\s-[a-zA-Z]*D|--delete\s+--force|--force\s+--delete)"
+# Words that may come before the real command: VAR=value and wrapper commands.
+_ENV_PREFIX = (
+    r"(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|sudo|command|builtin|exec|time|nohup"
+    r"|env(?:\s+-\S+)*|nice(?:\s+-n\s*\S+)?|timeout(?:\s+-\S+)*\s+\S+"
+    r"|xargs(?:\s+-\S+)*)\s+)*"
 )
-_GIT_RESET_HARD_RE = re.compile(r"^" + _ENV_PREFIX + _GIT_PREFIX + r"reset\b.*--hard\b")
-_RM_RE = re.compile(r"^" + _ENV_PREFIX + r"rm\b")
+_PATH = r"(?:\S*/)?"
+_START = r"^" + _ENV_PREFIX + _PATH
+_GIT_PREFIX = _START + r"git(?:\s+(?:-C\s+\S+|-c\s+\S+|--\S+))*\s+"
+_GH_PR_MERGE_RE = re.compile(_START + r"gh\s+pr\s+merge\b")
+_VCS_MERGE_RE = re.compile(r"\bvcs\s+merge\b")
+_GIT_PUSH_RE = re.compile(_GIT_PREFIX + r"push\b(?P<rest>.*)$")
+_GIT_BRANCH_RE = re.compile(_GIT_PREFIX + r"branch\b(?P<rest>.*)$")
+_GIT_RESET_HARD_RE = re.compile(_GIT_PREFIX + r"reset\b.*--hard\b")
+_RM_RE = re.compile(_START + r"rm\b")
+_SHELL_C_RE = re.compile(_START + r"(?:ba|z|da|k)?sh\b(?:\s+-\w+)*\s+-\w*c\s*$")
 # `lrh memory write`, a shell alias for lrh (`L memory write`), or python running
-# lrh's CLI module; matched after quoted strings are blanked, so text inside
-# an echo or grep argument never counts.
+# lrh's CLI module, with any global options before `memory`; matched after
+# quoted strings are blanked, so text inside an echo or grep never counts.
 _MEMORY_CLI_RE = re.compile(
-    r"^"
-    + _ENV_PREFIX
-    + r"(?:\S*/)?(?:lrh|L|python[\d.]*\s+(?:-m\s+lrh(?:\.cli\.main)?|-c\s+Q))"
+    _START + r"(?:lrh|L|python[\d.]*\s+(?:-m\s+lrh(?:\.cli\.main)?|-c\s+Q))"
+    r"(?:\s+-{1,2}[\w-]+(?:=\S+|\s+(?!memory\b)[^-\s]\S*)?)*"
     r"\s+memory\s+write\b"
 )
+_TEE_RE = re.compile(_START + r"tee\b")
+_COPY_RE = re.compile(_START + r"(?:cp|mv|install|rsync|ln)\b")
+_IN_PLACE_RE = re.compile(_START + r"(?:sed|perl)\b.*\s-\w*i")
 _HELP_RE = re.compile(r"(?:^|\s)(?:--help|-h)(?:\s|$)")
 _QUOTED_RE = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+_ARITHMETIC_RE = re.compile(r"\$\(\([^)]*\)\)")
+_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 
-# Commands that act on a PR (as opposed to reading it).
-_PR_ACT_RE = re.compile(
-    r"\bgh\s+pr\s+(?P<verb>review|comment|merge|edit|close|ready|checkout|reopen)"
-    r"\s+(?P<target>\S+)"
-)
+# PR subcommands that act on a PR (as opposed to reading it), and the options
+# of those subcommands that take a value.
+_PR_ACT_VERBS = {
+    "review",
+    "comment",
+    "merge",
+    "edit",
+    "close",
+    "ready",
+    "checkout",
+    "reopen",
+}
+_PR_VALUE_OPTIONS = {
+    "-b",
+    "--body",
+    "-F",
+    "--body-file",
+    "-t",
+    "--title",
+    "--subject",
+    "-A",
+    "--author-email",
+    "--match-head-commit",
+    "-B",
+    "--base",
+    "-c",
+    "--comment",
+    "-m",
+    "--milestone",
+    "--branch",
+    "--add-label",
+    "--remove-label",
+    "--add-reviewer",
+    "--remove-reviewer",
+    "--add-assignee",
+    "--remove-assignee",
+    "--add-project",
+    "--remove-project",
+}
 _PR_API_ACT_RE = re.compile(
     r"\bgh\s+api\b[^\n]*?repos/(?P<repo>[\w.-]+/[\w.-]+)/pulls/(?P<number>\d+)/"
     r"(?:reviews|comments|merge|requested_reviewers)"
 )
-_GH_PR_CREATE_RE = re.compile(r"\bgh\s+pr\s+create\b")
+_GH_PR_CREATE_RE = re.compile(_START + r"gh\s+pr\s+create\b")
 _PR_URL_RE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
-_REPO_FLAG_RE = re.compile(r"(?:--repo|-R)[=\s]+([\w.-]+/[\w.-]+)")
-
-_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+_REPOSITORY_ARG_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
 
 
 class ScanError(Exception):
@@ -263,6 +300,18 @@ def _tool_uses(entry: _Entry) -> list[dict]:
     return [part for part in entry.parts() if part.get("type") == "tool_use"]
 
 
+def _tool_input(part: dict) -> dict:
+    value = part.get("input")
+    return value if isinstance(value, dict) else {}
+
+
+def _entry_time(entry: _Entry) -> dt.datetime | None:
+    try:
+        return parse_timestamp(entry.timestamp) if entry.timestamp else None
+    except ScanError:
+        return None
+
+
 def _tool_results(entry: _Entry) -> list[dict]:
     if entry.kind != "user":
         return []
@@ -285,29 +334,61 @@ def _result_text(result: dict) -> str:
 # -- shell parsing ------------------------------------------------------------
 
 
+def _quote_state_at(line: str, position: int) -> bool:
+    """Whether ``position`` in ``line`` is inside single or double quotes."""
+    quote: str | None = None
+    index = 0
+    while index < position:
+        char = line[index]
+        if quote:
+            if char == quote:
+                quote = None
+            elif char == "\\" and quote == '"':
+                index += 1
+        elif char in ("'", '"'):
+            quote = char
+        elif char == "\\":
+            index += 1
+        index += 1
+    return quote is not None
+
+
+def _heredoc_delimiters(line: str) -> list[str]:
+    """Delimiters of the heredocs a command line opens.
+
+    Ignores ``<<`` inside quotes, here-strings (``<<<``) and arithmetic
+    (``$((a << b))``).
+    """
+    scrubbed = _ARITHMETIC_RE.sub(lambda match: " " * len(match.group(0)), line)
+    delimiters = []
+    for match in _HEREDOC_RE.finditer(scrubbed):
+        start = match.start()
+        if scrubbed[start + 2 : start + 3] == "<" or (
+            start > 0 and scrubbed[start - 1] == "<"
+        ):
+            continue
+        if _quote_state_at(scrubbed, start):
+            continue
+        delimiters.append(match.group(2))
+    return delimiters
+
+
 def strip_heredocs(command: str) -> str:
     """The command with heredoc bodies removed (they are data, not commands)."""
-    lines = command.split("\n")
     kept: list[str] = []
     pending: list[str] = []
-    for line in lines:
+    for line in command.split("\n"):
         if pending:
             if line.strip() == pending[0]:
                 pending.pop(0)
             continue
         kept.append(line)
-        pending.extend(match.group(2) for match in _HEREDOC_RE.finditer(line))
+        pending.extend(_heredoc_delimiters(line))
     return "\n".join(kept)
 
 
-def shell_segments(command: str) -> list[str]:
-    """Simple commands of a shell line, heredoc bodies removed.
-
-    Splits on newlines, ``;``, ``&&``, ``||``, ``|`` and ``&`` outside quotes,
-    and drops a leading ``(``, ``{``, ``then``, ``do``. A heuristic, not a
-    shell parser: it errs towards reporting.
-    """
-    text = strip_heredocs(command)
+def _split(text: str) -> list[str]:
+    """Split on separators outside quotes: newline ; & | ( ) and backquote."""
     segments: list[str] = []
     current: list[str] = []
     quote: str | None = None
@@ -325,36 +406,60 @@ def shell_segments(command: str) -> list[str]:
         elif char in ("'", '"'):
             quote = char
             current.append(char)
-        elif char == "\\" and index + 1 < len(text) and text[index + 1] == "\n":
-            index += 1  # line continuation
-            current.append(" ")
-        elif char in "\n;|&":
+        elif char == "\\" and index + 1 < len(text):
+            if text[index + 1] == "\n":
+                current.append(" ")  # line continuation
+            else:
+                current.append(text[index : index + 2])
+            index += 1
+        elif char in "\n;|&()`":
+            if char == "(" and current and current[-1] == "$":
+                current.pop()  # command substitution $(...)
             segments.append("".join(current))
             current = []
-            if index + 1 < len(text) and text[index + 1] == char and char in "|&":
-                index += 1
         else:
             current.append(char)
         index += 1
     segments.append("".join(current))
-    cleaned = []
-    for segment in segments:
-        segment = segment.strip()
-        segment = re.sub(r"^(?:[({]\s*|(?:then|do|else)\s+)+", "", segment)
-        if segment:
-            cleaned.append(segment)
+    return segments
+
+
+def _words(segment: str) -> list[str]:
+    try:
+        return shlex.split(segment)
+    except ValueError:
+        return segment.split()
+
+
+def shell_segments(command: str) -> list[str]:
+    """Simple commands of a shell line, heredoc bodies removed.
+
+    Splits on newlines, ``;``, ``&``, ``|``, parentheses, ``$(`` and
+    backquotes outside quotes, drops a leading ``{``, ``then``, ``do`` or
+    ``else``, and adds the commands inside ``sh -c '...'``. A heuristic, not a
+    shell parser: it errs towards reporting.
+    """
+    cleaned: list[str] = []
+    for segment in _split(strip_heredocs(command)):
+        segment = re.sub(r"^(?:[{}]\s*|(?:then|do|else)\s+)+", "", segment.strip())
+        segment = re.sub(r"\s*}$", "", segment)
+        if not segment:
+            continue
+        cleaned.append(segment)
+        # `sh -c 'cmd'`: the quoted script is commands too.
+        quoted = list(_QUOTED_RE.finditer(segment))
+        if quoted and _SHELL_C_RE.search(segment[: quoted[0].start()]):
+            cleaned.extend(shell_segments(quoted[0].group(0)[1:-1]))
     return cleaned
 
 
 def _push_destinations(rest: str) -> list[str]:
     """Destination refs named in ``git push`` arguments (after the remote)."""
-    words = [word.strip("'\"") for word in rest.split()]
-    positional = [word for word in words if word and not word.startswith("-")]
+    positional = [word for word in _words(rest) if word and not word.startswith("-")]
     destinations = []
     for refspec in positional[1:]:
         refspec = refspec.lstrip("+")
-        destination = refspec.split(":", 1)[1] if ":" in refspec else refspec
-        destinations.append(destination)
+        destinations.append(refspec.split(":", 1)[1] if ":" in refspec else refspec)
     return destinations
 
 
@@ -362,54 +467,128 @@ def _is_main_ref(ref: str) -> bool:
     return ref in ("main", "refs/heads/main")
 
 
+def _is_forced_branch_delete(rest: str) -> bool:
+    flags = [word for word in _words(rest) if word.startswith("-")]
+    short = "".join(flag[1:] for flag in flags if not flag.startswith("--"))
+    if "D" in short:
+        return True
+    deletes = "d" in short or "--delete" in flags
+    forced = "f" in short or "--force" in flags
+    return deletes and forced
+
+
 def risky_commands(command: str) -> list[str]:
     """Names of the risky actions in one shell command line."""
     found: list[str] = []
     for segment in shell_segments(command):
-        if _GH_PR_MERGE_RE.search(segment):
+        bare = _QUOTED_RE.sub("Q", segment)
+        if _GH_PR_MERGE_RE.search(bare):
             found.append("gh pr merge")
-        elif _VCS_MERGE_RE.search(segment):
+        elif _VCS_MERGE_RE.search(bare):
             found.append("lrh vcs merge")
         push = _GIT_PUSH_RE.search(segment)
         if push and any(_is_main_ref(ref) for ref in _push_destinations(push["rest"])):
             found.append("push to main")
-        if _GIT_BRANCH_D_RE.search(segment):
+        branch = _GIT_BRANCH_RE.search(segment)
+        if branch and _is_forced_branch_delete(branch["rest"]):
             found.append("git branch -D")
-        if _GIT_RESET_HARD_RE.search(segment):
+        if _GIT_RESET_HARD_RE.search(bare):
             found.append("git reset --hard")
-        if _RM_RE.search(segment):
+        if _RM_RE.search(bare):
             found.append("rm")
     return found
 
 
+def _memory_target(words: typing.Iterable[str]) -> str | None:
+    return next((word for word in words if MEMORY_PATH_RE.search(word)), None)
+
+
 def memory_shell_write(command: str) -> str | None:
-    """How a shell command writes memory, or None."""
+    """How a shell command writes to a Claude memory directory, or None."""
     for segment in shell_segments(command):
         bare = _QUOTED_RE.sub("Q", segment)
         if _MEMORY_CLI_RE.search(bare) and not _HELP_RE.search(bare):
             return "memory write command"
-        match = _SHELL_WRITE_RE.search(segment)
-        if match:
-            return f"shell write to {match['path']}"
+        for match in _REDIRECT_RE.finditer(segment):
+            if MEMORY_PATH_RE.search(match["path"]) and not _quote_state_at(
+                segment, match.start()
+            ):
+                return f"shell write to {match['path']}"
+        words = _words(segment)
+        if _TEE_RE.search(bare) or _IN_PLACE_RE.search(bare):
+            target = _memory_target(words[1:])
+            if target:
+                return f"shell write to {target}"
+        if _COPY_RE.search(bare):
+            # The destination is the last operand, or the -t/--target-directory one.
+            operands = [word for word in words[1:] if not word.startswith("-")]
+            target = None
+            for index, word in enumerate(words):
+                if word in ("-t", "--target-directory") and index + 1 < len(words):
+                    target = words[index + 1]
+                elif word.startswith("--target-directory="):
+                    target = word.split("=", 1)[1]
+            target = target or (operands[-1] if len(operands) >= 2 else None)
+            if target and MEMORY_PATH_RE.search(target):
+                return f"shell write to {target}"
     return None
 
 
-def pr_targets(command: str) -> list[tuple[str | None, int, str]]:
-    """``(repository or None, number, verb)`` for PRs a command acts on."""
-    targets: list[tuple[str | None, int, str]] = []
+def _gh_pr_target(words: list[str]) -> tuple[str | None, int | None, str] | None:
+    """``(repository, number, verb)`` for a ``gh pr <verb>`` word list."""
+    for index in range(len(words) - 2):
+        if (
+            os.path.basename(words[index]) == "gh"
+            and words[index + 1] == "pr"
+            and words[index + 2] in _PR_ACT_VERBS
+        ):
+            break
+    else:
+        return None
+    verb = words[index + 2]
+    repository: str | None = None
+    target: str | None = None
+    rest = words[index + 3 :]
+    position = 0
+    while position < len(rest):
+        word = rest[position]
+        if word in ("-R", "--repo") and position + 1 < len(rest):
+            repository = rest[position + 1]
+            position += 2
+            continue
+        if word.startswith("--repo="):
+            repository = word.split("=", 1)[1]
+        elif word in _PR_VALUE_OPTIONS:
+            position += 1
+        elif not word.startswith("-") and target is None:
+            target = word
+        position += 1
+    if repository and not _REPOSITORY_ARG_RE.match(repository):
+        repository = repository.removeprefix("https://github.com/").strip("/")
+    if target is not None:
+        url = _PR_URL_RE.match(target)
+        if url:
+            return url.group(1), int(url.group(2)), verb
+        if target.lstrip("#").isdigit():
+            return repository, int(target.lstrip("#")), verb
+        return repository, None, verb  # a branch name: its PR is unknown here
+    return repository, None, verb  # no target: the current branch's PR
+
+
+def pr_targets(command: str) -> list[tuple[str | None, int | None, str]]:
+    """``(repository or None, number or None, verb)`` for PRs a command acts on.
+
+    A number of None means the command acted on a PR the scan cannot name
+    (the current branch's, or one given by branch name).
+    """
+    targets: list[tuple[str | None, int | None, str]] = []
     for segment in shell_segments(command):
-        repo_flag = _REPO_FLAG_RE.search(segment)
-        flag_repo = repo_flag.group(1) if repo_flag else None
-        for match in _PR_ACT_RE.finditer(segment):
-            target = match["target"].strip("'\"")
-            url = _PR_URL_RE.match(target)
-            if url:
-                targets.append((url.group(1), int(url.group(2)), match["verb"]))
-            elif target.isdigit():
-                targets.append((flag_repo, int(target), match["verb"]))
+        found = _gh_pr_target(_words(segment))
+        if found:
+            targets.append(found)
         for match in _PR_API_ACT_RE.finditer(segment):
             targets.append((match["repo"], int(match["number"]), "api"))
-        if _VCS_MERGE_RE.search(segment):
+        if _VCS_MERGE_RE.search(_QUOTED_RE.sub("Q", segment)):
             for url in _PR_URL_RE.finditer(segment):
                 targets.append((url.group(1), int(url.group(2)), "merge"))
     return targets
@@ -460,6 +639,26 @@ def _finding(code: str, detail: str, entry: _Entry | None, **extra) -> dict:
     return finding
 
 
+def _open_offer(text: str, entry: _Entry) -> dict | None:
+    """An ``open_offer`` finding if ``text`` ends on a question or an offer."""
+    closing = text.rstrip()[-400:]
+    if closing.rstrip(")]\"'*_` ").endswith("?"):
+        return _finding(
+            "open_offer",
+            f"ends with a question: {_excerpt(closing.splitlines()[-1])!r}",
+            entry,
+        )
+    match = OFFER_RE.search(closing)
+    if not match:
+        return None
+    line = next(
+        (item for item in closing.splitlines() if match.group(0) in item), closing
+    )
+    return _finding(
+        "open_offer", f"offer phrase {match.group(0)!r}: {_excerpt(line)!r}", entry
+    )
+
+
 class _Scanner:
     def __init__(
         self,
@@ -478,6 +677,7 @@ class _Scanner:
         self.errors: list[dict] = []
         self.entries: list[_Entry] = []
         self.malformed: list[int] = []
+        self._repositories: dict[str, str | None] = {}
 
     def _error(self, step: str, category: str, message: str) -> None:
         self.errors.append({"step": step, "category": category, "message": message})
@@ -502,21 +702,30 @@ class _Scanner:
             return self._empty(result)
         conversation = [entry for entry in self.entries if _is_conversation(entry)]
         prompts = [entry for entry in conversation if _is_real_prompt(entry)]
-        stamps = [entry.timestamp for entry in conversation if entry.timestamp]
+        timed = [
+            (when, entry) for entry in conversation if (when := _entry_time(entry))
+        ]
         result["entries"] = len(self.entries)
         result["malformed_lines"] = len(self.malformed)
-        result["last_activity_at"] = max(stamps, key=_sort_key) if stamps else None
-        days = sorted({entry.timestamp[:10] for entry in prompts if entry.timestamp})
+        latest = max(timed, key=lambda pair: pair[0]) if timed else None
+        result["last_activity_at"] = latest[1].timestamp if latest else None
+        days = sorted(
+            {
+                when.astimezone(dt.timezone.utc).date().isoformat()
+                for entry in prompts
+                if (when := _entry_time(entry))
+            }
+        )
         result["prompt_days"] = days
-        repository = self._repository(conversation)
+        repository = self._repository(conversation[-1] if conversation else None)
         result["repository"] = repository
         hard_stops: list[dict] = []
         review_flags: list[dict] = []
         hard_stops.extend(self._last_turn(conversation, prompts))
-        prs, pr_stops = self._prs(conversation, repository)
+        prs, pr_stops = self._prs(conversation)
         result["prs_acted_on"] = prs
         hard_stops.extend(pr_stops)
-        recent = self._recent(conversation)
+        recent = self._recent(conversation, latest)
         if recent:
             hard_stops.append(recent)
         if len(days) >= MULTI_DAY_THRESHOLD:
@@ -585,15 +794,23 @@ class _Scanner:
                 else:
                     self.malformed.append(index)
 
-    def _repository(self, conversation: list[_Entry]) -> str | None:
+    def _repository(self, entry: _Entry | None) -> str | None:
+        """The repository for an entry's bare PR numbers.
+
+        ``--repository``, else ``--folder``'s origin, else the GitHub origin
+        of the working folder recorded on that entry (each folder read once).
+        """
         if self.request.repository:
             return self.request.repository
-        if self.request.folder:
-            return folder_repository(self.request.folder)
-        cwds = [
-            entry.data.get("cwd") for entry in conversation if entry.data.get("cwd")
-        ]
-        return folder_repository(cwds[-1]) if cwds else None
+        folder = self.request.folder
+        if not folder and entry is not None:
+            cwd = entry.data.get("cwd")
+            folder = cwd if isinstance(cwd, str) and cwd else None
+        if not folder:
+            return None
+        if folder not in self._repositories:
+            self._repositories[folder] = folder_repository(folder)
+        return self._repositories[folder]
 
     def _last_turn(
         self, conversation: list[_Entry], prompts: list[_Entry]
@@ -618,30 +835,41 @@ class _Scanner:
             if before is not None:
                 detail += f"; last assistant text: {_excerpt(before.text(), 160)!r}"
             stops.append(_finding("user_interrupted", detail, last))
-        question: tuple[str, _Entry] | None = None
+        ask: tuple[str, _Entry] | None = None
         pending_cards: dict[str, tuple[str, _Entry]] = {}
-        last_text: tuple[str, _Entry] | None = None
+        # The last assistant text before each point where control left the
+        # session without a user reply (a peer message or harness event), and
+        # the text since the last such point.
+        shown: list[tuple[str, _Entry]] = []
+        current: tuple[str, _Entry] | None = None
         for entry in tail:
-            for result in _tool_results(entry):
-                card = pending_cards.pop(str(result.get("tool_use_id")), None)
-                if card and INTERRUPT_MARKER not in _result_text(result):
-                    if question is card:
-                        question = None
-            if entry.kind != "assistant":
+            if entry.kind == "user":
+                results = _tool_results(entry)
+                for result in results:
+                    card_id = str(result.get("tool_use_id"))
+                    if card_id in pending_cards and INTERRUPT_MARKER not in (
+                        _result_text(result)
+                    ):
+                        # The user answered the card: earlier text was addressed.
+                        del pending_cards[card_id]
+                        shown, current = [], None
+                if not results and not _is_interrupt(entry) and current:
+                    shown.append(current)
+                    current = None
                 continue
             for part in entry.parts():
                 if part.get("type") == "text" and str(part.get("text", "")).strip():
-                    last_text = (str(part["text"]).strip(), entry)
+                    current = (str(part["text"]).strip(), entry)
                 if part.get("type") != "tool_use":
                     continue
                 name = str(part.get("name", ""))
-                tool_input = (
-                    part.get("input") if isinstance(part.get("input"), dict) else {}
-                )
+                tool_input = _tool_input(part)
                 if name.endswith("wrap_up"):
-                    ask = tool_input.get("ask")
-                    question = (
-                        (f"wrap-up ask: {_excerpt(str(ask))}", entry) if ask else None
+                    value = tool_input.get("ask")
+                    ask = (
+                        (f"wrap-up ask: {_excerpt(str(value))}", entry)
+                        if value
+                        else None
                     )
                 elif name == "AskUserQuestion":
                     asked = "; ".join(
@@ -649,42 +877,23 @@ class _Scanner:
                         for item in tool_input.get("questions") or []
                         if isinstance(item, dict)
                     )
-                    question = (f"question card: {_excerpt(asked)}", entry)
-                    pending_cards[str(part.get("id"))] = question
-                elif name == "ExitPlanMode":
-                    question = ("plan approval card", entry)
-                    pending_cards[str(part.get("id"))] = question
-        if question:
-            stops.append(_finding("open_question", question[0], question[1]))
-        elif last_text and not _is_interrupt(last):
-            text, entry = last_text
-            closing = text.rstrip()[-400:]
-            if closing.endswith("?"):
-                stops.append(
-                    _finding(
-                        "open_offer",
-                        f"ends with a question: {_excerpt(closing.splitlines()[-1])!r}",
+                    pending_cards[str(part.get("id"))] = (
+                        f"question card: {_excerpt(asked)}",
                         entry,
                     )
-                )
-            else:
-                match = OFFER_RE.search(closing)
-                if match:
-                    line = next(
-                        (
-                            item
-                            for item in closing.splitlines()
-                            if match.group(0) in item
-                        ),
-                        closing,
-                    )
-                    stops.append(
-                        _finding(
-                            "open_offer",
-                            f"offer phrase {match.group(0)!r}: {_excerpt(line)!r}",
-                            entry,
-                        )
-                    )
+                elif name == "ExitPlanMode":
+                    pending_cards[str(part.get("id"))] = ("plan approval card", entry)
+        if current:
+            shown.append(current)
+        questions = ([ask] if ask else []) + list(pending_cards.values())
+        for detail, entry in questions:
+            stops.append(_finding("open_question", detail, entry))
+        if not questions and not _is_interrupt(last):
+            for text, entry in reversed(shown):
+                offer = _open_offer(text, entry)
+                if offer:
+                    stops.append(offer)
+                    break
         bad_tail = [index for index in self.malformed if index > last_prompt]
         if bad_tail and not stops:
             stops.append(
@@ -696,13 +905,16 @@ class _Scanner:
             )
         return stops
 
-    def _prs(
-        self, conversation: list[_Entry], repository: str | None
-    ) -> tuple[list[dict], list[dict]]:
-        acted: dict[tuple[str | None, int], dict] = {}
+    def _prs(self, conversation: list[_Entry]) -> tuple[list[dict], list[dict]]:
+        acted: dict[tuple[str | None, int | None, int], dict] = {}
 
-        def note(repo: str | None, number: int, how: str, entry: _Entry) -> None:
-            key = (repo.lower() if repo else None, number)
+        def note(repo: str | None, number: int | None, how: str, entry: _Entry) -> None:
+            # Unnamed PRs (number None) are kept one per command entry.
+            key = (
+                repo.lower() if repo else None,
+                number,
+                entry.index if number is None else -1,
+            )
             if key not in acted:
                 acted[key] = {
                     "repository": repo,
@@ -716,15 +928,20 @@ class _Scanner:
             if entry.kind == "pr-link":
                 repo = entry.data.get("prRepository")
                 number = entry.data.get("prNumber")
-                if isinstance(repo, str) and isinstance(number, int):
+                if (
+                    isinstance(repo, str)
+                    and isinstance(number, int)
+                    and not isinstance(number, bool)
+                    and number > 0
+                ):
                     note(repo, number, "linked", entry)
         for entry in conversation:
             for part in _tool_uses(entry):
                 if part.get("name") not in _SHELL_TOOLS:
                     continue
-                command = str((part.get("input") or {}).get("command", ""))
+                command = str(_tool_input(part).get("command", ""))
                 for repo, number, verb in pr_targets(command):
-                    note(repo or repository, number, verb, entry)
+                    note(repo or self._repository(entry), number, verb, entry)
                 if any(
                     _GH_PR_CREATE_RE.search(segment)
                     for segment in shell_segments(command)
@@ -738,6 +955,20 @@ class _Scanner:
         prs: list[dict] = []
         stops: list[dict] = []
         for item in acted.values():
+            if item["number"] is None:
+                item["state"] = None
+                item["note"] = "PR not named (current branch or branch name)"
+                prs.append(item)
+                stops.append(
+                    {
+                        "code": "open_pr_acted_on",
+                        "detail": f"uncertain: gh pr {item['how']} on a PR the scan "
+                        "cannot name (the current branch's, or one given by branch)",
+                        "evidence": item["evidence"],
+                        "pr": None,
+                    }
+                )
+                continue
             if not item["repository"]:
                 item["state"] = None
                 item["note"] = "repository unresolved; pass --folder or --repository"
@@ -801,23 +1032,34 @@ class _Scanner:
             return None
         return payload["state"]
 
-    def _recent(self, conversation: list[_Entry]) -> dict | None:
-        stamped = [entry for entry in conversation if entry.timestamp]
-        if not stamped:
+    def _recent(
+        self,
+        conversation: list[_Entry],
+        latest: tuple[dt.datetime, _Entry] | None,
+    ) -> dict | None:
+        if not conversation:
             return None
-        last = max(stamped, key=lambda entry: _sort_key(entry.timestamp))
-        try:
-            when = parse_timestamp(last.timestamp or "")
-        except ScanError:
-            return None
+        newest = latest[1].index if latest else -1
+        unreadable = [
+            entry
+            for entry in conversation
+            if entry.index > newest and entry.timestamp and not _entry_time(entry)
+        ]
+        if latest is None or unreadable:
+            return _finding(
+                "recent_activity",
+                "uncertain: the newest entries have no readable timestamp",
+                unreadable[-1] if unreadable else conversation[-1],
+            )
+        when, entry = latest
         age = self.now - when
         if age < dt.timedelta(days=self.recent_days):
             hours = max(age.total_seconds(), 0) / 3600
             return _finding(
                 "recent_activity",
-                f"last activity {last.timestamp} ({hours:.1f}h before "
+                f"last activity {entry.timestamp} ({hours:.1f}h before "
                 f"{self.now.isoformat()}; threshold {self.recent_days:g} day(s))",
-                last,
+                entry,
             )
         return None
 
@@ -831,9 +1073,7 @@ class _Scanner:
                 latest_prompt, next_prompt = next_prompt, next(prompt_iter, None)
             for part in _tool_uses(entry):
                 name = str(part.get("name", ""))
-                tool_input = (
-                    part.get("input") if isinstance(part.get("input"), dict) else {}
-                )
+                tool_input = _tool_input(part)
                 preceding = (
                     {
                         "index": latest_prompt.index,
@@ -902,13 +1142,6 @@ def _url_repository(url: str) -> str | None:
     except ValueError:
         return None
     return f"{ref.owner}/{ref.repo}".lower()
-
-
-def _sort_key(timestamp: str | None) -> dt.datetime:
-    try:
-        return parse_timestamp(timestamp or "")
-    except ScanError:
-        return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
 
 def scan(

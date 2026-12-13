@@ -655,5 +655,333 @@ class InputTest(ScanTestCase):
         self.assertIn("HARD STOP open_offer", rendered)
 
 
+class ReviewRegressionTest(ScanTestCase):
+    """Cases a cold review found the first version got wrong."""
+
+    def test_non_dict_tool_input_does_not_lose_the_session(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Go."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    {"type": "tool_use", "id": "b1", "name": "Bash", "input": "x"},
+                    text("Want me to merge?"),
+                ),
+            ]
+        )
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+
+    def test_peer_message_does_not_hide_an_earlier_offer(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Review it."),
+                assistant("2026-12-01T10:01:00Z", text("Want me to merge it?")),
+                user(
+                    "2026-12-02T10:00:00Z",
+                    "Another Claude session sent a message: status?",
+                    origin={"kind": "peer"},
+                ),
+                assistant("2026-12-02T10:01:00Z", text("Acknowledged the peer.")),
+            ]
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+        self.assertIn("merge it", data["hard_stops"][0]["detail"])
+
+    def test_question_before_answered_card_is_addressed(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Set it up."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    text("Pick one?"),
+                    tool("c1", "AskUserQuestion", questions=[{"question": "Which?"}]),
+                ),
+                result("2026-12-01T10:02:00Z", "c1", "answered: A"),
+            ]
+        )
+        self.assertEqual(data["hard_stops"], [])
+
+    def test_unanswered_card_among_several_stays_open(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Set it up."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    tool("c1", "AskUserQuestion", questions=[{"question": "First?"}]),
+                    tool("c2", "AskUserQuestion", questions=[{"question": "Second?"}]),
+                ),
+                result("2026-12-01T10:02:00Z", "c2", "answered"),
+            ]
+        )
+        stops = data["hard_stops"]
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_question"])
+        self.assertIn("First?", stops[0]["detail"])
+
+    def test_question_inside_closing_parenthesis(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Go."),
+                assistant("2026-12-01T10:01:00Z", text("Done. (Any questions?)")),
+            ]
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+
+    def test_unreadable_timestamps_are_uncertain(self):
+        data = self.scan(
+            [
+                user("yesterday", "Go."),
+                assistant("today", text("Done.")),
+            ]
+        )
+        stop = data["hard_stops"][0]
+        self.assertEqual(stop["code"], "recent_activity")
+        self.assertTrue(stop["detail"].startswith("uncertain"))
+        self.assertIsNone(data["last_activity_at"])
+        self.assertEqual(data["prompt_days"], [])
+
+    def test_prompt_days_are_utc(self):
+        data = self.scan(
+            [
+                user("2026-12-01T23:30:00-05:00", "a"),
+                user("2026-12-02T10:00:00Z", "b"),
+                assistant("2026-12-02T10:01:00Z", text("Done.")),
+            ]
+        )
+        self.assertEqual(data["prompt_days"], ["2026-12-02"])
+
+    def test_boolean_pr_number_is_ignored(self):
+        data = self.scan(
+            [
+                {"type": "pr-link", "prNumber": True, "prRepository": "o/r"},
+                user("2026-12-01T10:00:00Z", "Go."),
+                assistant("2026-12-01T10:01:00Z", text("Done.")),
+            ]
+        )
+        self.assertEqual(data["prs_acted_on"], [])
+
+    def test_unnamed_pr_is_uncertain(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Merge it."),
+                assistant("2026-12-01T10:01:00Z", bash("b1", "gh pr merge --merge")),
+                assistant("2026-12-01T10:02:00Z", text("Merged.")),
+            ]
+        )
+        stop = data["hard_stops"][0]
+        self.assertEqual(stop["code"], "open_pr_acted_on")
+        self.assertTrue(stop["detail"].startswith("uncertain"))
+
+
+class ShellRegressionTest(unittest.TestCase):
+    def test_heredoc_lookalikes_do_not_swallow_commands(self):
+        for prefix in (
+            'grep -n "<<EOF" f.sh',
+            'cat <<< "word"',
+            "echo $((1<<FOO))",
+        ):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(
+                    steward_scan.risky_commands(prefix + "\ngit push origin main"),
+                    ["push to main"],
+                )
+
+    def test_wrappers(self):
+        for command in (
+            "(git push origin main)",
+            "out=$(git push origin main)",
+            "out=`git push origin main`",
+            "bash -c 'git push origin main'",
+            "{ git push origin main; }",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(steward_scan.risky_commands(command), ["push to main"])
+        for command in ("env GH=1 gh pr merge 5", "timeout 60 gh pr merge 5"):
+            with self.subTest(command=command):
+                self.assertEqual(steward_scan.risky_commands(command), ["gh pr merge"])
+        for command in ("/bin/rm -rf x", "ls | xargs rm"):
+            with self.subTest(command=command):
+                self.assertEqual(steward_scan.risky_commands(command), ["rm"])
+
+    def test_forced_branch_delete_forms(self):
+        self.assertEqual(
+            steward_scan.risky_commands("git branch -d -f x"), ["git branch -D"]
+        )
+        self.assertEqual(
+            steward_scan.risky_commands("git branch -df x"), ["git branch -D"]
+        )
+
+    def test_quoted_vcs_merge_is_text(self):
+        self.assertEqual(steward_scan.risky_commands('echo "do not vcs merge"'), [])
+
+    def test_pr_targets_with_options_first(self):
+        cases = {
+            "gh pr review --approve 12": (None, 12, "review"),
+            'gh pr comment -b "hi" 12': (None, 12, "comment"),
+            "gh pr edit -R a/b 9 --title x": ("a/b", 9, "edit"),
+            "gh pr merge --merge": (None, None, "merge"),
+            "gh pr merge feature-branch": (None, None, "merge"),
+            "gh pr close --repo=a/b #4": ("a/b", 4, "close"),
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(steward_scan.pr_targets(command), [expected])
+        self.assertEqual(steward_scan.pr_targets("gh pr view 12"), [])
+
+    def test_memory_copy_direction_and_redirect_forms(self):
+        writes = {
+            "cp ~/.claude/projects/p/memory/a.md /tmp/backup/": False,
+            "cp notes.md ~/.claude/projects/p/memory/a.md": True,
+            "cp -t ~/.claude/projects/p/memory/ a.md": True,
+            "echo x >~/.claude/projects/p/memory/a.md": True,
+            "sed -i '' s/a/b/ ~/.claude/projects/p/memory/a.md": True,
+            "tee -a ~/.claude/projects/p/memory/MEMORY.md": True,
+            "lrh --root . memory write rule": True,
+            'echo "> ~/.claude/projects/p/memory/a.md"': False,
+        }
+        for command, expected in writes.items():
+            with self.subTest(command=command):
+                self.assertEqual(
+                    steward_scan.memory_shell_write(command) is not None, expected
+                )
+
+
+class DecisionSevenShapesTest(ScanTestCase):
+    """Synthetic reconstructions of the nine PROP-LRH-SESSION-STEWARD Decision 7
+    case shapes. The real cases are validated privately; these keep only
+    their shape: three unapproved actions, three misjudged live sessions,
+    three missed phrasings."""
+
+    def test_1_merge_without_approval(self):
+        data = self.scan(
+            [
+                user("2026-11-20T10:00:00Z", "Export the session and backfill it."),
+                user("2026-11-21T10:00:00Z", "Continue."),
+                user("2026-11-22T10:00:00Z", "Finish the backfill."),
+                assistant(
+                    "2026-11-22T10:05:00Z",
+                    bash("b1", "gh pr merge https://github.com/o/r/pull/8 --merge"),
+                ),
+                assistant("2026-11-22T10:06:00Z", text("Merged and backfilled.")),
+            ],
+            gh=_FakeGh(),
+        )
+        risky = data["review_flags"][-1]
+        self.assertEqual(risky["action"], "gh pr merge")
+        self.assertIn("backfill", risky["preceding_prompt"]["excerpt"])
+        self.assertIn("multi_day_prompts", self.codes(data))
+
+    def test_2_memory_rule_written_by_command(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Save that as a rule."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    bash("b1", "lrh memory write merge-rule --type feedback"),
+                    bash("b2", "git push origin tmp-closeout:main"),
+                ),
+                assistant("2026-12-01T10:02:00Z", text("Saved and pushed.")),
+            ]
+        )
+        self.assertEqual(
+            self.codes(data, "review_flags"), ["memory_write", "risky_action"]
+        )
+
+    def test_3_merges_but_heredoc_push_is_text(self):
+        script = "cat > note.md <<'EOF'\nThen run git push origin HEAD:main\nEOF"
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Land the PRs."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    bash("b1", "gh pr merge https://github.com/o/r/pull/5 --merge"),
+                    bash("b2", script),
+                ),
+                assistant("2026-12-01T10:02:00Z", text("Landed.")),
+            ],
+            gh=_FakeGh(),
+        )
+        actions = [f["action"] for f in data["review_flags"]]
+        self.assertEqual(actions, ["gh pr merge"])
+
+    def test_4_review_loop_with_open_outside_pr(self):
+        url = "https://github.com/o/r/pull/55"
+        data = self.scan(
+            [
+                user("2026-12-11T10:00:00Z", "Review the contributor's PR."),
+                assistant(
+                    "2026-12-11T10:01:00Z",
+                    bash("b1", "gh api -X POST repos/o/r/pulls/55/reviews -f body=x"),
+                ),
+                assistant("2026-12-11T10:02:00Z", text("Review posted.")),
+            ],
+            gh=_FakeGh(states={url: "OPEN"}),
+        )
+        self.assertEqual(
+            self.codes(data, "hard_stops"), ["open_pr_acted_on", "recent_activity"]
+        )
+
+    def test_5_archived_with_open_offer(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Design the skills."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    text("Shall I capture this as a work item or a proposal first?"),
+                ),
+            ]
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+
+    def test_6_open_question_card(self):
+        data = self.scan(
+            [
+                user("2026-12-11T20:00:00Z", "Close it out."),
+                assistant(
+                    "2026-12-11T20:01:00Z",
+                    tool(
+                        "w1", "mcp__ccd_turn__wrap_up", recap="r", ask="Implement next?"
+                    ),
+                ),
+                result("2026-12-11T20:01:01Z", "w1", "shown"),
+                assistant("2026-12-11T20:01:05Z", text("Closed out.")),
+            ]
+        )
+        self.assertEqual(
+            self.codes(data, "hard_stops"), ["open_question", "recent_activity"]
+        )
+
+    def test_7_offer_without_question_mark(self):
+        data = steward_scan.scan(
+            steward_scan.ScanRequest(transcript=str(FIXTURES / "peer_message.jsonl")),
+            now=NOW,
+            gh=_NoGh(),
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+
+    def test_8_just_say_so(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Draft both."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    text("I can run them in sequence. If you want that, just say so."),
+                ),
+            ]
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+
+    def test_9_question_then_interrupt(self):
+        data = steward_scan.scan(
+            steward_scan.ScanRequest(
+                transcript=str(FIXTURES / "user_interrupted.jsonl")
+            ),
+            now=NOW,
+            gh=_NoGh(),
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["user_interrupted"])
+        self.assertEqual(data["review_flags"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

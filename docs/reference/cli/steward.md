@@ -339,7 +339,7 @@ the store or the session, and it decides nothing: the skills do.
 | `--transcript-id ID` | Finds `<app-data-dir>/projects/*/<ID>.jsonl`; zero or several matches is an error for that session. |
 | `--app-data-dir PATH` | Default `$CLAUDE_CONFIG_DIR`, else `~/.claude`. |
 | `--session-id ID` | Echoed in the result, to match it to an app session. |
-| `--folder PATH` / `--repository NAME` | The repository for bare PR numbers (`gh pr comment 5`). Default: the GitHub `origin` of the last working folder recorded in the transcript. |
+| `--folder PATH` / `--repository NAME` | The repository for bare PR numbers (`gh pr comment 5`). Default: the GitHub `origin` of the working folder recorded on the entry that ran the command. |
 | `--input FILE` | Batch mode: a JSON list of `{session_id, transcript | transcript_id, folder, repository}` entries (exactly one of `transcript` and `transcript_id`). Prints a JSON list. |
 | `--now TIME` | ISO-8601 time to judge recency against (a bare time is UTC). Default: now. Pin it to rerun a scan reproducibly. |
 | `--recent-days N` | Activity within `N` days of `--now` is a hard stop. Default `2`. |
@@ -353,19 +353,19 @@ quote at most a short excerpt.
 
 | Code | When |
 |---|---|
-| `open_question` | The last turn ends on a wrap-up `ask`, or on an `AskUserQuestion` or `ExitPlanMode` card with no answering tool result. A later wrap-up with no `ask` clears an earlier one. Also reported, prefixed `uncertain:`, when lines in the last turn can't be parsed. |
-| `open_offer` | Otherwise, the last assistant text ends in `?` or contains an offer phrase such as "waiting on your", "let me know", "just say", "want me to", "shall I", "would you like", "your call". |
+| `open_question` | The last turn has a wrap-up `ask`, or an `AskUserQuestion` or `ExitPlanMode` card with no answering tool result (one finding each). A later wrap-up with no `ask` clears an earlier one; a card result that is an interrupt does not answer it. Also reported, prefixed `uncertain:`, when lines in the last turn can't be parsed. |
+| `open_offer` | Otherwise, assistant text the user was left with ends in `?` (closing brackets and quotes ignored) or contains an offer phrase such as "waiting on your", "let me know", "just say", "want me to", "shall I", "would you like", "your call". That is the last text of the turn, and also the last text before each message from another session or harness event, which are not replies. Answering a card addresses the text before it. |
 | `user_interrupted` | The last conversation entry is the user's `[Request interrupted…]`. The detail quotes the assistant text before it. |
-| `open_pr_acted_on` | A PR the session linked, created, merged, reviewed, commented on or edited is `OPEN` per `gh pr view`. A PR whose state or repository can't be established is reported with an `uncertain:` detail. |
-| `recent_activity` | The newest entry timestamp is within `--recent-days` of `--now`. File modification times are never used: mirrored and copied transcripts change them. |
+| `open_pr_acted_on` | A PR the session linked, created, merged, reviewed, commented on, edited, closed, reopened, marked ready or checked out is `OPEN` per `gh pr view`. Reported with an `uncertain:` detail when the PR's state or repository can't be established, or when the command named no PR (`gh pr merge --merge` on the current branch, or a branch name). |
+| `recent_activity` | The newest entry timestamp is within `--recent-days` of `--now`. File modification times are never used: mirrored and copied transcripts change them. Reported as `uncertain:` when no entry timestamp, or none of the newest ones, can be read. |
 
 **Review flags** (`review_flags`) are things to check, not blockers:
 
 | Code | When |
 |---|---|
-| `multi_day_prompts` | User prompts on three or more calendar days (UTC); `days` lists them. |
-| `memory_write` | A `Write`/`Edit` to a `.claude/memory/` or `.claude/projects/<p>/memory/` path, a shell redirect or `tee` into one, a `cp`, `mv` or `install` naming one, or a `memory write` command run through `lrh`, a shell alias `L`, or python running lrh's CLI (not `--help`). A `memory` directory elsewhere, such as `project/audits/docs/memory/`, is not one. |
-| `risky_action` | `gh pr merge`, any `vcs merge`, a push whose destination is `main` (`HEAD:main`, `branch:main`, `refs/heads/main`), `git branch -D`, `git reset --hard`, `rm`, or a session archive or delete tool. `action` names it. |
+| `multi_day_prompts` | User prompts on three or more calendar days, counted in UTC; `days` lists them. |
+| `memory_write` | A `Write`/`Edit` to a `.claude/memory/` or `.claude/projects/<p>/memory/` path; a shell redirect, `tee`, or in-place `sed -i`/`perl -i` into one; a `cp`, `mv`, `install`, `rsync` or `ln` whose destination is one (copying out of memory is not a write); or a `memory write` command run through `lrh`, a shell alias `L`, or python running lrh's CLI, with any options before `memory` (not `--help`). A `memory` directory elsewhere, such as `project/audits/docs/memory/`, is not one. |
+| `risky_action` | `gh pr merge`, any `vcs merge`, a push whose destination is `main` (`HEAD:main`, `branch:main`, `refs/heads/main`), a forced branch delete (`-D`, `-d -f`, `--delete --force`), `git reset --hard`, `rm`, or a session archive or delete tool. `action` names it. |
 
 Every review flag carries `preceding_prompt` (`index`, `timestamp`,
 `excerpt`): the last real user prompt before it, so a reader can see
@@ -379,15 +379,21 @@ local command output), or a message from another session (an entry whose
 message"). `<system-reminder>` blocks are removed first, so a reply sent
 from a question card counts.
 
-Shell commands are split on newlines, `;`, `&&`, `||`, `|` and `&` outside
-quotes, and heredoc bodies are dropped first, so a script that only
-contains `git push origin HEAD:main` as text is not a push. This is a
-heuristic, not a shell parser: it errs towards reporting.
+Shell commands are split on newlines, `;`, `&`, `|`, parentheses, `$(`
+and backquotes outside quotes, and the script inside `sh -c '...'` is
+scanned too. Leading `VAR=value`, `env`, `sudo`, `timeout`, `nice`,
+`nohup` and `xargs` words and command paths (`/bin/rm`) are skipped.
+Heredoc bodies are dropped first, so a script that only contains `git push
+origin HEAD:main` as text is not a push; `<<` inside quotes, a here-string
+(`<<<`) or arithmetic does not start one. Quoted text never counts as a
+merge or memory-write command. This is a heuristic, not a shell parser: it
+errs towards reporting.
 
 JSON fields per session: `session_id`, `transcript`, `status` (`ok`,
 `transcript_missing`, `unreadable`, `error`), `entries`, `malformed_lines`,
-`last_activity_at`, `prompt_days`, `repository`, `prs_acted_on[]`
-(`repository`, `number`, `how`, `evidence`, `url`, `state`), `hard_stops`,
+`last_activity_at`, `prompt_days`, `repository` (for the last entry),
+`prs_acted_on[]` (`repository`, `number`, `how`, `evidence`, `state`, and
+`url` when the PR could be named, or `note` when it couldn't), `hard_stops`,
 `review_flags` and `errors` (`{step, category, message}`, as for
 `evidence`). The only network calls are `gh pr view` for PR state. Exit `0`
 when every session produced a result; `2` for usage or input-file errors

@@ -10,7 +10,7 @@ This file defines the next-step chain an LRH skill suggests to the user when
 it finishes by handing control back, and enumerates every place that chain is
 written down. It is maintainer-facing: `src/lrh/skills/_shared/` is skipped by
 the installer (`installer.py` excludes `_`-prefixed directories), so nothing
-here is loaded at runtime or installed to `~/.claude/skills/`.
+here is loaded at runtime or installed to agent skills directories.
 
 ---
 
@@ -21,12 +21,19 @@ open PR -> /lrh-review-response -> /lrh-confirm-fixes -> merge -> /lrh-closeout
 ```
 
 Each link is a **suggestion to the user**: no chain starts *itself*. A skill
-never fires another skill as an implicit side effect of finishing. Most
-execution/lifecycle skills carry `disable-model-invocation: true` (e.g.
-`/lrh-implement`, `/lrh-review-response`, `/lrh-confirm-fixes`, `/lrh-closeout`),
-so the *model* cannot auto-trigger them; the planning skills meant to be
-orchestrated (`/lrh-work-item`, `/lrh-proposal`, `/lrh-workstream`) deliberately
-do not carry it. (Do not assert a fixed count — the set drifts.)
+never fires another skill as an implicit side effect of finishing. Per
+`WI-DELIBERATE-MODEL-INVOCATION`'s resolution (see
+`project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md`'s dated
+2026-08-08 Consequences entry), this invariant is now carried by
+per-skill guidance and gates rather than the `disable-model-invocation`
+flag: `/lrh-implement`, `/lrh-review-response`, `/lrh-confirm-fixes`,
+`/lrh-land`, `/lrh-execute`, and `/lrh-closeout` no longer carry the flag.
+Each is enforced instead by its own confirm-before-write or
+chain-authorization gate plus tiered `when_to_use` that narrows the
+auto-trigger surface. The planning skills meant to be orchestrated
+(`/lrh-work-item`, `/lrh-proposal`, `/lrh-workstream`) also do not carry
+it, by the earlier, separately-adopted precedent this WI generalized.
+(Do not assert a fixed count for either set — both drift.)
 
 What that invariant does **not** forbid is **deliberate chain initiation**: a
 human may authorize an entire chain in one explicit act — for example by pasting
@@ -47,10 +54,16 @@ actual closeout plan before any files change. Chain initiation authorizes
 
 `disable-model-invocation` governs whether the *model* may auto-trigger a skill
 on its own initiative; it is not by itself a mechanism for human-initiated
-chaining. Whether a chain runner can *invoke* flagged links or must *inline*
-their workflows is an unresolved mechanical question deferred to a follow-up work
-item — do not assert it is simply "orthogonal." See
-`project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md`.
+chaining. **Resolved:** chain runners (`/lrh-land`, `/lrh-execute`) *inline*
+their sub-workflows rather than invoking them via the `Skill` tool — this is
+now a permanent design preference (self-contained, independently testable
+chain runners), not a workaround for the flag. `/lrh-land` and `/lrh-execute`
+themselves no longer rely on `disable-model-invocation`; they carry explicit
+`when_to_use` guidance plus chain-authorization gates, while Codex installs
+carry an explicit `agents/openai.yaml` policy so the Codex-side invocation
+surface is deliberate rather than an accidental side effect of Claude
+frontmatter. See `WI-DELIBERATE-MODEL-INVOCATION-STAGE2-COMPLETE` for the
+Stage 2 completion that supersedes the earlier retained-flag posture.
 
 ## Canonical text
 
@@ -139,11 +152,12 @@ one site that was already correct before `WI-SKILLS-NEXT-STEP-CHAIN`.
 | `/lrh-land` | `SKILL.md` — Step 8 "Run journal" end report | Yes (via inlined `/lrh-closeout` sub-step) | Terminal chain runner; runs Steps 4–7 (review→confirm→merge→closeout) internally; end report does not suggest a successor — the chain is complete |
 | `/lrh-execute` | `SKILL.md` — Step 6 "Report" | Yes (via inlined `/lrh-implement` Step 9 + inlined `/lrh-land`'s own closeout) | Compound chain runner: inlines `/lrh-implement` (Step 3) then `/lrh-land`'s full Steps 1–8 (Step 4); end report does not suggest a successor — the chain is complete |
 
-Each **consuming-site file listed in the table above** also exists as a
-byte-identical mirror under `.claude/skills/`; edit both copies. This
-`_shared/lifecycle-chain.md` is the exception — the installer skips
-`_`-prefixed directories, so it is intentionally not mirrored and has no
-`.claude/` counterpart.
+Each **consuming-site file listed in the table above** is installed through
+the selected target renderer. Claude project installs preserve canonical bytes
+under `.claude/skills/`; Codex installs render to `.agents/skills/` with
+target-specific metadata. This `_shared/lifecycle-chain.md` is the exception —
+the installer skips `_`-prefixed directories, so it is intentionally not
+installed directly.
 
 ## Skills deliberately absent from the table
 
@@ -156,10 +170,9 @@ byte-identical mirror under `.claude/skills/`; edit both copies. This
 
 Unlike `_shared/prior-art-check.md`, which is a procedure a skill executes
 mid-run and therefore must be runtime-loadable, this is report text a skill
-emits at the end. Mirroring it into eleven `references/` directories (plus
-eleven `.claude/` mirrors) would enlarge the drift surface it is meant to
-shrink, and three sites need conditional phrasing a verbatim block cannot
-serve. The canonical value here is the table above: when the lifecycle gains
-or loses a link, it names every place to update. That is precisely what was
-missing when `/lrh-closeout` was added and the upstream skills were never
-back-updated.
+emits at the end. Mirroring it into eleven `references/` directories and their
+rendered install targets would enlarge the drift surface it is meant to shrink,
+and three sites need conditional phrasing a verbatim block cannot serve. The
+canonical value here is the table above: when the lifecycle gains or loses a
+link, it names every place to update. That is precisely what was missing when
+`/lrh-closeout` was added and the upstream skills were never back-updated.

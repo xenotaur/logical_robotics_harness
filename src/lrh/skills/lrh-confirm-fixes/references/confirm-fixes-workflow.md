@@ -28,7 +28,7 @@ PR review (Codex, Copilot, human)   ← reviewers post comments
     │  Fresh-eyes verification against the current HEAD diff
     │  Resolves threads the diff plainly satisfies (single batch gate)
     │  Surfaces exceptions: unaddressed / partial / ambiguous / problematic
-    │  Ends at a merge-readiness verdict + gh pr merge one-liner
+    │  Ends at a merge-readiness verdict + lrh vcs merge one-liner
     │  Creates AD_HOC _CONFIRM execution record with rerun_of link
     │
     ▼
@@ -324,6 +324,161 @@ is actually being told to merge. Step 8 re-fetches CI against the post-push
 `HEAD` SHA before emitting the final verdict, so the report never claims
 "ready to merge" against a commit whose checks haven't actually run yet.
 
+### Bounded background-poll wait
+
+Step 8's post-push CI read can hit real pending state, not just the
+`--required`-empty ambiguity above — genuinely unfinished checks that
+have posted but not completed. Waiting in the foreground (repeated
+manual re-checks, or a blocking `sleep` loop in the session itself) is
+explicitly discouraged by this harness's own tool guidance against long
+or chained foreground sleeps. The supported mechanism instead is a
+single backgrounded shell command running a bounded poll loop, relying
+on the invoking agent harness's own background-task-completion
+notification as the wake signal rather than the session polling for it
+directly. This is a property of the harness currently driving these
+sessions, not something this LRH repository itself can verify or
+guarantee — an implementer on a different harness/backend should confirm
+the equivalent notify-on-completion behavior exists there before relying
+on it; absent that, fall back to a bounded foreground poll instead of an
+unbounded one.
+
+`STALE_AGE_SECONDS=900` (15 minutes) below is this mechanism's own
+constant — the retired bot-retrigger mechanism (`round-cap-gate.md`'s
+historical risk notes) used the same name and value for its own stalled-
+session threshold, but that file no longer defines it; nothing currently
+in this repository still exports a shared constant of this name, so this
+is a fresh definition matching the prior value by precedent, not an
+import.
+
+**The poll predicate must reuse the branch-rules distinguishing check
+above, not bypass it.** A predicate that maps `gh pr checks --required`'s
+raw exit codes straight to pending (`8`) / success (`0`) / failure (`1`)
+is wrong: exit `1` is ambiguous — it also fires when no
+`required_status_checks` rule exists at all, the case the distinguishing
+check above exists to rule out. Treating exit `1` as a terminal failure
+signal would misfire on exactly the post-push race this section already
+documents. `check_ci_predicate` below is a real, runnable implementation
+of that logic — not illustrative shorthand — using a three-way return
+code (`0` success, `1` terminal failure, `2` still pending) so the outer
+loop can distinguish all three states explicitly, rather than inferring
+"pending" from the absence of the other two.
+
+**An empty check list is pending, never green.** Immediately after a
+push — exactly when Step 8 runs — no check may have posted yet. Real
+`gh pr checks` then errors with empty output ("no checks reported")
+rather than printing `[]`, and on a base branch with no
+`required_status_checks` rule the unfiltered fallback below hits that
+same empty result. With zero entries, both `fail_count` and
+`nonpass_count` come out `0` (or empty), so a predicate that only counts
+failing and non-passing entries would report a false "CI green" for a
+commit nothing has run against yet. The predicate therefore returns `2`
+(pending) whenever the check list is empty, `[]`, or unparseable, before
+counting anything. One consequence: a repository with no CI at all never
+reads as green — the outer loop below times out with "CI still pending"
+instead, which is the intended "no evidence, no green" outcome rather
+than a hang.
+
+**The checks must belong to the pushed commit.** `gh pr checks` reads the
+status rollup of the PR's *latest commit as GitHub currently records it*
+(`commits(last: 1)`), and the PR's head ref updates asynchronously after
+`git push`. In that window, the rollup still describes the previous head
+— whose checks may all have passed — so a non-empty, all-pass list is not
+by itself proof about the commit just pushed. `gh pr checks --json`
+exposes no commit SHA to compare against, so the predicate takes the
+expected head SHA as an optional second argument and returns `2` until
+the PR's `headRefOid` matches it. Always pass it at Step 8:
+
+```bash
+check_ci_predicate() {
+  local pr_url="$1" expected_sha="${2:-}"
+  local head_sha ci_json owner_repo base_branch required_count total fail_count nonpass_count
+
+  if [ -n "$expected_sha" ]; then
+    head_sha=$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid' 2>/dev/null)
+    if [ "$head_sha" != "$expected_sha" ]; then
+      return 2   # PR not yet at the pushed commit -- checks would describe the old head
+    fi
+  fi
+
+  ci_json=$(gh pr checks "$pr_url" --required --json name,state,bucket 2>/dev/null)
+  if [ -z "$ci_json" ]; then
+    # --required errored -- disambiguate per the branch-rules check above
+    owner_repo=$(echo "$pr_url" | sed -E 's#https://github.com/([^/]+/[^/]+)/pull/.*#\1#')
+    base_branch=$(gh pr view "$pr_url" --json baseRefName --jq '.baseRefName')
+    required_count=$(gh api "repos/${owner_repo}/rules/branches/${base_branch}" \
+      --jq '[.[] | select(.type=="required_status_checks")] | length' 2>/dev/null)
+    if [ -z "$required_count" ]; then
+      return 2   # rules lookup itself failed -- inconclusive, treat as pending
+    elif [ "$required_count" -eq 0 ]; then
+      ci_json=$(gh pr checks "$pr_url" --json name,state,bucket 2>/dev/null)
+    else
+      return 2   # required checks exist but haven't posted yet -- pending
+    fi
+  fi
+
+  total=$(echo "$ci_json" | jq 'length' 2>/dev/null)
+  if [ -z "$total" ] || [ "$total" -eq 0 ]; then
+    return 2   # no checks posted yet (or unparseable output) -- pending, never green
+  fi
+
+  fail_count=$(echo "$ci_json" | jq '[.[] | select(.bucket=="fail" or .bucket=="cancel")] | length')
+  nonpass_count=$(echo "$ci_json" | jq '[.[] | select(.bucket!="pass")] | length')
+
+  if [ "$fail_count" -gt 0 ]; then
+    return 1
+  elif [ "$nonpass_count" -gt 0 ]; then
+    return 2
+  else
+    return 0
+  fi
+}
+
+STALE_AGE_SECONDS=900
+POLL_INTERVAL_SECONDS=30
+EXPECTED_SHA=$(git rev-parse HEAD)   # the commit Step 7 just pushed
+START=$(date +%s)
+while true; do
+  check_ci_predicate "<pr-url>" "$EXPECTED_SHA"
+  STATUS=$?
+  if [ "$STATUS" -eq 0 ]; then
+    echo "CI green"
+    exit 0
+  elif [ "$STATUS" -eq 1 ]; then
+    echo "CI failing" >&2
+    exit 1
+  fi
+  if [ $(( $(date +%s) - START )) -ge "$STALE_AGE_SECONDS" ]; then
+    echo "CI still pending after ${STALE_AGE_SECONDS}s" >&2
+    exit 1
+  fi
+  sleep "$POLL_INTERVAL_SECONDS"
+done
+```
+
+**Exit the backgrounded command itself with a distinguishing status, not
+a bare `break`.** The loop's own `break` paths (terminal failure, and
+timeout) would otherwise typically leave the command's exit status at
+whatever the last-run statement inside the loop returned (an `echo`,
+`sleep`, or the `[ ]` test itself) — usually `0` regardless of which
+path was taken, which defeats the point of backgrounding this for a
+caller that checks the process's own exit code afterward. `exit 0` on
+success and `exit 1` on both terminal failure and timeout (report is via
+the printed message, not the exit code, for that one) make the outcome
+checkable from outside the loop.
+
+Run this as a single backgrounded shell command at Step 8's CI re-check;
+do not spread it across multiple foreground tool calls with the session
+itself sleeping between them.
+
+This predicate is CI-specific. A bot-response wait (waiting for the
+automatic first-push reviewer's own reply, as opposed to a CI check)
+needs a different predicate entirely — matching a review, issue comment,
+or inline thread citing the current SHA, not a check-run state — and is
+out of scope here. `round-cap-gate.md`'s own "reasonable wait" language
+(`SKILL.md` Step 8) still leaves that predicate unspecified — this is a
+known, deliberate gap this WI does not close, deferred to Stage 4 per
+`PROP-INVOCATION-AND-GATE-RESET`'s own Non-Goals.
+
 ---
 
 ## `_CONFIRM` execution-record convention
@@ -398,11 +553,18 @@ for the normal "verify again after another review round" flow.
 
 ### All threads already resolved, CI green
 
-A re-run in this state is a clean no-op: Step 2's thread list is empty, Step
-6's thread-resolution verdict is green with nothing to do, and Step 8 reports
-"already ready to merge" with the current `HEAD` SHA. No execution record
+A re-run in this state is a clean no-op after the empty-thread gate: Step 2's
+thread list is empty, Step 6's thread-resolution verdict is green with nothing
+to do, Step 7 writes the `_CONFIRM` execution record, and Step 8 reports
+"already ready to merge" with the post-record `HEAD` SHA. No execution record
 content changes meaningfully, but the record is still created for audit
 continuity (each run's `_CONFIRM` record documents what was checked and when).
+Do not skip the empty-thread gate's own summary and check just because there
+are no threads; that gate replaced the old ungated fast path. What can now
+change is only whether that gate's *live wait* is satisfied by a human reply
+or by the `confirm_fixes_batch: auto_unless_unusual` autopilot predicate
+(`WI-LRH-CHAIN-DEFAULTS-INCREMENT-2`) — the summary is always shown either
+way, so the run is never silent about what happened.
 
 ### Partial resolution across rounds
 
@@ -417,8 +579,9 @@ error condition.
 Treat `lrh github threads --mode raw --state all`, filtered to
 `isResolved == false`, as authoritative — not `lrh request review_response`'s
 `Nothing to resolve:` report, which uses a narrower filter that excludes
-outdated threads (see the Thread listing section above). Skip straight to
-the CI-only verdict path (Step 8) only when the `isResolved == false` list
-itself is empty. A `Nothing to resolve:` report with a non-empty
+outdated threads (see the Thread listing section above). Proceed to the
+empty-thread gate, Step 6's empty-thread verdict, Step 7's `_CONFIRM` record,
+and then the CI-only verdict path (Step 8) only when the `isResolved == false`
+list itself is empty. A `Nothing to resolve:` report with a non-empty
 `isResolved == false` list means outdated-but-unresolved threads exist —
 proceed to verify them normally; do not skip.

@@ -144,6 +144,18 @@ scripts/lint
 scripts/test
 ```
 
+The optional desktop app (`apps/desktop/`) uses the same scripts with `--desktop`.
+This is opt-in, and the default sequence above never needs Rust. See
+[Setting up the desktop app toolchain](docs/how-to/project-setup/desktop-toolchain.md):
+
+```bash
+scripts/develop --desktop
+scripts/version tools --desktop
+scripts/format --check --desktop
+scripts/lint --desktop
+scripts/test --desktop
+```
+
 Notes:
 
 - For documentation-only changes, run only relevant lightweight checks.
@@ -210,28 +222,69 @@ Key expectations:
 
 ## Claude Code skills
 
-LRH distributes project-local Claude Code skills through two locations:
+LRH keeps one canonical skill source, three committed, generated install
+targets, and a committed, generated Claude plugin marketplace:
 
 - **`src/lrh/skills/<name>/`** — canonical source, distributed as Python
   package data via `pyproject.toml`. This is the authoritative version.
-- **`.claude/skills/<name>/`** — self-hosted copy, auto-discovered by Claude
-  Code when working in the LRH repository. No installation step required.
+- **`.claude/skills/<name>/`** — self-hosted Claude Code copy (byte-identical
+  to the source), auto-discovered when working in the LRH repository.
+- **`.agents/skills/<name>/`** — self-hosted Codex copy, rendered by the
+  installer.
+- **`.gemini/plugins/lrh/skills/<name>/`** — self-hosted Antigravity copy,
+  rendered by the installer (plus `.gemini/plugins/lrh/plugin.json`).
+- **`plugins/lrh/skills/<name>/`** — Claude plugin copy that claude.ai syncs
+  into Claude Code cloud sessions, written by `lrh skills export` together
+  with `plugins/lrh/.claude-plugin/plugin.json` and
+  `.claude-plugin/marketplace.json`.
 
 **Sync requirement:** When adding or modifying a skill, update
-`src/lrh/skills/<name>/` first and copy the result to `.claude/skills/<name>/`
-in the same PR. Both locations must be byte-for-byte identical at commit time.
+`src/lrh/skills/<name>/` first, then, in the same PR, regenerate the three
+install targets with the installer and the plugin marketplace with the
+exporter. Do not hand-copy: the Codex and Antigravity renderers rewrite
+frontmatter, and the exporter writes the plugin manifests.
 
-Verify for a given skill with:
+`--force` deletes each differing target skill directory and rewrites it from
+`src`, so any local-only file inside it is lost. Always preview the exact
+forced operation first with `--force --diff`, which is read-only and prints a
+unified diff for every skill it would overwrite, then rerun without `--diff`:
 
 ```bash
-diff -r src/lrh/skills/<name>/ .claude/skills/<name>/
+lrh skills install --local --target all --source current-repo --force --diff
+lrh skills install --local --target all --source current-repo --force
 ```
 
-Note: `src/lrh/skills/` also contains `__init__.py` (Python packaging) and
-`__pycache__/` (build artefacts). These are not copied to `.claude/skills/`
-and should be excluded from any top-level diff.
+Run these from the repository root. If the preview shows unrelated skills as
+stale, regenerate only your skill instead. Copy the skill directory (no
+trailing slash, so the directory itself is copied rather than its contents)
+into an empty scratch directory and install from there:
 
-Future CI enforcement is tracked as a Stage 3 item in `WS-SKILLS`.
+```bash
+tmp=$(mktemp -d)
+cp -R src/lrh/skills/<name> "$tmp"/
+lrh skills install --local --target all --source "$tmp" --force --diff
+lrh skills install --local --target all --source "$tmp" --force
+```
+
+Then regenerate the plugin marketplace. The export always rebuilds the whole
+plugin from `src`, writes only `.claude-plugin/marketplace.json` and
+`plugins/lrh/`, and removes skills that no longer exist in `src`:
+
+```bash
+lrh skills export --target claude-plugin --source current-repo --out .
+```
+
+To delete or rename a skill, remove its directory from `src` and the three
+install targets by hand, since the installer never removes skills from a
+target, then rerun the export.
+
+CI enforces this. `tests/packaging_tests/skills_mirror_sync_test.py` fails
+unless every committed install target matches the installer's render of
+`src`, file by file, with the same set of skills, and
+`tests/packaging_tests/skills_claude_plugin_sync_test.py` fails unless the
+committed marketplace matches a fresh export. Both read the working tree, so
+a personal, uncommitted skill directory in one of these locations also fails
+them locally.
 
 To install LRH skills globally (making them available in any project on
 your machine), run `lrh skills install`.

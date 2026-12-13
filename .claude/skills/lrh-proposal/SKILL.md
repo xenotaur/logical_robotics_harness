@@ -67,6 +67,31 @@ Load these before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip the confirmation gate (Step 5).
 
@@ -285,6 +310,16 @@ Set `status: proposed`, `implementation_status: not_started`.
 The `project/design/proposals/proposed/` directory already exists; do not
 recreate it. Create only the `<slug>/` subdirectory and `00_proposal.md`.
 
+**Always quote free-text frontmatter scalar values.** Never write bare
+prose directly after `key:` or `- ` — an unquoted colon collapses a list
+item into a one-entry mapping, an unquoted ` #` truncates everything after
+it as a comment, a leading reserved character (backtick, `@`, `%`, ...)
+is a hard syntax error, and text that reads as a bool/null/number/date
+silently loses its string type. Wrap the value in quotes instead. `lrh
+validate`'s `FRONTMATTER_LINT_UNSAFE_SCALAR` warning catches this after
+the fact (`WI-FRONTMATTER-MIGRATION-LINT-GUARD`), but writing it quoted
+the first time avoids the warning entirely.
+
 ### 8. Validate
 
 Run:
@@ -333,7 +368,7 @@ Immediately edit the generated file to populate the three optional fields
 (see `references/execution-record.md`):
 
 ```yaml
-agent: claude_app
+agent: <agent-backend>
 instruction_source: project/design/proposals/proposed/<slug>/00_proposal.md
 session_transcript: pending
 ```
@@ -379,7 +414,8 @@ Do not automatically invoke any skill — offer and wait for the user to confirm
 - Which fields were inferred vs. directly from user answers.
 - Suggested next steps per the scope assessment above.
 - A reminder that `session_transcript: pending` in the execution record
-  should be updated to `claude-app:<host-uuid-stem>` after the session ends.
+  should be updated to the durable session pointer for the selected backend
+  when one is available.
 - Next steps for the PR itself: run `/lrh-review-response <pr-url>` to
   address reviewer comments (repeat as needed), then
   `/lrh-confirm-fixes <pr-url>` to verify the fixes against the current diff

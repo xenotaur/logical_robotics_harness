@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.resources
+import json
 import shutil
 import tempfile
 import unittest
@@ -118,6 +119,7 @@ class TestInstallSkills(unittest.TestCase):
                     "description: Sample skill.",
                     "disable-model-invocation: true",
                     'argument-hint: "[thing]"',
+                    "when_to_use: Invoke when the user asks for sample output.",
                     "---",
                     "",
                     "# Sample Skill",
@@ -138,10 +140,49 @@ class TestInstallSkills(unittest.TestCase):
         self.assertIn("name: sample-skill", skill_md)
         self.assertNotIn("disable-model-invocation", skill_md)
         self.assertNotIn("argument-hint", skill_md)
+        self.assertNotIn("when_to_use", skill_md)
         self.assertIn(
             "policy:\n  allow_implicit_invocation: false",
             (installed / "agents" / "openai.yaml").read_text(),
         )
+
+    def test_codex_target_strips_when_to_use_without_disable_model_invocation(
+        self,
+    ) -> None:
+        """A skill with when_to_use but no disable-model-invocation (the
+        pattern most LRH skills use, per WI-DELIBERATE-MODEL-INVOCATION)
+        must still have when_to_use stripped for Codex, since it is not a
+        key Codex's own frontmatter schema recognizes."""
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text(
+            "\n".join(
+                [
+                    "---",
+                    "name: sample-skill",
+                    "description: Sample skill.",
+                    "when_to_use: Invoke when the user asks for sample output.",
+                    "---",
+                    "",
+                    "# Sample Skill",
+                    "",
+                ]
+            )
+        )
+        skills_dir = self._make_skills_dir()
+
+        installer.install_skills(
+            skills_dir=skills_dir,
+            source=source_dir,
+            target=installer.SkillTarget.CODEX,
+        )
+
+        installed = skills_dir / "sample-skill"
+        skill_md = (installed / "SKILL.md").read_text()
+        self.assertIn("name: sample-skill", skill_md)
+        self.assertNotIn("when_to_use", skill_md)
+        self.assertFalse((installed / "agents" / "openai.yaml").exists())
 
     def test_codex_target_strips_multiline_claude_metadata(self) -> None:
         source_dir = self._make_skills_dir()
@@ -243,6 +284,49 @@ class TestInstallSkills(unittest.TestCase):
         self.assertIn("allow_implicit_invocation: true", openai_yaml)
         self.assertIn("invocation_label: Sample", openai_yaml)
 
+    def test_codex_target_preserves_authored_openai_policy_without_disable_flag(
+        self,
+    ) -> None:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        (skill_dir / "agents").mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text(
+            "\n".join(
+                [
+                    "---",
+                    "name: sample-skill",
+                    "when_to_use: Invoke only for an explicit sample request.",
+                    "---",
+                    "",
+                    "# Sample Skill",
+                    "",
+                ]
+            )
+        )
+        (skill_dir / "agents" / "openai.yaml").write_text(
+            "\n".join(
+                [
+                    "policy:",
+                    "  allow_implicit_invocation: false",
+                    "",
+                ]
+            )
+        )
+        skills_dir = self._make_skills_dir()
+
+        installer.install_skills(
+            skills_dir=skills_dir,
+            source=source_dir,
+            target=installer.SkillTarget.CODEX,
+        )
+
+        installed = skills_dir / "sample-skill"
+        self.assertNotIn("when_to_use", (installed / "SKILL.md").read_text())
+        self.assertIn(
+            "policy:\n  allow_implicit_invocation: false",
+            (installed / "agents" / "openai.yaml").read_text(),
+        )
+
     def test_codex_target_rejects_authored_non_mapping_policy(self) -> None:
         source_dir = self._make_skills_dir()
         skill_dir = source_dir / "sample-skill"
@@ -332,6 +416,307 @@ class TestInstallSkills(unittest.TestCase):
         self.assertIn("installed skill directory is a symlink", diff_text)
         self.assertNotIn("codex-secret-root-contents", diff_text)
 
+    def test_antigravity_target_strips_claude_metadata_and_writes_plugin_manifest(
+        self,
+    ) -> None:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text(
+            "\n".join(
+                [
+                    "---",
+                    "name: sample-skill",
+                    "description: Sample skill.",
+                    "disable-model-invocation: true",
+                    'argument-hint: "[thing]"',
+                    "when_to_use: Invoke when the user asks for sample output.",
+                    "---",
+                    "",
+                    "# Sample Skill",
+                    "",
+                ]
+            )
+        )
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+
+        report = installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+
+        self.assertEqual(report.target, installer.SkillTarget.ANTIGRAVITY)
+        installed = plugin_root / "skills" / "sample-skill"
+        skill_md = (installed / "SKILL.md").read_text()
+        self.assertIn("name: sample-skill", skill_md)
+        self.assertIn("when_to_use", skill_md)
+        self.assertNotIn("disable-model-invocation", skill_md)
+        self.assertNotIn("argument-hint", skill_md)
+        manifest = json.loads((plugin_root / "plugin.json").read_text())
+        self.assertEqual(manifest["name"], "lrh")
+        self.assertEqual(manifest["displayName"], "Logical Robotics Harness")
+
+    def test_antigravity_target_dry_run_writes_nothing(self) -> None:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("sample skill\n")
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+
+        report = installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+            dry_run=True,
+        )
+
+        self.assertEqual(report.results[0].status, installer.SkillStatus.INSTALLED)
+        self.assertFalse((plugin_root / "skills" / "sample-skill").exists())
+        self.assertFalse((plugin_root / "plugin.json").exists())
+
+    def test_antigravity_target_user_modified_skill_skipped_and_diffed(
+        self,
+    ) -> None:
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(
+            skills_dir=skills_dir, target=installer.SkillTarget.ANTIGRAVITY
+        )
+        skill_name = installer._skill_names()[0]
+        skill_md = skills_dir / skill_name / "SKILL.md"
+        skill_md.write_text(skill_md.read_text() + "\n# antigravity local change\n")
+
+        report = installer.install_skills(
+            skills_dir=skills_dir, target=installer.SkillTarget.ANTIGRAVITY
+        )
+        diff_text = installer.diff_skill(
+            skill_name, skills_dir, target=installer.SkillTarget.ANTIGRAVITY
+        )
+
+        modified = next(r for r in report.results if r.name == skill_name)
+        self.assertEqual(modified.status, installer.SkillStatus.USER_MODIFIED)
+        self.assertIn("antigravity local change", skill_md.read_text())
+        self.assertIn("+# antigravity local change", diff_text)
+
+    def test_antigravity_target_user_modified_manifest_skipped_and_diffed(
+        self,
+    ) -> None:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("sample skill\n")
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+        installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        manifest_path = plugin_root / "plugin.json"
+        manifest_path.write_text('{"name": "custom-lrh"}\n')
+
+        report = installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        diff_text = installer.diff_skill(
+            "plugin.json",
+            plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+
+        manifest = next(r for r in report.results if r.name == "plugin.json")
+        self.assertEqual(manifest.status, installer.SkillStatus.USER_MODIFIED)
+        self.assertEqual(manifest_path.read_text(), '{"name": "custom-lrh"}\n')
+        self.assertIn("--- source/plugin.json", diff_text)
+        self.assertIn("+++ installed/plugin.json", diff_text)
+        self.assertIn('+{"name": "custom-lrh"}', diff_text)
+
+    def test_antigravity_target_force_overwrites_user_modified_manifest(
+        self,
+    ) -> None:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("sample skill\n")
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+        installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        manifest_path = plugin_root / "plugin.json"
+        manifest_path.write_text('{"name": "custom-lrh"}\n')
+
+        report = installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+            force=True,
+        )
+
+        manifest = next(r for r in report.results if r.name == "plugin.json")
+        self.assertEqual(manifest.status, installer.SkillStatus.FORCED)
+        self.assertEqual(json.loads(manifest_path.read_text())["name"], "lrh")
+
+    def test_antigravity_target_dry_run_reports_missing_manifest(self) -> None:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("sample skill\n")
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+        installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        (plugin_root / "plugin.json").unlink()
+
+        report = installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+            dry_run=True,
+        )
+        output = installer.format_report(report, dry_run=True)
+
+        manifest = next(r for r in report.results if r.name == "plugin.json")
+        self.assertEqual(manifest.status, installer.SkillStatus.INSTALLED)
+        self.assertIn("would install: plugin.json", output)
+        self.assertFalse((plugin_root / "plugin.json").exists())
+
+    def test_antigravity_target_symlinked_manifest_not_dereferenced(self) -> None:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("sample skill\n")
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+        installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        secret_file = Path(tempfile.mkdtemp()) / "secret-plugin.json"
+        self.addCleanup(shutil.rmtree, secret_file.parent, True)
+        secret_file.write_text("do not read this manifest target\n")
+        manifest_path = plugin_root / "plugin.json"
+        manifest_path.unlink()
+        manifest_path.symlink_to(secret_file)
+
+        report = installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        diff_text = installer.diff_skill(
+            "plugin.json",
+            plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+
+        manifest = next(r for r in report.results if r.name == "plugin.json")
+        self.assertEqual(manifest.status, installer.SkillStatus.USER_MODIFIED)
+        self.assertIn("installed artifact is a symlink", diff_text)
+        self.assertNotIn("do not read this manifest target", diff_text)
+
+    def _make_source_with_hidden_dir(self) -> Path:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text(
+            "---\nname: sample-skill\ndescription: Sample skill.\n---\n\n# S\n"
+        )
+        (source_dir / ".git" / "objects").mkdir(parents=True)
+        (source_dir / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        return source_dir
+
+    def test_hidden_source_directory_is_not_installed(self) -> None:
+        source_dir = self._make_source_with_hidden_dir()
+        skills_dir = self._make_skills_dir()
+
+        report = installer.install_skills(skills_dir=skills_dir, source=source_dir)
+
+        self.assertEqual([r.name for r in report.results], ["sample-skill"])
+        self.assertFalse((skills_dir / ".git").exists())
+
+    def test_hidden_source_directory_is_not_reported_by_status(self) -> None:
+        source_dir = self._make_source_with_hidden_dir()
+
+        report = installer.inspect_skills(
+            skills_dir=self._make_skills_dir(), source=source_dir
+        )
+
+        self.assertEqual([r.name for r in report.results], ["sample-skill"])
+
+    def test_hidden_symlink_in_source_still_raises(self) -> None:
+        source_dir = self._make_source_with_hidden_dir()
+        elsewhere = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, elsewhere, True)
+        (source_dir / ".hidden-link").symlink_to(elsewhere)
+
+        with self.assertRaises(installer.SkillSourceError):
+            installer.install_skills(
+                skills_dir=self._make_skills_dir(), source=source_dir
+            )
+
+    def _make_dangling_skill_root(self) -> tuple[Path, str, Path]:
+        """Install skills, then replace one skill dir with a dangling symlink."""
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(skills_dir=skills_dir)
+        skill_name = installer._skill_names()[0]
+        skill_dir = skills_dir / skill_name
+
+        gone_dir = Path(tempfile.mkdtemp())
+        shutil.rmtree(gone_dir)
+        shutil.rmtree(skill_dir)
+        skill_dir.symlink_to(gone_dir, target_is_directory=True)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertFalse(skill_dir.exists())
+        return skills_dir, skill_name, gone_dir
+
+    def test_dangling_symlinked_skill_root_detected_as_user_modified(self) -> None:
+        skills_dir, skill_name, gone_dir = self._make_dangling_skill_root()
+        skill_dir = skills_dir / skill_name
+
+        report = installer.install_skills(skills_dir=skills_dir)
+
+        result = next(r for r in report.results if r.name == skill_name)
+        self.assertEqual(result.status, installer.SkillStatus.USER_MODIFIED)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertEqual(skill_dir.readlink(), gone_dir)
+
+    def test_dangling_symlinked_skill_root_forced_dry_run_leaves_link(self) -> None:
+        skills_dir, skill_name, gone_dir = self._make_dangling_skill_root()
+        skill_dir = skills_dir / skill_name
+
+        report = installer.install_skills(
+            skills_dir=skills_dir, dry_run=True, force=True
+        )
+
+        result = next(r for r in report.results if r.name == skill_name)
+        self.assertEqual(result.status, installer.SkillStatus.FORCED)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertEqual(skill_dir.readlink(), gone_dir)
+
+    def test_dangling_symlinked_skill_root_replaced_with_force(self) -> None:
+        skills_dir, skill_name, _ = self._make_dangling_skill_root()
+        skill_dir = skills_dir / skill_name
+
+        report = installer.install_skills(skills_dir=skills_dir, force=True)
+
+        result = next(r for r in report.results if r.name == skill_name)
+        self.assertEqual(result.status, installer.SkillStatus.FORCED)
+        self.assertFalse(skill_dir.is_symlink())
+        self.assertTrue((skill_dir / "SKILL.md").is_file())
+
 
 class TestResolveInstallTargets(unittest.TestCase):
     def test_claude_user_target(self) -> None:
@@ -343,6 +728,14 @@ class TestResolveInstallTargets(unittest.TestCase):
         target = installer.resolve_install_targets("codex")[0]
         self.assertEqual(target.target, installer.SkillTarget.CODEX)
         self.assertEqual(target.skills_dir, Path.home() / ".agents" / "skills")
+
+    def test_antigravity_user_target(self) -> None:
+        target = installer.resolve_install_targets("antigravity")[0]
+        self.assertEqual(target.target, installer.SkillTarget.ANTIGRAVITY)
+        self.assertEqual(
+            target.skills_dir,
+            Path.home() / ".gemini" / "config" / "plugins" / "lrh" / "skills",
+        )
 
     def test_claude_project_target(self) -> None:
         project_root = Path("/tmp/project")
@@ -358,7 +751,17 @@ class TestResolveInstallTargets(unittest.TestCase):
         )[0]
         self.assertEqual(target.skills_dir, project_root / ".agents" / "skills")
 
-    def test_all_target_selects_claude_then_codex(self) -> None:
+    def test_antigravity_project_target(self) -> None:
+        project_root = Path("/tmp/project")
+        target = installer.resolve_install_targets(
+            "antigravity", local=True, project_root=project_root
+        )[0]
+        self.assertEqual(
+            target.skills_dir,
+            project_root / ".gemini" / "plugins" / "lrh" / "skills",
+        )
+
+    def test_all_target_selects_claude_codex_then_antigravity(self) -> None:
         project_root = Path("/tmp/project")
         targets = installer.resolve_install_targets(
             "all", local=True, project_root=project_root
@@ -368,6 +771,10 @@ class TestResolveInstallTargets(unittest.TestCase):
             [
                 (installer.SkillTarget.CLAUDE, project_root / ".claude" / "skills"),
                 (installer.SkillTarget.CODEX, project_root / ".agents" / "skills"),
+                (
+                    installer.SkillTarget.ANTIGRAVITY,
+                    project_root / ".gemini" / "plugins" / "lrh" / "skills",
+                ),
             ],
         )
 
@@ -384,6 +791,10 @@ class TestResolveInstallTargets(unittest.TestCase):
         )
         self.assertTrue((parent / ".claude" / "skills").exists())
         self.assertTrue((parent / ".agents" / "skills").exists())
+        self.assertTrue((parent / ".gemini" / "plugins" / "lrh" / "skills").exists())
+        self.assertTrue(
+            (parent / ".gemini" / "plugins" / "lrh" / "plugin.json").exists()
+        )
 
     def test_dry_run_all_targets_writes_nothing(self) -> None:
         parent = Path(tempfile.mkdtemp())
@@ -393,9 +804,10 @@ class TestResolveInstallTargets(unittest.TestCase):
             "all", local=True, project_root=parent, dry_run=True
         )
 
-        self.assertEqual(len(reports), 2)
+        self.assertEqual(len(reports), 3)
         self.assertFalse((parent / ".claude").exists())
         self.assertFalse((parent / ".agents").exists())
+        self.assertFalse((parent / ".gemini").exists())
 
 
 class TestAgentSkillsConfig(unittest.TestCase):
@@ -493,7 +905,26 @@ class TestAgentSkillsConfig(unittest.TestCase):
 
         self.assertEqual(plan.source, str(source))
 
-    def test_both_configured_targets_resolve_to_all_targets(self) -> None:
+    def test_all_configured_targets_resolve_to_all_targets(self) -> None:
+        project_root = self._make_project_root()
+        (project_root / "project" / "agent_skills.yaml").write_text(
+            "\n".join(
+                [
+                    "schema_version: 1",
+                    "targets:",
+                    "  - claude",
+                    "  - codex",
+                    "  - antigravity",
+                    "",
+                ]
+            )
+        )
+
+        plan = installer.resolve_agent_skills_install_plan(project_root=project_root)
+
+        self.assertEqual(plan.target, installer.TargetSelection.ALL)
+
+    def test_claude_codex_configured_targets_remain_two_targets(self) -> None:
         project_root = self._make_project_root()
         (project_root / "project" / "agent_skills.yaml").write_text(
             "\n".join(
@@ -508,8 +939,34 @@ class TestAgentSkillsConfig(unittest.TestCase):
         )
 
         plan = installer.resolve_agent_skills_install_plan(project_root=project_root)
+        targets = installer.resolve_install_targets(
+            plan.target,
+            local=True,
+            project_root=project_root,
+        )
 
-        self.assertEqual(plan.target, installer.TargetSelection.ALL)
+        self.assertEqual(plan.target, installer.TargetSelection.CLAUDE_CODEX)
+        self.assertEqual(
+            [target.target for target in targets],
+            [installer.SkillTarget.CLAUDE, installer.SkillTarget.CODEX],
+        )
+
+    def test_configured_antigravity_target_resolves(self) -> None:
+        project_root = self._make_project_root()
+        (project_root / "project" / "agent_skills.yaml").write_text(
+            "\n".join(
+                [
+                    "schema_version: 1",
+                    "targets:",
+                    "  - antigravity",
+                    "",
+                ]
+            )
+        )
+
+        plan = installer.resolve_agent_skills_install_plan(project_root=project_root)
+
+        self.assertEqual(plan.target, installer.TargetSelection.ANTIGRAVITY)
 
     def test_cli_values_override_repo_config_values(self) -> None:
         project_root = self._make_project_root()
@@ -870,16 +1327,20 @@ class TestDiffSkill(unittest.TestCase):
     def test_diff_removed_file(self) -> None:
         skills_dir = self._make_skills_dir()
         installer.install_skills(skills_dir=skills_dir)
-        skill_name = installer._skill_names()[0]
-        skill_dir = skills_dir / skill_name
-        pkg_root = importlib.resources.files(installer._SKILLS_PACKAGE).joinpath(
-            skill_name
-        )
-        pkg_files = installer._collect_pkg_files(pkg_root)
-        other_file = next(rel for rel in pkg_files if rel != "SKILL.md")
-        (skill_dir / other_file).unlink()
-        diff_text = installer.diff_skill(skill_name, skills_dir)
-        self.assertIn(f"{other_file}: removed", diff_text)
+        for skill_name in installer._skill_names():
+            pkg_root = importlib.resources.files(installer._SKILLS_PACKAGE).joinpath(
+                skill_name
+            )
+            pkg_files = installer._collect_pkg_files(pkg_root)
+            non_skill_md = [rel for rel in pkg_files if rel != "SKILL.md"]
+            if non_skill_md:
+                other_file = non_skill_md[0]
+                skill_dir = skills_dir / skill_name
+                (skill_dir / other_file).unlink()
+                diff_text = installer.diff_skill(skill_name, skills_dir)
+                self.assertIn(f"{other_file}: removed", diff_text)
+                return
+        self.fail("No skill found with non-SKILL.md files")
 
     def test_diff_binary_file(self) -> None:
         skills_dir = self._make_skills_dir()
@@ -963,6 +1424,28 @@ class TestDiffSkill(unittest.TestCase):
         diff_text = installer.diff_skill(skill_name, skills_dir)
         self.assertIn("installed skill directory is a symlink", diff_text)
         self.assertNotIn("secret-root-contents", diff_text)
+
+    def _make_dangling_skill_root(self) -> tuple[Path, str, Path]:
+        """Install skills, then replace one skill dir with a dangling symlink."""
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(skills_dir=skills_dir)
+        skill_name = installer._skill_names()[0]
+        skill_dir = skills_dir / skill_name
+
+        gone_dir = Path(tempfile.mkdtemp())
+        shutil.rmtree(gone_dir)
+        shutil.rmtree(skill_dir)
+        skill_dir.symlink_to(gone_dir, target_is_directory=True)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertFalse(skill_dir.exists())
+        return skills_dir, skill_name, gone_dir
+
+    def test_diff_dangling_symlinked_skill_root_reports_symlink(self) -> None:
+        skills_dir, skill_name, _ = self._make_dangling_skill_root()
+
+        diff_text = installer.diff_skill(skill_name, skills_dir)
+
+        self.assertIn("installed skill directory is a symlink", diff_text)
 
 
 class TestFormatReport(unittest.TestCase):
@@ -1068,6 +1551,70 @@ class TestInspectSkills(unittest.TestCase):
         )
         self.assertFalse(installer.inspection_report_has_failures(report))
 
+    def test_antigravity_inspect_reports_manifest_up_to_date_after_install(
+        self,
+    ) -> None:
+        source_dir = self._make_source()
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+        installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+
+        report = installer.inspect_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+
+        manifest = next(r for r in report.results if r.name == "plugin.json")
+        self.assertEqual(manifest.status, installer.SkillInspectionStatus.UP_TO_DATE)
+        self.assertFalse(installer.inspection_report_has_failures(report))
+
+    def test_antigravity_inspect_reports_missing_manifest(self) -> None:
+        source_dir = self._make_source()
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+        installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        (plugin_root / "plugin.json").unlink()
+
+        report = installer.inspect_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+
+        manifest = next(r for r in report.results if r.name == "plugin.json")
+        self.assertEqual(manifest.status, installer.SkillInspectionStatus.MISSING)
+        self.assertTrue(installer.inspection_report_has_failures(report))
+
+    def test_antigravity_inspect_reports_modified_manifest(self) -> None:
+        source_dir = self._make_source()
+        plugin_root = Path(tempfile.mkdtemp()) / "lrh"
+        self.addCleanup(shutil.rmtree, plugin_root.parent, True)
+        installer.install_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+        (plugin_root / "plugin.json").write_text('{"name": "custom-lrh"}\n')
+
+        report = installer.inspect_skills(
+            skills_dir=plugin_root / "skills",
+            source=source_dir,
+            target=installer.SkillTarget.ANTIGRAVITY,
+        )
+
+        manifest = next(r for r in report.results if r.name == "plugin.json")
+        self.assertEqual(manifest.status, installer.SkillInspectionStatus.MODIFIED)
+        self.assertTrue(installer.inspection_report_has_failures(report))
+
     def test_inspect_reports_modified_target_copy(self) -> None:
         source_dir = self._make_source()
         skills_dir = self._make_skills_dir()
@@ -1090,6 +1637,21 @@ class TestInspectSkills(unittest.TestCase):
         outside_dir.mkdir(parents=True)
         (outside_dir / "SKILL.md").write_text("sample skill\n")
         (skills_dir / "sample-skill").symlink_to(outside_dir, target_is_directory=True)
+
+        report = installer.inspect_skills(skills_dir=skills_dir, source=source_dir)
+
+        self.assertEqual(
+            report.results[0].status, installer.SkillInspectionStatus.MODIFIED
+        )
+        self.assertTrue(installer.inspection_report_has_failures(report))
+
+    def test_inspect_reports_dangling_symlinked_target_copy_modified(self) -> None:
+        source_dir = self._make_source()
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(skills_dir=skills_dir, source=source_dir)
+        shutil.rmtree(skills_dir / "sample-skill")
+        gone_dir = self._make_skills_dir()
+        (skills_dir / "sample-skill").symlink_to(gone_dir, target_is_directory=True)
 
         report = installer.inspect_skills(skills_dir=skills_dir, source=source_dir)
 
@@ -1155,6 +1717,54 @@ class TestInspectSkills(unittest.TestCase):
         self.assertEqual(report.results[0].issues[0].code, "invalid_codex_metadata")
         self.assertTrue(installer.inspection_report_has_failures(report))
 
+    def _codex_policy_issues(self, openai_yaml: str) -> list[installer.SkillCheckIssue]:
+        source_dir = self._make_source()
+        skill_dir = source_dir / "sample-skill"
+        (skill_dir / "agents").mkdir()
+        (skill_dir / "agents" / "openai.yaml").write_text(openai_yaml)
+        skills_dir = self._make_skills_dir()
+        report = installer.inspect_skills(
+            skills_dir=skills_dir, source=source_dir, target=installer.SkillTarget.CODEX
+        )
+        return list(report.results[0].issues)
+
+    def test_inspect_reports_null_codex_policy(self) -> None:
+        for openai_yaml in (
+            "policy:\n",
+            "policy: ~\n",
+            "policy:\n  # allow_implicit_invocation: false\n",
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                issues = self._codex_policy_issues(openai_yaml)
+                self.assertEqual(
+                    [issue.code for issue in issues], ["invalid_codex_metadata"]
+                )
+                self.assertIn("must be a mapping", issues[0].message)
+                self.assertIn("remove the key", issues[0].message)
+
+    def test_inspect_reports_non_boolean_allow_implicit_invocation(self) -> None:
+        for openai_yaml in (
+            "policy:\n  allow_implicit_invocation:\n",
+            'policy:\n  allow_implicit_invocation: "false"\n',
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                issues = self._codex_policy_issues(openai_yaml)
+                self.assertEqual(
+                    [issue.code for issue in issues], ["invalid_codex_metadata"]
+                )
+                self.assertIn("must be true or false", issues[0].message)
+
+    def test_inspect_accepts_valid_codex_policy(self) -> None:
+        for openai_yaml in (
+            "",
+            "interface:\n  display_name: Sample\n",
+            "policy: {}\n",
+            "policy:\n  allow_implicit_invocation: false\n",
+            "policy:\n  allow_implicit_invocation: true\n",
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                self.assertEqual(self._codex_policy_issues(openai_yaml), [])
+
     def test_inspect_reports_non_mapping_skill_frontmatter_source_error(self) -> None:
         source_dir = self._make_source(
             "\n".join(
@@ -1196,13 +1806,18 @@ class TestInspectSkills(unittest.TestCase):
 
         self.assertEqual(
             [report.target for report in reports],
-            [installer.SkillTarget.CLAUDE, installer.SkillTarget.CODEX],
+            [
+                installer.SkillTarget.CLAUDE,
+                installer.SkillTarget.CODEX,
+                installer.SkillTarget.ANTIGRAVITY,
+            ],
         )
         self.assertEqual(
             [report.skills_dir for report in reports],
             [
                 project_root / ".claude" / "skills",
                 project_root / ".agents" / "skills",
+                project_root / ".gemini" / "plugins" / "lrh" / "skills",
             ],
         )
 

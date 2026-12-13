@@ -1,0 +1,423 @@
+{
+  "schema": "lrh.steward.snapshot",
+  "schema_version": 1,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "generator": {
+    "kind": "hand",
+    "tool_version": null,
+    "run_id": null,
+    "steward_session": "local_00000000-0000-4000-8000-000000000099"
+  },
+  "sources": [
+    {
+      "name": "app.list_sessions",
+      "fetched_at": "2026-01-15T11:45:00Z"
+    },
+    {
+      "name": "github",
+      "fetched_at": "2026-01-15T11:50:00+00:00"
+    }
+  ],
+  "threads": [
+    {
+      "id": "alpha",
+      "title": "Alpha project",
+      "parent": null
+    },
+    {
+      "id": "alpha-tools",
+      "title": "Alpha tooling",
+      "parent": "alpha"
+    },
+    {
+      "id": "alpha-tools-cli",
+      "title": "Alpha CLI",
+      "parent": "alpha-tools"
+    },
+    {
+      "id": "beta",
+      "title": "Beta project",
+      "parent": null
+    },
+    {
+      "id": "Not_A_Slug",
+      "title": "Bad id",
+      "parent": null
+    }
+  ],
+  "user_actions": [
+    {
+      "id": "UA-1",
+      "text": "Approve the pending CI run for the example fork",
+      "url": "https://example.com/runs/1",
+      "unblocks": [
+        "local_00000000-0000-4000-8000-000000000003"
+      ],
+      "verified_at": "2026-01-15T11:40:00Z"
+    }
+  ],
+  "sessions": [
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000001",
+      "title": "Build the example parser",
+      "lifecycle": "working",
+      "triage": "verified",
+      "task_done": false,
+      "thread": {
+        "id": "alpha-tools-cli",
+        "assigned_by": "work_item",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-1",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "next_step": "Finish the parser tests"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000002",
+      "title": "Land the example docs",
+      "lifecycle": "waiting_on_user",
+      "triage": "verified",
+      "task_done": false,
+      "thread": {
+        "id": "alpha",
+        "assigned_by": "pr_author",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-2",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [
+        "example-org/alpha#12"
+      ],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "ask": {
+        "kind": "simple_yes",
+        "gate": "merge",
+        "question": "Merge #12 and run the closeout?",
+        "ready_reply": "Yes, merge example-org/alpha#12 and run the closeout.",
+        "locks": [
+          {
+            "pr": "example-org/alpha#12",
+            "head_sha": "aaaaaaa"
+          }
+        ],
+        "after_reply": "The session continues."
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000003",
+      "title": "Pick a storage layout",
+      "lifecycle": "waiting_on_user",
+      "triage": "verified",
+      "task_done": false,
+      "thread": {
+        "id": "alpha-tools",
+        "assigned_by": "workstream",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-3",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "ask": {
+        "kind": "choose",
+        "gate": "question",
+        "question": "Store runs as one file each, or one table?",
+        "ready_reply": "Use one file per run.",
+        "after_reply": "The session continues."
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000004",
+      "title": "Decide the release scope",
+      "lifecycle": "waiting_on_user",
+      "triage": "verified",
+      "task_done": false,
+      "thread": {
+        "id": "beta",
+        "assigned_by": "sidebar_group",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-4",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "ask": {
+        "kind": "real_decision",
+        "gate": "plan_confirm",
+        "question": "Should beta ship without the importer?",
+        "after_reply": "The session continues."
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000005",
+      "title": "Delete the stale branch",
+      "lifecycle": "waiting_on_user",
+      "triage": "verified",
+      "task_done": false,
+      "thread": {
+        "id": "beta",
+        "assigned_by": "pin",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-5",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "ask": {
+        "kind": "outside_step",
+        "gate": "offer",
+        "question": "Delete the merged branch on the hosting site?",
+        "after_reply": "The session continues."
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000006",
+      "title": "Old question about formatting",
+      "lifecycle": "waiting_on_user",
+      "triage": "verified",
+      "task_done": true,
+      "thread": {
+        "id": "alpha",
+        "assigned_by": "repo",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-6",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "ask": {
+        "kind": "moot",
+        "gate": "closeout",
+        "question": "Run the closeout for the merged formatting fix?",
+        "after_reply": "The session continues."
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000007",
+      "title": "Wait for upstream fix",
+      "lifecycle": "parked",
+      "triage": "verified",
+      "task_done": false,
+      "thread": {
+        "id": "beta",
+        "assigned_by": "repo",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-7",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "parked": {
+        "waits_on": "the upstream library release",
+        "trigger": "a new release tag",
+        "check": "look at the release page",
+        "since": "2026-01-10T09:00:00Z",
+        "fired": false
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000008",
+      "title": "Retired prototype",
+      "lifecycle": "done",
+      "triage": "verified",
+      "task_done": true,
+      "thread": {
+        "id": "alpha",
+        "assigned_by": "repo",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-8",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "done": {
+        "reason": "superseded",
+        "evidence": "replaced by example-org/alpha#12"
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000009",
+      "title": "Tidy loose ends",
+      "lifecycle": "cleanup",
+      "triage": "verified",
+      "task_done": true,
+      "thread": {
+        "id": "alpha",
+        "assigned_by": "repo",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-9",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "next_step": "Remove the worktree"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000010",
+      "title": "Finished import task",
+      "lifecycle": "ready_to_archive",
+      "triage": "verified",
+      "task_done": true,
+      "thread": {
+        "id": "alpha",
+        "assigned_by": "repo",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-10",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "work_remains": {
+        "verdict": "nothing left",
+        "checked_at": "2026-01-15T10:00:00Z"
+      }
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000011",
+      "title": "Archived example",
+      "lifecycle": "archived",
+      "triage": "verified",
+      "task_done": true,
+      "thread": {
+        "id": "alpha",
+        "assigned_by": "repo",
+        "candidates": []
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-11",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "close_log_row": "| 2026-01-14 | Archived example | done | | | yes | yes |"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000012",
+      "title": "Unsorted exploration",
+      "lifecycle": "working",
+      "triage": "untriaged",
+      "task_done": false,
+      "thread": {
+        "id": null,
+        "assigned_by": null,
+        "candidates": [
+          "alpha",
+          "beta"
+        ]
+      },
+      "app_state": "idle",
+      "repo": "example-org/alpha",
+      "branch": "example/feat/task-12",
+      "last_activity_at": "2026-01-15T11:00:00Z",
+      "prs": [],
+      "work_items": [],
+      "verified": {
+        "at": "2026-01-15T11:30:00Z",
+        "by": "steward",
+        "method": "list_sessions"
+      },
+      "next_step": "Pin to a thread"
+    }
+  ],
+  "prs": {
+    "example-org/alpha#12": {
+      "state": "OPEN",
+      "head_sha": "aaaaaaa",
+      "ci": {
+        "passed": 5,
+        "total": 5
+      },
+      "open_threads": 0,
+      "mergeable": "CLEAN",
+      "checked_at": "2026-01-15T11:50:00Z"
+    }
+  },
+  "ready_to_start": [
+    {
+      "task": "Write the example importer",
+      "pointer": "WI-EXAMPLE-IMPORTER",
+      "why_ready": "its dependency landed",
+      "checked_at": "2026-01-15T11:00:00Z"
+    }
+  ],
+  "x_extension": {
+    "note": "unknown fields are ignored"
+  }
+}

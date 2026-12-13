@@ -7,7 +7,13 @@ description: >
   structured audit artifact, and — after explicit user confirmation — writes
   it to project/audits/docs/docs-audit-YYYY-MM-DD.md. Use before
   /lrh-doc-organize to produce the audit artifact that scopes reorganization.
-disable-model-invocation: true
+when_to_use: >
+  Invoke when the user wants a structured Diataxis-framework documentation
+  audit artifact written, or as a link in a human-initiated documentation
+  workflow feeding /lrh-doc-organize. Do not invoke for a general question
+  about docs structure with no request for the audit artifact itself. The
+  Step 7 confirm gate before Step 8's write is the write-protection
+  regardless of invocation route.
 argument-hint: "[docs-root-path]"
 ---
 
@@ -48,6 +54,14 @@ Load these before running any step:
    schema (required sections including "Proposed First PR Scope"), and
    guardrails (no reorganization in this operation). Read at Step 2 and
    apply at Steps 3, 5, and 6.
+
+The bundled `references/` files are the skill's portable operational
+references and must be resolved relative to this installed skill directory,
+not relative to the client's working directory. The LRH checkout's
+`docs/reference/docs-audit-artifact-convention.md` is an optional maintainer
+reference. If it is absent from an independent client repository, use the
+bundled `audit-requirements.md` schema and continue; do not treat the missing
+LRH-owned file as a runtime failure.
 
 <!-- Template counterpart: src/lrh/assist/templates/request/audit_docs.md -->
 
@@ -129,9 +143,10 @@ are underserved or entirely absent. Note specific missing content.
 ### Step 6 — Draft audit artifact
 
 Using the schema from `references/audit-requirements.md`, draft the full
-audit artifact in memory (do not write yet). The schema is the v1 convention
-from `docs/reference/docs-audit-artifact-convention.md` — see that file and
-`audit-requirements.md` for the full required frontmatter and heading list.
+audit artifact in memory (do not write yet). In the LRH checkout,
+`docs/reference/docs-audit-artifact-convention.md` is an optional explanatory
+reference for the same v1 convention; the bundled `audit-requirements.md` is
+the portable source to use when that maintainer document is unavailable.
 
 ### Step 7 — Confirm gate (human gate)
 

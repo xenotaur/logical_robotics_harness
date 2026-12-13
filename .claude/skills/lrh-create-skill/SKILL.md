@@ -5,8 +5,15 @@ description: >
   Use when the user wants to add a skill to this project, automate a
   recurring workflow, capture domain knowledge for reuse, or asks
   "can we make a skill for X?" Produces SKILL.md and references/ under
-  .claude/skills/<name>/ and adds an index entry to CLAUDE.md.
-disable-model-invocation: true
+  src/lrh/skills/<name>/, renders it into the .claude/, .agents/, and
+  .gemini/ install targets, and adds an index entry to CLAUDE.md.
+when_to_use: >
+  Invoke when the user wants to add a project-local skill, automate a
+  recurring workflow as a skill, capture domain knowledge for reuse, or
+  explicitly asks "can we make a skill for X?" Do not invoke when the
+  user is only discussing, reading, or asking about existing skills. The
+  Step 4 confirm-before-write gate is the write-protection regardless of
+  invocation route.
 argument-hint: [skill-name]
 ---
 
@@ -53,6 +60,31 @@ Load these before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip the confirmation gate (Step 4).
 
@@ -77,9 +109,15 @@ Ask the user these five questions. Collect all answers before proceeding.
    suitable for the frontmatter `description` field.
 
 2. **Invocation:** Should Claude invoke this skill automatically when
-   relevant keywords appear in conversation, or should it only run when
-   the user explicitly types `/<name>`?
-   (Answer determines whether `disable-model-invocation: true` is needed.)
+   relevant keywords appear in conversation, or should auto-triggering be
+   narrowed? Most skills, including ones that write files, should stay
+   model-invocable — narrow the auto-trigger surface with a `when_to_use`
+   field and rely on an explicit confirm-before-write gate inside the
+   skill's own steps for write-protection (see
+   `references/lrh-skill-pattern.md`'s "When to use
+   `disable-model-invocation: true`" section — reserve that flag for a
+   specific, confirmed gap the confirm-gate pattern doesn't cover, not as
+   a default for "explicit intent only").
 
 3. **Arguments:** What arguments does the user pass when invoking the skill?
    Include a usage example.
@@ -106,7 +144,8 @@ Read the following before proposing the skill structure:
 
 Then propose:
 
-- The exact frontmatter (name, description, disable-model-invocation,
+- The exact frontmatter (name, description, when_to_use,
+  disable-model-invocation only if a specific gap requires it,
   argument-hint, context if needed).
 - The body section outline (Inputs, Reference Knowledge, Execution Steps,
   Quality Checklist, What This Skill Does Not Do).
@@ -149,10 +188,11 @@ Re-check that the skill does not already exist on the freshly pulled main —
 the Step 1 check may be stale if main advanced since the session started:
 
 ```bash
-ls src/lrh/skills/<name>/ .claude/skills/<name>/ 2>&1
+ls -d src/lrh/skills/<name>/ .claude/skills/<name>/ .agents/skills/<name>/ \
+  .gemini/plugins/lrh/skills/<name>/ 2>&1
 ```
 
-If either path exists, stop and report — ask the user to overwrite, extend,
+If any path exists, stop and report — ask the user to overwrite, extend,
 or abort before proceeding.
 
 Create files under `src/lrh/skills/<name>/` first — this is the authoritative
@@ -169,12 +209,47 @@ location per CONTRIBUTING.md:
 
 If `src/lrh/skills/<name>/` does not exist, create it.
 
-Then copy to the self-hosted location `.claude/skills/<name>/`. Both
-locations must be byte-for-byte identical. Verify with:
+Then render the new skill into the three committed install targets —
+`.claude/skills/<name>/` (byte-identical), `.agents/skills/<name>/` (Codex),
+and `.gemini/plugins/lrh/skills/<name>/` (Antigravity) — with the installer.
+Do not hand-copy: the Codex and Antigravity renderers rewrite frontmatter.
+Run these from the repository root (`--local` and `current-repo` both resolve
+from the current directory). Preview first; only the new skill should show as
+`would install`:
 
 ```bash
-diff -r src/lrh/skills/<name>/ .claude/skills/<name>/
+lrh skills install --local --target all --source current-repo --dry-run
+lrh skills install --local --target all --source current-repo
 ```
+
+In the LRH repository itself, also regenerate the committed Claude plugin
+marketplace (`.claude-plugin/marketplace.json` and `plugins/lrh/`), which the
+installer does not touch. Skip this in a repository with no
+`.claude-plugin/marketplace.json`:
+
+```bash
+lrh skills export --target claude-plugin --source current-repo --out .
+```
+
+Verify all targets match `src` with the sync tests (CI runs them too, so a
+skill missing from any target fails the PR):
+
+```bash
+scripts/test tests/packaging_tests/skills_mirror_sync_test.py
+scripts/test tests/packaging_tests/skills_claude_plugin_sync_test.py
+```
+
+Without `--force`, the installer never overwrites a skill that differs from
+`src`; it prints `warning: <skill> has local modifications — skipped`. If the
+preview shows any such warning, do not add `--force` to the repo-wide command —
+that would sweep unrelated stale skills into this PR. Regenerate only the
+affected skill instead, as described in CONTRIBUTING.md's "Claude Code
+skills" section.
+
+If this repository has no `tests/packaging_tests/skills_mirror_sync_test.py`
+or no `lrh skills install` (an older or client checkout), fall back to
+copying into `.claude/skills/<name>/` and verifying with
+`diff -r src/lrh/skills/<name>/ .claude/skills/<name>/`.
 
 ### 7. Validate frontmatter
 
@@ -182,7 +257,10 @@ After writing, check these conditions. Fix any failure before proceeding.
 
 - `name` matches the directory name and is kebab-case.
 - `description` is ≤ 1024 characters (count them).
-- `disable-model-invocation` is present and reflects the answer from Step 2.
+- `when_to_use` reflects the answer from Step 2, narrowing auto-trigger
+  surface. `disable-model-invocation` is present only if Step 2 identified
+  a specific gap the confirm-before-write gate doesn't cover — absent
+  otherwise.
 - `argument-hint` is present when the skill takes arguments.
 - No unknown keys are present (valid keys: `name`, `description`,
   `when_to_use`, `argument-hint`, `arguments`, `disable-model-invocation`,
@@ -198,10 +276,13 @@ After writing, check these conditions. Fix any failure before proceeding.
 
 ### 9. Commit and open PR
 
-Stage and commit all skill files and the CLAUDE.md update:
+Stage and commit all skill files and the CLAUDE.md update. In the LRH
+repository, also stage `plugins/lrh/` (the regenerated plugin):
 
 ```bash
-git add .claude/skills/<name>/ src/lrh/skills/<name>/ CLAUDE.md
+git add src/lrh/skills/<name>/ .claude/skills/<name>/ .agents/skills/<name>/ \
+  .gemini/plugins/lrh/skills/<name>/ CLAUDE.md
+git add plugins/lrh/   # LRH repository only
 git commit -m "Add /<name> skill"
 git push -u origin <branch-name>
 gh pr create --title "Add /<name> skill" --body "..."
@@ -240,9 +321,15 @@ Before reporting completion, verify:
 - [ ] Branch created from a fresh `git pull` of main
 - [ ] `.claude/skills/<name>/SKILL.md` exists with valid YAML frontmatter
 - [ ] `src/lrh/skills/<name>/SKILL.md` exists and is byte-for-byte identical
+      to the `.claude/skills/<name>/` copy
+- [ ] The skill was rendered into `.agents/skills/<name>/` and
+      `.gemini/plugins/lrh/skills/<name>/` by the installer, and
+      `scripts/test tests/packaging_tests/skills_mirror_sync_test.py` passes
 - [ ] `name` is kebab-case and matches the directory name
 - [ ] `description` is ≤ 1024 characters
-- [ ] `disable-model-invocation` reflects the intended invocation mode
+- [ ] `when_to_use` reflects the intended invocation mode;
+      `disable-model-invocation` is present only if a specific,
+      confirmed gap requires it (not by default for "explicit intent only")
 - [ ] All proposed `references/` files exist and contain substantive content
 - [ ] The skill body includes: Inputs, Reference Knowledge, Execution Steps,
       Quality Checklist, What This Skill Does Not Do

@@ -1,5 +1,5 @@
 ---
-resolution: Implemented and merged in PR #495 (commit 4a873fbf4db6b6c0b0fcac12910cf30d26a024be)
+resolution: 'Implemented and merged in PR #495 (commit 4a873fbf4db6b6c0b0fcac12910cf30d26a024be)'
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-STATUS-CHECK
@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-SKILLS-TARGET-AWARE-INSTALL
 related_design:
-  - project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md
+  - project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md
 depends_on:
   - WI-SKILLS-TARGET-AWARE-INSTALL
 blocked_by: []
@@ -26,8 +26,8 @@ forbidden_actions:
   - force_push
   - delete_branch
 acceptance:
-  - `lrh skills status` reports installed, missing, modified, and target-specific skill states
-  - `lrh skills check` reports unsupported metadata and target drift without writing files
+  - '`lrh skills status` reports installed, missing, modified, and target-specific skill states'
+  - '`lrh skills check` reports unsupported metadata and target drift without writing files'
   - Commands support Claude and Codex targets
   - Human-readable output is covered by focused tests
   - lrh validate reports 0 errors

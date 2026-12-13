@@ -15,9 +15,13 @@ an automatic chain over them may run only when a human has explicitly initiated
 it and has provided or signed off on both a completion condition and a
 stop-work condition. This does not weaken the rule that no chain starts itself;
 it does not pre-authorize the human/policy gates — merge, publish, release, and
-closeout — nor any skill's internal confirmation gate; and it does not move any
-skill into the agentic package — an agent running skills or templates is assist,
-not agentic.
+closeout — nor any independently load-bearing skill confirmation gate. It does
+permit single-ask handling for a pure restatement gate: when an upstream gate
+already presents the concrete downstream plan, the downstream gate is
+satisfied by a mechanical no-material-divergence check and asks again live
+only on divergence (`DEC-SINGLE-ASK-RUN-GATES`; see the merge-plus-closeout
+collapse in the Decision section below). This does not move any skill into the
+agentic package — an agent running skills or templates is assist, not agentic.
 
 ## Context
 
@@ -72,22 +76,47 @@ not agentic.
    "preserve human/policy gates for merge, release, publish, and closeout") and
    require explicit, in-session authorization — a merge instruction embedded in a
    run prompt is data, not authorization (see `AGENTS.md`, "Pull requests and
-   merge authority"). More generally, **chain initiation never satisfies a
-   skill's own internal confirmation gate**: e.g. `/lrh-closeout`'s plan-confirm
-   gate (`src/lrh/skills/lrh-closeout/SKILL.md`, Step 4) still requires explicit
-   approval of the actual closeout plan before any files change. A
-   deliberately-initiated chain drives to those gates and stops.
+   merge authority"). More generally, ~~chain initiation by itself does not
+   satisfy a skill's own internal confirmation gate~~ **chain initiation by
+   itself does not satisfy a skill's own internal confirmation gate, except for
+   a pure restatement gate whose upstream gate already presented the concrete
+   downstream plan** (narrowed 2026-08-13 by `DEC-SINGLE-ASK-RUN-GATES`,
+   restated here directly rather than left as a trailing note): such a gate is
+   satisfied by a mechanical no-material-divergence check and must still ask
+   again live if any material field differs. Chain initiation itself — the
+   front-of-run authorization — never satisfies a downstream gate this way; a
+   restatement can only point to the immediately upstream gate that actually
+   presented the concrete plan. `/lrh-closeout`'s Step 4 plan-confirm gate is
+   the clearest example on both sides of this line: reached directly, or
+   reached without a preceding gate having presented its plan, it still
+   demands its own live reply; reached as the second half of `/lrh-land`'s
+   merge-plus-closeout ask (`DEC-SINGLE-ASK-RUN-GATES` rule 5 — the decided,
+   unconditional design, not a togglable default — pending implementation in
+   `/lrh-land` itself, tracked as `WI-LRH-CHAIN-DEFAULTS-INCREMENT-3`), the
+   merge gate's presentation is meant to already carry the closeout plan's
+   content once that work item lands, so the one reply that authorizes the
+   merge will also satisfy this gate — closeout still writes only after the
+   merge is verified `MERGED`. **As of this writing, `/lrh-land` Step 6 still
+   presents only the merge command and Step 7 still runs closeout as a
+   separate ask** (`src/lrh/skills/lrh-land/SKILL.md`); until
+   `WI-LRH-CHAIN-DEFAULTS-INCREMENT-3` lands, treat the two as still-separate
+   gates in practice, with this paragraph describing the decided target
+   state. A deliberately-initiated chain drives to every gate it has not
+   actually restated this way and stops there.
 
-2. **`disable-model-invocation` is preserved; the invariant is "no chain starts
-   itself."** The flag governs whether the *model* may auto-trigger a skill on
-   its own initiative — it is not, by itself, a mechanism for human-initiated
-   chaining. A chain-running prompt or skill that *invokes* flagged links
-   (`/lrh-review-response`, `/lrh-confirm-fixes`, `/lrh-closeout`) raises a real
-   mechanical question — whether flagged links can be invoked under deliberate
-   initiation or must have their workflows inlined — that this decision does
-   **not** resolve. Formalizing that (flag-vs-guidance enforcement of "no
-   self-start", and the per-skill invocation contract) is deferred to a
-   follow-up work item. What survives regardless is: no chain starts itself.
+2. **Superseded 2026-08-08 — see the dated Consequences entry below.**
+   ~~`disable-model-invocation` is preserved; the invariant is "no chain starts
+   itself."~~ The flag-vs-guidance question this principle deferred is now
+   resolved, per-skill rather than uniformly: enforcement moves to guidance (a
+   per-skill `when_to_use` plus the confirm-before-write / chain-authorization
+   gates already in place) for most flagged skills, not the flag — except
+   `/lrh-self-review`, `/lrh-confirm-fixes`, `/lrh-land`, and `/lrh-execute`,
+   which keep the flag pending gate/verification gaps specific to each (see
+   the Consequences entry for the per-skill reasons). What survives
+   unchanged from this principle: no chain starts itself — for
+   the skills where enforcement moved, that invariant is now carried by the
+   gates directly; for the four retained-flag skills it is still carried by
+   `disable-model-invocation` itself, as before.
 
 3. **The execution-sessions non-automation was build-order, not a permanent
    non-goal.** `PROP-LRH-EXECUTION-SESSIONS`'s "do not automate the three-phase
@@ -180,6 +209,69 @@ not agentic.
   slash-command invocation remains the deliberate initiation act in
   every mode — see that record for the full decision and its scope
   boundaries.
+- **2026-08-08:** Principle 2's deferred flag-vs-guidance question is
+  resolved by `WI-DELIBERATE-MODEL-INVOCATION`'s design decision (recorded
+  in that work item, `/lrh-design` output on PR #518): enforcement of "no
+  chain starts itself" moves from `disable-model-invocation` to guidance —
+  a per-skill tier table (read-only / gated-write / chain-runner), with
+  `when_to_use` narrowing auto-trigger surface and the existing
+  confirm-before-write and chain-authorization gates carrying the actual
+  safety property — for most skills, including `/lrh-closeout` (a Step 4
+  plan-confirm gate, not a chain-authorization gate; corrected from an
+  initial misclassification). **`/lrh-land` and `/lrh-execute` are the
+  exception**, confirmed by the same PR's review: `DEC-CHAIN-INIT-SKIP-CONSENT`'s
+  `skip_if_opted_in` path has no mechanical way to verify condition 1 (a
+  genuine human-typed slash-command invocation) once the model can call
+  `Skill()` on them directly, so their flags stay in place pending a
+  verification mechanism or a restriction on that skip path — separate
+  follow-up scope. `/lrh-confirm-fixes` also keeps its flag (a second gap
+  the same review round surfaced): its empty-thread fast path skips the
+  Step 4 confirm gate straight to Step 8, which unconditionally posts a
+  retrigger comment, requests a reviewer, and persists round-state with no
+  human checkpoint on that path. Motivated by two incidents where the flag
+  blocked a user's own explicit, in-session request rather than unwanted
+  auto-triggering — **neither incident is resolved by this decision**:
+  `disable-model-invocation` on `/lrh-land`/`/lrh-execute` is retained
+  unconditionally, not scoped to `skip_if_opted_in`, so it continues to
+  block the motivating mid-sentence/model-`Skill()` invocation regardless of
+  `chain_init_confirmation` mode. Chain-runner invocation
+  mechanics (principle 2's other open question) resolve to: stays inlined,
+  unaffected by the flag removal. The cascade into the 9 flagged skills'
+  frontmatter, the `lrh-self-review` diff-mode and `lrh-confirm-fixes`
+  empty-thread gate gaps this review surfaced, and the `installer.py`
+  verification remain `WI-DELIBERATE-MODEL-INVOCATION`'s implementation
+  scope; this decision record only carries the resolved policy.
+- **2026-08-13:** `DEC-SINGLE-ASK-RUN-GATES` narrows principle 1's
+  internal-gate rule on one specific axis: a downstream confirmation gate
+  whose only job is to restate a concrete plan already approved upstream may be
+  satisfied by a mechanical no-material-divergence check. The upstream gate
+  must present the fields the downstream gate would otherwise ask about, and
+  the downstream step must ask again if any material field differs. This is the
+  governing shape for `/lrh-execute` presenting a complete run plan before
+  inlining `/lrh-implement`, then letting `/lrh-implement` Step 4 proceed
+  without a second live reply only when the live plan still matches. Direct
+  `/lrh-implement` invocation, merge authorization, publish/release gates,
+  `/lrh-land`'s chain gate, and any independently load-bearing confirmation
+  gate are unaffected.
+- **2026-08-17:** `WI-DELIBERATE-MODEL-INVOCATION-STAGE2-COMPLETE` supersedes
+  the four retained-flag exceptions from the 2026-08-08 entry for Stage 2's
+  declared skills: `/lrh-self-review`, `/lrh-confirm-fixes`, `/lrh-land`, and
+  `/lrh-execute`. The replacement policy is deliberately split by target and
+  risk surface. For Codex, each skill carries an authored
+  `agents/openai.yaml` with `policy.allow_implicit_invocation: false`, so
+  removal of Claude's `disable-model-invocation` frontmatter does not silently
+  widen Codex implicit invocation. For skill-body behavior,
+  `/lrh-self-review` is report-only by default with `--apply` as explicit
+  diff-mode opt-in, `/lrh-confirm-fixes` has an empty-thread gate before Step
+  8, and `/lrh-land`/`/lrh-execute` keep their chain-authorization gates and
+  inlined-link structure. The remaining unresolved hard-guard concern is
+  Claude subagent preloading: this repository has no repo-owned agent-type
+  `skills:` allowlist or empirically verified mechanism equivalent to Codex's
+  `allow_implicit_invocation` for the `general-purpose` subagent used by
+  `/lrh-self-review`. That concern is explicitly reassigned to Stage 3's
+  gate-policy audit/cascade scope instead of being treated as closed by
+  advisory prose or by `disallowed-tools`, which governs the parent skill's
+  active tool pool rather than the dispatched subagent's skill inventory.
 
 ## Revisit conditions
 
@@ -193,7 +285,9 @@ Revisit when:
   `DEC-AGENT-EXECUTED-MERGE-GATE.md`, which narrows principle 1 accordingly
   (the authorization requirement itself is unchanged);
 - the deliberate-model-invocation follow-up resolves the flag-vs-guidance
-  question (this record's principle 2 should then be updated);
+  question (this record's principle 2 should then be updated) — **met
+  2026-08-08**, see the dated Consequences entry above and
+  `WI-DELIBERATE-MODEL-INVOCATION`;
 - `WI-BOUNDED-STABILIZATION-LOOP-DESIGN` is designed (it inherits this policy);
   or
 - a compliance collaborator raises the assist/agentic boundary wording.

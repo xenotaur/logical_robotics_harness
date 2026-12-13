@@ -6,7 +6,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from lrh.control import execution_readiness, models, planning_tree, work_item_policy
+from lrh.control import (
+    execution_readiness,
+    frontmatter_lint,
+    models,
+    planning_tree,
+    work_item_policy,
+)
+from lrh.control.parser import parse_frontmatter_mapping, split_frontmatter_and_body
+from lrh.dependency_maps import view as dependency_map_view
 
 CONTRIBUTOR_REQUIRED_FIELDS = {"id", "type", "roles", "display_name", "status"}
 CONTRIBUTOR_TYPES = {"human", "agent"}
@@ -102,6 +110,15 @@ DESIGN_PROPOSAL_BUCKETS = ("proposed", "adopted", "rejected", "superseded")
 # plus these two sentinels; see the 2026-07-23 "Backend-Agnostic Session
 # Pointer Grammar" decision-log entry and project/executions/README.md.
 EXECUTION_TRANSCRIPT_SENTINELS = {"pending", "none"}
+
+# Issue codes scoped to ``views/dependency_maps/*.md``. They are errors for
+# ``lrh validate``, but no planning artifact depends on a view declaration, so
+# consumers that load planning state need not refuse to load over them.
+DEPENDENCY_MAP_VIEW_INVALID = "DEPENDENCY_MAP_VIEW_INVALID"
+DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE = "DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE"
+DEPENDENCY_MAP_VIEW_ISSUE_CODES = frozenset(
+    {DEPENDENCY_MAP_VIEW_INVALID, DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE}
+)
 
 
 @dataclass(frozen=True)
@@ -283,6 +300,7 @@ def validate_project(
         )
 
     if work_items_only:
+        _validate_frontmatter_lint(project_root, work_item_files, issues)
         return ValidationReport(issues=issues)
 
     workstream_files = _discover_workstream_files(project_root / "workstreams")
@@ -436,6 +454,10 @@ def validate_project(
         issues,
     )
 
+    _validate_dependency_map_views(
+        project_root, set(work_item_map), set(workstream_map), issues
+    )
+
     execution_files = [
         path
         for path in sorted((project_root / "executions").glob("**/*.md"))
@@ -447,7 +469,107 @@ def validate_project(
             continue
         _validate_execution_record(project_root, artifact, issues)
 
+    _validate_frontmatter_lint(
+        project_root, sorted(project_root.glob("**/*.md")), issues
+    )
+
     return ValidationReport(issues=issues)
+
+
+def _validate_frontmatter_lint(
+    project_root: Path,
+    paths: list[Path],
+    issues: list[ValidationIssue],
+) -> None:
+    """Report-only frontmatter lint pass, independent of typed-artifact
+    parsing above.
+
+    Runs the shared ``frontmatter_lint`` detector (the same one
+    ``lrh project doctor --fix-frontmatter`` uses) across the given
+    Markdown files with a frontmatter block, regardless of whether each
+    one parsed successfully elsewhere in this function -- the whole point
+    of this category is to catch content that *does* parse (so nothing
+    else here flags it) but changes meaning silently under real YAML.
+    Warnings only: this is advisory, never a reason to fail validation on
+    its own, per ``WI-FRONTMATTER-MIGRATION-LINT-GUARD``'s Required
+    Change 2.
+
+    Callers pass the specific file set for their scope (e.g. just
+    ``work_item_files`` for ``--work-items``) rather than this function
+    globbing the whole tree itself, so a scoped validation mode still
+    gets lint coverage for the files it actually validates.
+    """
+
+    for path in paths:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not text.startswith("---\n"):
+            continue
+        try:
+            frontmatter_text, _ = split_frontmatter_and_body(text)
+        except ValueError:
+            continue
+
+        for finding in frontmatter_lint.iter_unsafe_scalars(frontmatter_text):
+            issues.append(
+                _issue(
+                    project_root,
+                    path,
+                    "warning",
+                    "FRONTMATTER_LINT_UNSAFE_SCALAR",
+                    f"line {finding.line}, field '{finding.field}': "
+                    f"{finding.detail}",
+                )
+            )
+
+
+def _validate_dependency_map_views(
+    project_root: Path,
+    work_item_ids: set[str],
+    workstream_ids: set[str],
+    issues: list[ValidationIssue],
+) -> None:
+    """Check each ``views/dependency_maps/*.md`` declaration's shape and IDs."""
+
+    directory = project_root / "views" / "dependency_maps"
+    if not directory.is_dir():
+        return
+    for path in sorted(directory.glob("*.md")):
+        try:
+            view = dependency_map_view.parse_view(path, project_root.parent)
+        except OSError as err:
+            issues.append(
+                _issue(
+                    project_root, path, "error", DEPENDENCY_MAP_VIEW_INVALID, str(err)
+                )
+            )
+            continue
+        except dependency_map_view.ViewDeclarationError as err:
+            for problem in err.problems:
+                issues.append(
+                    _issue(
+                        project_root,
+                        path,
+                        "error",
+                        DEPENDENCY_MAP_VIEW_INVALID,
+                        problem,
+                    )
+                )
+            continue
+        for problem in dependency_map_view.reference_problems(
+            view, work_item_ids, workstream_ids
+        ):
+            issues.append(
+                _issue(
+                    project_root,
+                    path,
+                    "error",
+                    DEPENDENCY_MAP_VIEW_UNKNOWN_REFERENCE,
+                    problem,
+                )
+            )
 
 
 def _discover_workstream_files(workstreams_dir: Path) -> list[Path]:
@@ -537,7 +659,7 @@ def _parse_markdown_frontmatter(
 
     frontmatter_text = raw[4:closing_index]
     try:
-        data = _parse_simple_yaml(frontmatter_text)
+        data = parse_frontmatter_mapping(frontmatter_text)
     except ValueError as exc:
         issues.append(
             _issue(
@@ -545,96 +667,10 @@ def _parse_markdown_frontmatter(
                 path,
                 "error",
                 "YAML_PARSE_ERROR",
-                f"invalid YAML in frontmatter: {exc}",
+                str(exc),
             )
         )
         return None
-
-    if not isinstance(data, dict):
-        issues.append(
-            _issue(
-                project_root,
-                path,
-                "error",
-                "FRONTMATTER_NOT_OBJECT",
-                "frontmatter must parse to a mapping object",
-            )
-        )
-        return None
-
-    return data
-
-
-def _parse_simple_yaml(text: str) -> dict[str, Any]:
-    data: dict[str, Any] = {}
-    current_list_key: str | None = None
-    folded_key: str | None = None
-    folded_lines: list[str] = []
-
-    lines = text.splitlines()
-    for raw_line in lines:
-        line = raw_line.rstrip()
-        stripped = line.strip()
-        if not stripped:
-            continue
-        if stripped.startswith("#"):
-            continue
-
-        if folded_key is not None:
-            if line.startswith("  ") or line.startswith("\t"):
-                folded_lines.append(stripped)
-                continue
-            data[folded_key] = " ".join(folded_lines).strip()
-            folded_key = None
-            folded_lines = []
-
-        if stripped.startswith("- "):
-            if current_list_key is None:
-                raise ValueError("list item found without a list field")
-            data[current_list_key].append(stripped[2:].strip())
-            continue
-
-        if ":" not in stripped:
-            raise ValueError(f"malformed line: {stripped}")
-
-        key, value = stripped.split(":", 1)
-        key = key.strip()
-        value = value.strip()
-        current_list_key = None
-
-        if not key:
-            raise ValueError("empty key in frontmatter")
-
-        if value == "":
-            data[key] = []
-            current_list_key = key
-            continue
-        if value == ">":
-            folded_key = key
-            folded_lines = []
-            continue
-        if value.startswith("[") and value.endswith("]"):
-            inner = value[1:-1].strip()
-            if not inner:
-                data[key] = []
-            else:
-                data[key] = [part.strip() for part in inner.split(",")]
-            continue
-
-        parsed_scalar = value.strip("'\"")
-        if parsed_scalar in {"null", "Null", "NULL", "~"}:
-            data[key] = None
-            continue
-        if parsed_scalar in {"true", "True", "TRUE"}:
-            data[key] = True
-            continue
-        if parsed_scalar in {"false", "False", "FALSE"}:
-            data[key] = False
-            continue
-        data[key] = parsed_scalar
-
-    if folded_key is not None:
-        data[folded_key] = " ".join(folded_lines).strip()
 
     return data
 
@@ -791,6 +827,14 @@ def _validate_workstream_schema(
                     f"{field} must be a list",
                 )
             )
+    _check_list_field_items_are_strings(
+        project_root,
+        artifact.path,
+        artifact.data,
+        WORKSTREAM_LIST_FIELDS,
+        "WORKSTREAM_LIST_FIELD_ITEM_INVALID",
+        issues,
+    )
     _validate_optional_string_field(
         project_root,
         artifact.path,
@@ -1011,6 +1055,14 @@ def _validate_design_proposal_schema(
                     f"{field} must be a list",
                 )
             )
+    _check_list_field_items_are_strings(
+        project_root,
+        artifact.path,
+        data,
+        DESIGN_PROPOSAL_LIST_FIELDS,
+        "DESIGN_PROPOSAL_LIST_FIELD_ITEM_INVALID",
+        issues,
+    )
 
     superseded_by = data.get("superseded_by")
     if superseded_by is not None and not isinstance(superseded_by, str):
@@ -1298,6 +1350,14 @@ def _validate_work_item_schema(
                     f"{field} must be a list",
                 )
             )
+    _check_list_field_items_are_strings(
+        project_root,
+        artifact.path,
+        data,
+        WORK_ITEM_LIST_FIELDS,
+        "WORK_ITEM_LIST_FIELD_ITEM_INVALID",
+        issues,
+    )
     _validate_optional_string_field(
         project_root,
         artifact.path,
@@ -1340,6 +1400,39 @@ def _validate_optional_string_field(
             f"{field} must be a string or null",
         )
     )
+
+
+def _check_list_field_items_are_strings(
+    project_root: Path,
+    path: Path,
+    data: dict[str, Any],
+    fields: set[str],
+    issue_code: str,
+    issues: list[ValidationIssue],
+) -> None:
+    """Flag list-valued fields whose items aren't strings.
+
+    A common cause: a prose bullet with an unquoted ``key: value`` shape
+    (e.g. ``- Some sentence: with a colon``) parses as valid YAML, but as a
+    one-entry mapping rather than the plain string the field expects.
+    """
+
+    for field in sorted(fields):
+        value = data.get(field)
+        if not isinstance(value, list):
+            continue
+        if any(not isinstance(item, str) for item in value):
+            issues.append(
+                _issue(
+                    project_root,
+                    path,
+                    "error",
+                    issue_code,
+                    f"{field} must be a list of strings; found a non-string "
+                    "item (a bullet with an unquoted 'key: value' shape "
+                    "parses as a YAML mapping, not text -- quote it)",
+                )
+            )
 
 
 def _validate_work_item_policy_required_fields(

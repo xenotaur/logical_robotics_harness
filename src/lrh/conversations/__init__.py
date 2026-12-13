@@ -1,11 +1,58 @@
 """Conversation import and analysis helpers."""
 
+from lrh.conversations.antigravity_export import (
+    AntigravityExport,
+    AntigravityExportError,
+    convert_antigravity_session,
+    resolve_antigravity_archive_root,
+    run_convert_antigravity_session_cli,
+)
+from lrh.conversations.claude_export import (
+    ClaudeExport,
+    ClaudeExportError,
+    convert_claude_session,
+    resolve_claude_archive_root,
+)
+from lrh.conversations.claude_session import (
+    CLAUDE_HOST_SESSION_ID_ENV,
+    CLAUDE_SESSION_ID_ENV,
+    CLAUDE_SESSION_TRANSCRIPT_PREFIX,
+    ClaudeSessionIdentity,
+    ClaudeSessionIdentityError,
+    resolve_current_claude_session_identity,
+)
+from lrh.conversations.codex_app_server_export import (
+    CodexAppServerExport,
+    CodexAppServerExportError,
+    RenderedThread,
+    build_app_server_manifest,
+    build_raw_capture,
+    export_codex_thread,
+    render_thread,
+)
+from lrh.conversations.codex_archive import (
+    CodexArchiveError,
+    CodexArchiveExportResult,
+    CodexArchivePaths,
+    CodexImportResult,
+    archive_codex_thread,
+    import_codex_export_directories,
+    plan_codex_export_paths,
+    resolve_codex_archive_root,
+)
 from lrh.conversations.codex_file_export import (
     CodexFileExport,
     CodexFileExportError,
     build_file_export_manifest,
     convert_codex_file,
     render_codex_markdown,
+)
+from lrh.conversations.codex_session import (
+    CODEX_SESSION_TRANSCRIPT_PREFIX,
+    CODEX_THREAD_ID_ENV,
+    CodexSessionIdentity,
+    CodexSessionIdentityError,
+    resolve_codex_session_identity,
 )
 from lrh.conversations.export_inspector import (
     ConversationExportInspection,
@@ -31,8 +78,27 @@ from lrh.conversations.export_manifest import (
 
 __all__ = [
     "ADAPTER_VERSION",
+    "AntigravityExport",
+    "AntigravityExportError",
+    "CodexAppServerExport",
+    "CodexAppServerExportError",
+    "CodexArchiveError",
+    "CodexArchiveExportResult",
+    "CodexArchivePaths",
+    "ClaudeExport",
+    "ClaudeExportError",
+    "ClaudeSessionIdentity",
+    "ClaudeSessionIdentityError",
+    "CLAUDE_HOST_SESSION_ID_ENV",
+    "CLAUDE_SESSION_ID_ENV",
+    "CLAUDE_SESSION_TRANSCRIPT_PREFIX",
     "CodexFileExport",
     "CodexFileExportError",
+    "CodexImportResult",
+    "CodexSessionIdentity",
+    "CodexSessionIdentityError",
+    "CODEX_SESSION_TRANSCRIPT_PREFIX",
+    "CODEX_THREAD_ID_ENV",
     "DEFAULT_AUTHORITY",
     "DEFAULT_PRIVACY",
     "DEFAULT_SOURCE_ADAPTER",
@@ -45,11 +111,27 @@ __all__ = [
     "ConversationExportInspectionError",
     "SourceHashVerification",
     "StatisticComparison",
+    "RenderedThread",
     "TranscriptStatistics",
+    "build_app_server_manifest",
     "build_file_export_manifest",
     "build_codex_manifest",
+    "build_raw_capture",
+    "archive_codex_thread",
+    "convert_antigravity_session",
+    "convert_claude_session",
     "convert_codex_file",
+    "export_codex_thread",
+    "import_codex_export_directories",
     "inspect_export",
+    "plan_codex_export_paths",
     "render_codex_markdown",
+    "render_thread",
+    "resolve_codex_session_identity",
+    "resolve_current_claude_session_identity",
+    "resolve_codex_archive_root",
+    "resolve_antigravity_archive_root",
+    "resolve_claude_archive_root",
+    "run_convert_antigravity_session_cli",
     "statistics_for_text",
 ]

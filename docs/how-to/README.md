@@ -23,15 +23,19 @@ Add content here when the title can naturally start with “How to ...” and th
 ## Guides
 
 - [Validate a project control directory](validate-a-project.md) — run current `lrh validate` checks against an LRH `project/` directory.
+- [Use the LRH Console desktop app](lrh-console-local-dogfood.md) — build, set up, use, and recover the optional Mac app that runs its own LRH Serve.
 - [Generate a context snapshot](generate-a-snapshot.md) — render current `lrh snapshot` context packets.
 - [Survey a source tree](survey-a-source-tree.md) — inventory a Python source tree with `lrh survey`.
 - [Use request templates](use-request-templates.md) — discover and render current `lrh request` prompts and template diagnostics.
 - [Audit project docs request prompts](audit-project-docs.md) — generate a docs-audit prompt for standard and nested project layouts.
 - [Organize project docs request prompts](organize-project-docs.md) — generate a scoped docs-organization prompt from audit context.
 - [Manage the work-item lifecycle](manage-work-item-lifecycle.md) — audit, ready, prompt, execute, and evidence-close work items conservatively.
+- [Scan, review, and purge secrets](scan-and-purge-secrets.md) — find leaked secrets, triage findings, and rewrite history to remove them with `lrh secrets`.
 - [Register a project with an LRH meta workspace](register-a-project-with-meta.md) — initialize meta state and register project records.
 - [Inspect workspace state](inspect-workspace-state.md) — inspect active meta workspace paths and registered projects.
 - [Use the developer sandbox](use-the-developer-sandbox.md) — run LRH commands against isolated developer state.
 - [Keep skills up to date](keep-skills-up-to-date.md) — check for and apply updates to installed Claude Code skills.
 - [How to run a release](run-a-release.md) — validate, tag, smoke-test, and publish LRH releases.
 - [Project setup playbooks](project-setup/README.md) — reusable setup and hardening guidance for heterogeneous project repositories.
+- [Back up and restore project memory](back-up-and-restore-project-memory.md) — mirror an agent's memory corpus into a durable archive with `lrh memory sync`, and restore from it.
+- [Move memories between projects](move-memories-between-projects.md) — copy memories between two projects' corpora with `lrh memory export`/`import`/`transfer`.

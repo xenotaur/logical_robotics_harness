@@ -8,7 +8,12 @@ description: >
   to the open PR. Invoke in the same session that created the PR for best
   design-context continuity. Provide the PR URL as the argument, or omit
   to auto-detect from the current branch.
-disable-model-invocation: true
+when_to_use: >
+  Invoke when the user wants open PR review comments addressed and fixed,
+  or as a link in a human-initiated /lrh-land chain. Do not invoke merely
+  because a PR is mentioned with no request to address its comments. The
+  Step 4 confirm gate is the write-protection regardless of invocation
+  route.
 argument-hint: "[pr-url]"
 ---
 
@@ -62,6 +67,31 @@ Load these before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 4 (confirm gate).
 
@@ -101,7 +131,22 @@ lrh request review_response <pr-url>
 ```
 
 If the output begins with `Nothing to resolve:`, report this to the user
-and exit cleanly — do not proceed further.
+and exit cleanly — do not proceed further. **This is not a full
+authoritative "zero unresolved threads anywhere" guarantee** — this
+command's own `state="unresolved"` filter excludes outdated threads (a
+thread whose commented line moved can stay `isResolved: false` while
+`isOutdated: true`). If a caller needs the authoritative check, that's
+`/lrh-confirm-fixes` Step 2's `isResolved`-only raw-threads read, not this
+command.
+
+**Never construct or apply a `since <timestamp>` filter** over review
+comments, threads, or reviews when deciding what to fetch or whether
+anything remains — a live session once scoped its check to "only since" a
+later commit's push time and missed a real, unresolved Copilot review
+with 5 inline findings that had landed against an earlier commit.
+Coverage is determined only by `isResolved` state, `commit_id` vs.
+current head, and SHA-matched text for the no-thread issue-comment case
+(see `/lrh-confirm-fixes` Step 8) — never by comment recency.
 
 Store the full output for Step 5. Do not re-emit or restructure it; the
 security boundary between the protocol preamble and reviewer-supplied content
@@ -234,6 +279,7 @@ per the carve-out's own status restriction).
 
 ### Step 4 — Confirm gate (human gate)
 
+<!-- GATE-DEFINITION -->
 Before touching any files, show the user:
 
 - PR URL and number of open comments
@@ -244,6 +290,7 @@ Before touching any files, show the user:
 **Wait for explicit confirmation.** If the user redirects ("skip comment X",
 "treat Y as intentional"), record the directive and factor it into Step 5.
 Do not proceed past this gate without approval.
+<!-- /GATE-DEFINITION -->
 
 ### Step 5 — Execute review response protocol
 
@@ -302,7 +349,7 @@ lrh prompt record-execution \
 Edit the generated file to populate the optional fields:
 
 ```yaml
-agent: claude_app
+agent: <agent-backend>
 instruction_source: <pr-url>
 session_transcript: pending
 ```
@@ -353,8 +400,8 @@ Report to the user:
 - What was fixed per comment (with a one-line description of each fix)
 - What was skipped and why (presence / validity / feasibility / user directive)
 - Validation evidence (tool versions, test count, result)
-- Reminder that `session_transcript: pending` should be updated to
-  `claude-app:<host-uuid-stem>` after the session ends
+- Reminder that `session_transcript: pending` should be updated to the durable
+  session pointer for the selected backend when one is available
 - Suggest running `/lrh-confirm-fixes <pr-url>` before merge to verify the
   fixes against the current diff and resolve the review threads
 
@@ -366,7 +413,7 @@ Before reporting completion, verify:
 
 - [ ] Checkout identity verified against the PR (branch/SHA, or platform
       metadata) before any changes
-- [ ] "Nothing to resolve" check performed; exited cleanly if applicable
+- [ ] "Nothing to resolve" check performed; exited cleanly if applicable — not treated as an authoritative "zero unresolved anywhere" guarantee, and never inferred via a `since <timestamp>` filter
 - [ ] Prompt ID minted before any file changes
 - [ ] Idempotence check passed (no prior landed/in_progress record, or a
       same-land-run continuation recognized per Step 3's carve-out — the

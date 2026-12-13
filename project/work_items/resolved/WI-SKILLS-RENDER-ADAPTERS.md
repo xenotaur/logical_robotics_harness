@@ -15,8 +15,8 @@ related_roadmap: []
 related_workstreams:
   - WS-SKILLS-TARGET-AWARE-INSTALL
 related_design:
-  - project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md
-  - project/design/proposals/proposed/lrh-skills-target-aware-install/backlog.md
+  - project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md
+  - project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md
 depends_on:
   - WI-SKILLS-SOURCE-ABSTRACTION
 blocked_by: []
@@ -29,7 +29,7 @@ forbidden_actions:
 acceptance:
   - Claude and Codex install paths render through explicit target adapters
   - Codex installs emit or preserve `agents/openai.yaml` when needed
-  - Claude `disable-model-invocation: true` is translated to Codex manual-only invocation policy
+  - 'Claude `disable-model-invocation: true` is translated to Codex manual-only invocation policy'
   - Unsupported Claude-only metadata is stripped, translated, or reported deliberately
   - lrh validate reports 0 errors
 required_evidence:

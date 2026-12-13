@@ -11,6 +11,11 @@ completes. Read this before Step 10 (report and offer closeout).
 /lrh-work-item WI-<ID>              ← create planning artifact
     │
     ▼
+Merge the WI-creation PR             ← REQUIRED before this skill starts:
+    │                                  Step 5 branches from `main`, so an
+    │                                  unmerged creation PR means the work
+    │                                  item file is silently absent
+    ▼
 lrh work-items readiness <WI-ID>    ← check prompt-readiness
 lrh request ready-work-item <ID>    ← refine if thin
     │
@@ -54,14 +59,16 @@ proposes a patch to fill missing sections; apply it manually and re-run
 ### `lrh request prompt-from-work-item`
 
 Not called by this skill. `prompt-from-work-item` generates a prompt file for
-submission to Codex Cloud. In a Claude.app session, Claude reads the work item
-directly — a rendered prompt file adds a step with no benefit.
+submission to Codex Cloud. In an interactive local agent session, the agent
+reads the work item directly — a rendered prompt file adds a step with no
+benefit.
 
 ### `lrh skills install`
 
-`lrh skills install` installs LRH skills globally to `~/.claude/skills/`, making
-`/lrh-implement` available in any project on the machine. Use `--local` to install
-to `./.claude/skills/` for a project-scoped installation instead.
+`lrh skills install` installs LRH skills to the selected agent target. Claude
+user installs write to `~/.claude/skills/`; Codex user installs write to
+`~/.agents/skills/`. Use `--local` for project-scoped installs under the
+project's `.claude/skills/` or `.agents/skills/` directory.
 
 ### `/lrh-review-response <pr-url>`
 
@@ -81,7 +88,8 @@ of comments; only proceed to "After the PR lands" once the PR is clean.
    - `status: landed`
    - `pr: <pr-url>`
    - `commit: <merge-SHA>`
-   - `session_transcript: claude-app:<host-uuid-stem>` (if still `pending`)
+   - `session_transcript: <backend>:<id>` (if still `pending` and the durable
+     backend session pointer is available)
 
 2. **Resolve the work item** — move the file from
    `project/work_items/proposed/` to `project/work_items/resolved/` and set:

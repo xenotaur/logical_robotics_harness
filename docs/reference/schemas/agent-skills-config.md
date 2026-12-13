@@ -2,7 +2,14 @@
 
 `project/agent_skills.yaml` is an optional repository-local configuration file
 for `lrh skills install`. When present, it supplies project defaults for the
-canonical skill source, install target, and install scope.
+canonical skill sources, install targets, and install scope.
+
+[`lrh agent-skills status`](../cli/agent-skills.md) reports the currently
+resolved values without hand-parsing this file — it is read-only and never
+writes to it. To create the file or edit `sources`, `targets`, or `scope`
+through a confirmed gate, use the `/lrh-config-skills` LRH skill instead.
+`install.overwrite` is not editable through either — it stays a manual edit
+to this file, per the non-destructive-only rule below.
 
 ## Precedence
 
@@ -40,13 +47,34 @@ Fields:
 |---|---:|---|---|
 | `schema_version` | no | `1` | Omitted version defaults to `1`. Other versions are rejected. |
 | `sources` | no | one list item: `lrh-package`, `current-repo`, or a filesystem path | Selects the canonical skill source when `--source` is absent. This installer stage supports exactly one configured source. |
-| `targets` | no | `claude`, `codex`, `all`, or both `claude` and `codex` | Selects install targets when `--target` is absent. Both `claude` and `codex` are equivalent to `all`. |
+| `targets` | no | `all`, or one or more of `claude`, `codex`, `antigravity` | Selects install targets when `--target` is absent. Listing all concrete targets is equivalent to `all`; smaller explicit lists install only those targets. |
 | `scope` | no | `user` or `project` | Selects user-scope or project-local install destinations when `--scope` and `--local` are absent. |
 | `install.overwrite` | no | `false`, `skip`, or `preserve` | Documents non-destructive overwrite policy. Any value that attempts to enable force or overwrite is rejected. |
 
 Relative filesystem paths in `sources` are resolved from the repository root
 that contains `project/agent_skills.yaml`. Relative paths supplied to the
 `--source` CLI flag remain shell-relative.
+
+## Which installations the gate-staleness check watches
+
+`lrh chain-defaults status`, `check-staleness` and `restamp` watch exactly the
+`targets` and `scope` resolved by this file (defaults: `claude`, `user`), and
+a restamp records a fingerprint baseline for those installations only.
+`status` and `restamp` (including `--dry-run`) also print a `coverage` block
+(`check-staleness` does not; use `status` to see it): `watched_installations`, plus
+`unwatched_installations` for any directory that holds LRH skills but is
+outside that set (for example `~/.agents/skills` for Codex while only
+`claude` is configured). A clean result then means "configured targets
+verified", not "all installations verified"
+(`verification_scope: configured_targets_only`). To cover Codex as well:
+
+```yaml
+schema_version: 1
+targets:
+  - claude
+  - codex
+scope: user
+```
 
 ## Destinations
 
@@ -56,6 +84,7 @@ User scope:
 |---|---|
 | `claude` | `~/.claude/skills/` |
 | `codex` | `~/.agents/skills/` |
+| `antigravity` | `~/.gemini/config/plugins/lrh/skills/` plus `~/.gemini/config/plugins/lrh/plugin.json` |
 
 Project scope:
 
@@ -63,11 +92,12 @@ Project scope:
 |---|---|
 | `claude` | `./.claude/skills/` |
 | `codex` | `./.agents/skills/` |
+| `antigravity` | `./.gemini/plugins/lrh/skills/` plus `./.gemini/plugins/lrh/plugin.json` |
 
 ## Example
 
 Use LRH skills from the current checkout as the canonical source and install
-them into both project-local Claude and Codex directories:
+them into all project-local agent targets:
 
 ```yaml
 schema_version: 1
@@ -76,6 +106,7 @@ sources:
 targets:
   - claude
   - codex
+  - antigravity
 scope: project
 install:
   overwrite: skip

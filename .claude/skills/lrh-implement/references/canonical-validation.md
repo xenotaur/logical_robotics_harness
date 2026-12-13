@@ -12,7 +12,7 @@ execution record.
 scripts/version tools          # confirm tool versions
 scripts/format --check --diff  # check formatting (does not modify files)
 scripts/lint                   # run ruff and black formatting check
-scripts/test                   # run the full test suite
+scripts/test --log             # run test suite with log capture
 ```
 
 Run in this order. Fix any failure before proceeding to the next command.
@@ -47,12 +47,16 @@ suppress rules without understanding why they fired.
 
 ### `scripts/test`
 
-Runs `python -m unittest discover -s tests -p '*_test.py'`. Exits non-zero
-if any test fails.
+Runs `python -m unittest discover -s tests -p '*_test.py'`. When invoked with
+`--log` (or `LRH_LOG_REDIRECT=1`), raw subprocess output is saved to `tmp/logs/`
+and a compact 1-line summary is printed to standard output. Exits non-zero if any test fails.
 
-On failure: fix the underlying issue — do not skip or mark tests as expected
-failures unless the test itself is the bug and a separate work item is opened
-for the fix.
+**Test discovery requirement**: `unittest discover` only detects tests defined as methods inside `unittest.TestCase` subclasses. Standalone test functions or `pytest` fixture-based tests are silently ignored (`Ran 0 tests in 0.000s`) or trigger import errors when `pytest` is not present in CI. All test cases must subclass `unittest.TestCase` (`STYLE.md Rule 5`). Never invoke raw `pytest tests/`.
+
+On failure: use `view_file` to inspect the complete failure traceback in
+`tmp/logs/test_<timestamp>.log`. Fix the underlying issue — do not skip or mark
+tests as expected failures unless the test itself is the bug. Wrap all log quotes and
+XML tag references inside Markdown code blocks (` ``` `).
 
 ---
 
@@ -62,15 +66,18 @@ For skills work items, also run:
 
 ```bash
 lrh validate
-diff -r src/lrh/skills/<name>/ .claude/skills/<name>/
+lrh skills check --target claude --local
+lrh skills status --target codex --local
 ```
 
 `lrh validate` checks all control-plane files (work items, proposals,
 execution records, workstreams). Run it after any control-plane file change.
 
-`diff -r` confirms the `src/` and `.claude/` skill copies are byte-for-byte
-identical. A non-empty diff means the copies are out of sync — a common error
-when editing one copy and forgetting the other.
+The skills checks confirm the canonical sources render cleanly for the selected
+local targets. Claude installs preserve canonical bytes; Codex installs may
+strip Claude-only frontmatter and add `agents/openai.yaml`, so Codex validation
+should use `lrh skills status --target codex --local` rather than a raw byte
+diff against `src/`.
 
 ---
 
@@ -81,7 +88,7 @@ In the `## Validation` section of the execution record body, include:
 - Tool versions from `scripts/version tools`
 - Number of tests run and result (`Ran N tests ... OK`)
 - Output of `lrh validate` (error/warning count)
-- Output of `diff -r` for skill items (or "identical" if clean)
+- Output of the relevant `lrh skills` target checks for skill items
 
 Example:
 
@@ -91,5 +98,6 @@ scripts/format --check --diff  — N files unchanged
 scripts/lint  — all checks passed
 scripts/test  — N tests OK
 lrh validate  — 0 errors, 0 warnings
-diff -r src/lrh/skills/lrh-implement/ .claude/skills/lrh-implement/  — identical
+lrh skills check --target claude --local  — all installed skills up to date
+lrh skills status --target codex --local  — all installed skills up to date
 ```

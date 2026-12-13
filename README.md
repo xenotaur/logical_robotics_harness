@@ -631,7 +631,7 @@ lrh request review_response https://github.com/owner/repo/pull/123 > /tmp/review
 lrh request review_response https://github.com/owner/repo/pull/123 | tee /tmp/review_response_prompt.md
 ```
 
-This command emits the full prompt when unresolved threads exist. If there are no unresolved threads, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
+This command emits the full prompt when unresolved review threads or top-level PR comments exist (the hosted Codex summary comment and bare review commands are ignored). If there are neither, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
 ### Project bootstrap templates
 
 Start with diagnostics before scaffolding:

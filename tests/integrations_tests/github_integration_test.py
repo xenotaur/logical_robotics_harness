@@ -90,7 +90,6 @@ class GithubIntegrationTest(unittest.TestCase):
         self.assertTrue(formatters.has_issue_comments([{"body": "hi"}]))
 
     def test_format_issue_comments_includes_body_author_and_url(self) -> None:
-        ref = pr_ref.PullRequestRef("octo", "repo", 7)
         data = [
             {
                 "body": "Clean pass, no findings.",
@@ -99,9 +98,10 @@ class GithubIntegrationTest(unittest.TestCase):
             }
         ]
         rendered = formatters.format_issue_comments(
-            data, show_pr=True, include_author=True, include_url=True, ref=ref
+            data, include_author=True, include_url=True
         )
-        self.assertIn("PR: octo/repo#7", rendered)
+        self.assertIn("## Top-level PR comments", rendered)
+        self.assertNotIn("PR: ", rendered)
         self.assertIn("Clean pass, no findings.", rendered)
         self.assertIn("author: chatgpt-codex-connector", rendered)
         self.assertIn(
@@ -109,11 +109,37 @@ class GithubIntegrationTest(unittest.TestCase):
         )
 
     def test_format_issue_comments_empty_returns_empty_string(self) -> None:
-        ref = pr_ref.PullRequestRef("octo", "repo", 7)
         rendered = formatters.format_issue_comments(
-            [], show_pr=True, include_author=True, include_url=True, ref=ref
+            [], include_author=True, include_url=True
         )
         self.assertEqual(rendered, "")
+
+    def test_issue_comments_skip_codex_summary_and_bare_review_commands(
+        self,
+    ) -> None:
+        noise = [
+            {"body": "<!-- codex-pull-request-review-summary -->\n| Review |"},
+            {"body": "@codex review"},
+            {"body": "  @Copilot review\n"},
+            {"body": "@codex security review"},
+        ]
+        self.assertFalse(formatters.has_issue_comments(noise))
+        self.assertEqual(
+            formatters.format_issue_comments(
+                noise, include_author=True, include_url=True
+            ),
+            "",
+        )
+
+    def test_issue_comments_keep_findings_that_mention_review_commands(
+        self,
+    ) -> None:
+        for body in (
+            "@codex review this: the null check is still missing.",
+            "Codex Review: Didn't find any major issues.",
+        ):
+            with self.subTest(body=body):
+                self.assertTrue(formatters.has_issue_comments([{"body": body}]))
 
     def test_get_pull_comments_flattens_paginated_pages(self) -> None:
         """`--paginate --slurp` returns a list of pages, each page a list of

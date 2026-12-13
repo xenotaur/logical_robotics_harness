@@ -150,7 +150,8 @@ def generate_request(
             threads_data, state="unresolved"
         )
         # Issue comments have no isResolved/isOutdated state the way review
-        # threads do, so "unaddressed" is approximated as "always include" --
+        # threads do, so "unaddressed" is approximated as "include all but known
+        # noise (bot status summaries, bare review commands)" --
         # a documented first-cut heuristic (WI-REVIEW-RESPONSE-ISSUE-COMMENTS),
         # not a gap: resolving true addressed/unaddressed tracking for issue
         # comments would need its own investigation.
@@ -173,10 +174,8 @@ def generate_request(
         )
         variables["ISSUE_COMMENTS"] = formatters.format_issue_comments(
             issue_comments_data,
-            show_pr=True,
             include_author=True,
             include_url=True,
-            ref=ref,
         )
 
     template_text = request_templates.load_template_text(

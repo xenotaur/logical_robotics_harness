@@ -1105,6 +1105,44 @@ class TestReviewResponseTemplate(unittest.TestCase):
             "url: https://github.com/octo/repo/pull/7#issuecomment-1", rendered
         )
 
+    def test_review_response_only_noise_comments_nothing_to_resolve(self) -> None:
+        args = argparse.Namespace(
+            template_name="review_response",
+            target="https://github.com/octo/repo/pull/7",
+            target_option=None,
+            scope=None,
+            repo_name=None,
+            project_goal=None,
+            background_file=None,
+            background_text=None,
+            project_type=None,
+            bootstrap_mode="minimal",
+            audit_file=None,
+            work_item_file=None,
+            style_file=None,
+            patch_file=None,
+            show_vars=False,
+            prompt_id=None,
+            force=False,
+        )
+        threads_payload = {
+            "data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}}}}
+        }
+
+        with (
+            mock.patch(
+                "lrh.assist.request_service.pull_reviews.get_pull_review_threads",
+                return_value=threads_payload,
+            ),
+            mock.patch(
+                "lrh.assist.request_service.pull_reviews.get_pull_issue_comments",
+                return_value=[{"body": "@codex review"}],
+            ),
+        ):
+            rendered, _ = request_service.generate_request(args)
+
+        self.assertTrue(rendered.startswith("Nothing to resolve:"))
+
     def test_review_response_no_threads_no_issue_comments_nothing_to_resolve(
         self,
     ) -> None:

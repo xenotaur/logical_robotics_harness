@@ -52,7 +52,7 @@ General renderer:
 - `--background-file BACKGROUND_FILE` or `--background-text BACKGROUND_TEXT`: background context inputs. These options are mutually exclusive.
 - `--audit-file AUDIT_FILE`, `--work-item-file WORK_ITEM_FILE`, `--style-file STYLE_FILE`, `--patch-file PATCH_FILE`: file inputs injected into templates that need them.
 - `--phase PHASE`: optional documentation-organization phase hint used by `organize-docs` prompt rendering (for example `scaffold`, `migrate`, `command-docs`, `explanations`, `tutorials`, or `closeout`).
-- `--force`: for `review_response`, emit the full prompt even when no unresolved review threads are found.
+- `--force`: for `review_response`, emit the full prompt even when there are no unresolved review threads or top-level PR comments to triage.
 - `--show-vars`: print computed variables to stderr for debugging.
 - `--prompt-id PROMPT_ID`: explicit prompt ID for `codex_prompt_from_work_item`; otherwise one is generated.
 

@@ -63,7 +63,7 @@ Three layers:
 
 | Option | Pros | Cons |
 | --- | --- | --- |
-| **(a) Allow `blocked: true` + required `blocked_reason` on proposed** (chosen) | Readiness, serve (`serve.py:2502-2506`) and snapshot already read the flag; validation already requires the reason (`work_item_policy.py:148-155`); smallest change | One free-text reason; loses the "don't park proposed work as blocked" intent (the reason is still mandatory) |
+| **(a) Allow `blocked: true` + required `blocked_reason` on proposed** (chosen) | Readiness, serve (`serve.py:2511-2515`) and snapshot already read the flag; validation already requires the reason (`work_item_policy.py:148-155`); smallest change | One free-text reason; loses the "don't park proposed work as blocked" intent (the reason is still mandatory) |
 | (b) New `open_decisions:` list | Structured; several decisions | New field in validator, loader, models, planning tree, readiness |
 | (c) New `on_hold` status | Keeps `blocked` strictly for active work | New bucket, transitions, every status consumer |
 
@@ -80,7 +80,12 @@ reasons stay Step 2 gate warnings. Owner: `WI-EXECUTE-BLOCKED-WI-STOP`.
 commit, shown at the confirm gate). A work item can carry several open
 blockers: a writer adds to an existing `blocked_reason` rather than replacing
 it, settling one decision removes only that item, and `blocked` clears only
-when the last one is settled. Because planning PRs use `AD_HOC` records, the
+when the last one is settled. Format: `blocked_reason` lists each open
+blocker as its own `; `-separated clause (for example `Open decision: where the
+case list lives; Open decision: X`). The change that records a decision as
+settled edits the work item in the same commit: `/lrh-closeout` when its note
+records the decision, otherwise the PR or commit that records it. Because
+planning PRs use `AD_HOC` records, the
 closeout decision matrix (`lrh-closeout/references/closeout-workflow.md`)
 gets an explicit row for marking a proposed WI blocked without resolving it.
 Owner: `WI-EXECUTE-BLOCKED-WI-STOP`.
@@ -89,10 +94,10 @@ Owner: `WI-EXECUTE-BLOCKED-WI-STOP`.
 
 | Option | Pros | Cons |
 | --- | --- | --- |
-| **A. Inline rule at each report step, canonical text in `lifecycle-chain.md`** (chosen) | Reaches every backend; specific text at the moment of reporting | Advisory |
-| A2. One rule in `AGENTS.md`, cited from each report step | One place to edit | `AGENTS.md` is this repo's context only; installed skills run in other repos where it is absent; a citation is less specific than the rule at the step |
-| B. CLI next-action command (`lrh work-items next-action <WI>`) computing the next action from live state | Deterministic; one place; reusable by a hook and the steward | New command; needs GitHub access; skills must still call it and report it verbatim |
-| C. `PreToolUse` hook | Enforced; catches drift whatever skill ran | Claude only; catches only questions that name the WI; cannot see decisions that live only in chat |
+| **A. Inline rule at each report step, canonical text in `lifecycle-chain.md`** (chosen) | Reaches every backend: skills render to `.claude/`, `.agents/` and `.gemini/` (`lrh-create-skill/SKILL.md:8-9`); specific text at the moment of reporting, as `/lrh-execute` Step 6 already does for an open PR (`lrh-execute/SKILL.md:579-588`) | Advisory; must be copied inline because `_shared/` is not installed (`lifecycle-chain.md:157-160`) |
+| A2. One rule in `AGENTS.md`, cited from each report step | One place to edit | `AGENTS.md` is this repo's context only (skills install into other repos, `lrh-create-skill/SKILL.md:8-9`); installed skills run in other repos where it is absent; a citation is less specific than the rule at the step |
+| B. CLI next-action command (`lrh work-items next-action <WI>`) computing the next action from live state | Deterministic; one place; reusable by a hook and the steward; same style as `src/lrh/confirm_fixes_batch.py` and `src/lrh/gate_staleness.py` | New command; needs GitHub access for open-PR state (the exhaustive lookup in `lrh-execute/references/creation-pr-check.md:120-131`); readiness does not read `depends_on` today (`src/lrh/work_items/readiness.py:145-162`); skills must still call it and report it verbatim |
+| C. `PreToolUse` hook | Enforced; catches drift whatever skill ran (fires on `mcp__ccd_turn__wrap_up`, D5) | Claude only; catches only questions that name the WI; cannot see decisions that live only in chat |
 
 A now. B only if a hook is built and needs more than readiness. PR #602
 (merged 2026-08-28) is a downstream safety net in `/lrh-implement` Step 5: it
@@ -100,7 +105,8 @@ stops a run that started too early, but does not stop the bad offer, so it does
 not change this choice.
 
 Sites: `/lrh-execute` Step 6, `/lrh-land` Step 8, `/lrh-closeout` Step 8,
-`/lrh-work-item` next steps, `/lrh-proposal` and `/lrh-workstream` Step 9,
+`/lrh-work-item` next steps, `/lrh-proposal` and `/lrh-workstream` Step 11
+("Offer follow-on and report"; `lifecycle-chain.md:145-146` still says Step 9),
 `/lrh-work-remains` Step 4. Because the desktop box is set before the closing
 text, the rule says: decide the open items first, set the question from the
 last open item, then write the text. Owner: `WI-SKILLS-LRH-NEXT-STEP-REPORTING`.
@@ -119,3 +125,5 @@ leaves the app's request to call `wrap_up` unmet (Claude must retry with a
 different question or end with no box); it needs `lrh` on `PATH` and a cwd in
 an LRH repo; and checked-in project settings would affect every contributor.
 Revisit as its own work item after D1-D4 land, starting with a deny test.
+Tracked in `project/design/backlog.md` ("Deferred: a PreToolUse hook on the
+closing-question box").

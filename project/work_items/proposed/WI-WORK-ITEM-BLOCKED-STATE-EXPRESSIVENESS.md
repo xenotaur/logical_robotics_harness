@@ -48,6 +48,7 @@ artifacts_expected:
   - src/lrh/control/validator.py
   - project/work_items/proposed/WI-LRH-CHAIN-DEFAULTS-INCREMENT-3.md
   - project/design/design.md
+  - src/lrh/skills/lrh-work-item/references/work-item-schema.md
 ---
 
 # Let a proposed work item express that it is blocked, and by a non-work-item artifact
@@ -162,10 +163,19 @@ gate.
      control plane already knows (`DEC-*`, `PROP-*`, `WS-*`).
    - Introduce an explicit `on_hold` status distinct from `blocked`, if the
      `blocked`-means-active intent is worth preserving strictly.
-2. Make `evaluate_prompt_readiness` report not-ready for whichever
-   representation is chosen, with a reason string naming the actual blocker.
-3. Keep `lrh validate` rejecting genuinely malformed states — an unexplained
-   block, or a reference to an artifact that does not exist.
+2. Make `evaluate_prompt_readiness`'s blocking reason include the
+   `blocked_reason` text, so the report names the actual blocker (today it
+   says only "work item is marked blocked",
+   `src/lrh/assist/work_item_prompt_core.py:105-106`).
+3. Keep `lrh validate` rejecting genuinely malformed states: `blocked: true`
+   without a non-empty `blocked_reason`, a reason without the flag, and
+   `blocked: true` on a terminal status (`resolved`, `abandoned`). With option
+   (a) the blocker is free text, so there is no artifact reference to
+   validate.
+3a. Update the docs that state the active-only rule:
+   `project/design/design.md:561` (invariant 3) and
+   `src/lrh/skills/lrh-work-item/references/work-item-schema.md:27` and
+   `:132-136`, then re-render the installed copies.
 4. Migrate `WI-LRH-CHAIN-DEFAULTS-INCREMENT-3` from its prose banner to the new
    mechanism, and delete the banner.
 5. Add unit tests covering: proposed-and-blocked, active-and-blocked,

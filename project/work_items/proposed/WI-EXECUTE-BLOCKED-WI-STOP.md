@@ -38,7 +38,7 @@ acceptance:
   - "/lrh-work-item files a work item with blocked: true and a blocked_reason when the interview leaves a decision open, instead of always writing blocked: false"
   - "Writers preserve existing blockers: a new open decision is added to an existing blocked_reason rather than replacing it; settling one decision removes only that item from blocked_reason; blocked returns to false (and blocked_reason to null) only when the last open blocker is settled"
   - "lrh-closeout/references/closeout-workflow.md's decision matrix has an explicit row for this edit: when a closeout (including one under an AD_HOC record) records an open decision for a proposed work item, it names that work item, marks it blocked and leaves it proposed -- it never resolves it"
-  - "A packaging test (alongside tests/packaging_tests/skills_execute_prereq_stop_test.py) asserts the new stop text in the src, .claude and .agents copies of lrh-execute, and the flag-setting rule in lrh-closeout, lrh-land and lrh-work-item"
+  - "A packaging test (alongside tests/packaging_tests/skills_execute_prereq_stop_test.py) asserts the new stop text in the src, .claude, .agents and .gemini copies of lrh-execute, and the flag-setting rule in lrh-closeout, lrh-land and lrh-work-item"
   - "scripts/format --check --diff, scripts/lint, scripts/test and lrh validate pass"
 required_evidence:
   - manual_review
@@ -106,7 +106,8 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
 - Recommendation: Proceed.
 
 **Demand search**
-- Controller triage INBOX-051 (this incident) and INBOX-046.
+- The maintainer's private triage notes (INBOX-051, this incident; INBOX-046),
+  kept outside this repository.
 - Backlog entry "Review the interim 'sessions that create planning artifacts
   stay open' rule" (PR #899).
 - Recommendation: link from the PR; nothing to close.
@@ -139,13 +140,21 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
    neither row covers this edit. The new row names the affected WI, marks it
    blocked and leaves it `proposed`.
 4. `/lrh-work-item`: ask whether any decision is still open; if so, write
-   `blocked: true` and the reason.
-5. Multiple blockers, in every writer above: add a new open decision to an
-   existing `blocked_reason` instead of replacing it; when one is settled,
-   remove only that item; clear `blocked` (and set `blocked_reason: null`)
-   only when the last one is settled. State this once in
-   `references/work-item-schema.md` and cite it from each writer. Update the Quality Checklist and
-   `references/work-item-schema.md`.
+   `blocked: true` and the reason. Update `/lrh-work-item`'s own Quality
+   Checklist (`lrh-work-item/SKILL.md:463`, which requires `blocked: false`)
+   and Step 7 (which always writes it).
+5. Multiple blockers, in every writer above: `blocked_reason` lists each open
+   blocker as its own `; `-separated clause (for example
+   `Open decision: <question>; Open decision: <question>`). Add a new open
+   decision as a new clause instead of replacing the reason; when one is
+   settled, remove only that clause; clear `blocked` (and set
+   `blocked_reason: null`) only when the last clause is removed. The change
+   that records a decision as settled makes this edit in the same commit:
+   `/lrh-closeout` when its note records the decision as settled, otherwise
+   the PR or commit that records it. State the format and the clearing rule
+   once in `lrh-work-item/references/work-item-schema.md` and cite it from
+   each writer. (That file's active-only wording, `:27` and `:132-136`, is
+   updated by `WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`.)
 6. Re-render installed copies and add packaging tests.
 
 ## Non-Goals

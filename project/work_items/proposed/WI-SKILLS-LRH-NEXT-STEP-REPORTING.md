@@ -32,13 +32,13 @@ acceptance:
   - "PR #602 (`Document and enforce WI-creation-PR-merge ordering before /lrh-implement`, merged 2026-08-28) is read and explicitly accounted for in the decision matrix as related prior art -- it fixed a downstream execution-safety consequence of the same root confusion (silently dropping the WI file if /lrh-implement runs before its filing PR merges), not the reporting-accuracy problem itself; the matrix must state why it does or doesn't change the chosen approach"
   - "The rule covers any open prerequisite, not only the filing PR: an unlanded PR (filing or reopening), a work item marked blocked: true or a decision the report names as open, and an unresolved depends_on"
   - "The rule covers the closing question itself (the Claude desktop next-step box, AskUserQuestion, or a closing question in text): while a prerequisite is open the question asks about it, and /lrh-execute or /lrh-implement for that item appears only as a later, not-yet-actionable step; the rule says to decide the open items before setting the question, because the desktop box is set before the closing text"
-  - "The rule appears inline at every report step it governs -- /lrh-execute Step 6, /lrh-land Step 8, /lrh-closeout Step 8, /lrh-work-item next steps, /lrh-proposal and /lrh-workstream Step 9, /lrh-work-remains Step 4 -- with canonical text in src/lrh/skills/_shared/lifecycle-chain.md, which is not installed"
+  - "The rule appears inline at every report step it governs -- /lrh-execute Step 6, /lrh-land Step 8, /lrh-closeout Step 8, /lrh-work-item next steps, /lrh-proposal and /lrh-workstream Step 11, /lrh-work-remains Step 4 -- with canonical text in src/lrh/skills/_shared/lifecycle-chain.md, which is not installed"
   - "lrh validate reports 0 errors"
 required_evidence:
   - manual_review
   - lrh_validate
 artifacts_expected:
-  - a decision-matrix write-up as its own standalone artifact, committed before any implementation commit (location TBD by the executing session -- e.g. project/design/ -- but not the /lrh-implement Step 9 execution record, which postdates the implementation commit)
+  - "project/design/open_prerequisite_closing_questions.md (the decision matrix, committed 2026-12-13 before any implementation commit; updated as the first implementation commit only if the re-check changes the choice -- never in the /lrh-implement Step 9 execution record, which postdates the implementation commit)"
   - AGENTS.md and/or new src/lrh/*.py CLI module, depending on which option the matrix selects
   - src/lrh/skills/lrh-work-item/SKILL.md
   - src/lrh/skills/lrh-proposal/SKILL.md
@@ -89,8 +89,9 @@ does not resolve the work item). The failure wasn't missing information
 details loaded.
 
 This is structural, not a one-off: `/lrh-proposal`
-(`src/lrh/skills/lrh-proposal/SKILL.md:373-380`) and `/lrh-workstream`
-(`src/lrh/skills/lrh-workstream/SKILL.md:357-364`) have the identical
+(`src/lrh/skills/lrh-proposal/SKILL.md:385`, Step 11) and `/lrh-workstream`
+(`src/lrh/skills/lrh-workstream/SKILL.md:387`, Step 11; line numbers
+rechecked 2026-12-13) have the identical
 "Report to the user -> Suggested next steps" terminal shape as
 `/lrh-work-item`. `/lrh-work-remains` -- whose entire purpose is
 preventing exactly this class of conversational-recall drift -- has the
@@ -211,9 +212,10 @@ filing so the gap isn't lost if this WI isn't picked up immediately.
 
 ## Non-Goals
 
-- Does not pre-select the fix -- see Summary. The 2026-12-13 widening
+- Does not treat the recorded choice as final: the 2026-12-13 widening
   records the maintainer's choice (option A, inline rule) in the design
-  note's D4; the executing session still re-checks it (Required Changes 3). Any prior draft of this
+  note's D4, and the executing session still re-checks it against current
+  `main` (Required Changes 3). Any prior draft of this
   work item that closed off the CLI-oracle option in its own Non-Goals or
   Risk Notes should be treated as superseded by this version.
 - Does not retroactively correct any already-completed session's reports.

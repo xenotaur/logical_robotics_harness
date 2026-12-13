@@ -42,7 +42,8 @@ Empty-thread case.
 
 # Validation
 
-- `lrh validate` (run before this commit): see the commit.
+- `lrh validate`: 0 errors, 1 pre-existing warning
+  (OWNER_NOT_IN_CONTRIBUTORS on WI-LRH-DURABLE-MANUAL-RUN-STATE).
 
 # Follow-up
 

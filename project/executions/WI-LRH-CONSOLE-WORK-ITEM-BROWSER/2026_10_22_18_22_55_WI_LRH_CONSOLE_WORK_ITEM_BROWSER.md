@@ -2,14 +2,14 @@
 execution_id: 2026_10_22_18_22_55_WI_LRH_CONSOLE_WORK_ITEM_BROWSER
 prompt_id: PROMPT(WI-LRH-CONSOLE-WORK-ITEM-BROWSER:WI_LRH_CONSOLE_WORK_ITEM_BROWSER)[2026-10-15T06:02:44+00:00]
 work_item: WI-LRH-CONSOLE-WORK-ITEM-BROWSER
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/851
-commit:
+commit: 6af96e303be75624a61a574e9ce028abd244c64b
 created_at: 2026-10-22T18:22:55+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CONSOLE-WORK-ITEM-BROWSER.md
-session_transcript: pending
+session_transcript: claude-app:e29882f8-2da8-4e83-a1d9-2f5c9a5618ea
 ---
 
 # Summary

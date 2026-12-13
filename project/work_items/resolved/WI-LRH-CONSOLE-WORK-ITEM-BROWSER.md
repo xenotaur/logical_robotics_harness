@@ -2,10 +2,10 @@
 id: "WI-LRH-CONSOLE-WORK-ITEM-BROWSER"
 title: "Add a filterable, workstream-grouped work-item browser with roadmap phases to lrh serve"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #851 (commit 6af96e30). Read-only /project/<id>/work-items browser and /api JSON twin: work items grouped by workstream in planning-tree order with an Unparented group, link-based filters (Serve CSP has form-action none), typed roadmap loader (root is not a phase), glyph-and-text status pills; capabilities, 405 handlers, and CSP unchanged.'
 owner: "anthony"
 contributors:
 - "anthony"

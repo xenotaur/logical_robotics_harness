@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-THREADS-RESOLVE
 title: "lrh steward threads resolve: assign sessions to threads by precedence"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented in PR #912: `lrh steward threads resolve` assigns each session one primary thread by PROP-LRH-WORK-DASHBOARD Decision 2''s precedence and reports Unsorted sessions with their candidates, with tests and docs.'
 owner: anthony
 contributors:
   - anthony
@@ -37,7 +37,7 @@ forbidden_actions:
   - "implement lrh steward snapshot build or snapshot render (dashboard track D2, D4)"
   - "add a runtime dependency"
 acceptance:
-  - "lrh steward threads resolve THREADS FACTS [--format json|text] validates threads.yaml with the D1 validator and the session-facts file, then assigns each session by PROP-LRH-WORK-DASHBOARD Decision 2's precedence; it exits 0 when resolved (Unsorted sessions are not an error), 1 when either input is invalid, and 2 for a usage error or an unreadable or unparsable file"
+  - "lrh steward threads resolve THREADS FACTS [--format text|json] (default text) validates threads.yaml with the D1 validator and the session-facts file, then assigns each session by PROP-LRH-WORK-DASHBOARD Decision 2's precedence; it exits 0 when resolved (Unsorted sessions are not an error), 1 when either input is invalid, and 2 for a usage error or an unreadable or unparsable file"
   - "A tie at the deciding rule assigns nothing and stops evaluation: the session is Unsorted with the tied candidates. Rule 4 assigns only root threads. Title keywords (rule 6) only add suggestions to Unsorted sessions"
   - "Each session's thread object has the snapshot's sessions[].thread shape, so a snapshot built from it passes lrh steward snapshot validate"
   - "The session-facts input format and the resolution algorithm are documented in docs/reference/schemas/steward-snapshot.md, and the subcommand in docs/reference/cli/steward.md"
@@ -93,34 +93,43 @@ resolver takes them as an input file rather than gathering them.
    work_items?, workstreams?, pr_authors?}]}`. `session_id` (a `local_` id,
    unique) and `title` are required; the lists are lists of strings. Unknown
    fields are ignored. Invalid facts are reported with the D1 finding shape
-   (`code`, `location`, `message`).
+   (`code`, `location`, `message`) and these codes: `facts_not_object` (the
+   file is not an object), `missing_field`, `wrong_type`, `session_id` (D1's
+   code for an id without the `local_` prefix) and `duplicate_session`.
 2. **Resolution**, per session, stopping at the first rule with any
    candidates:
    1. **pin:** `pins[session_id]`.
    2. **work_item:** threads whose `match.work_items` meets the session's
       `work_items`; then **workstream:** the same for `workstreams`. Work items
-      are tried first, being more specific.
+      are tried first, being more specific. Both compare exactly, as does
+      `sidebar_group`; `pr_author` and `repo` ignore case.
    3. **pr_author:** `match.pr_authors` (case-insensitive).
    4. **repo:** threads whose `match.repos` contains the session's `repo`
       (case-insensitive), each mapped to its root thread; the candidates are
-      those roots.
+      those roots, de-duplicated, so two matching threads under one root are
+      one candidate rather than a tie.
    5. **sidebar_group:** `match.sidebar_groups` (exact).
    One candidate assigns it with that `assigned_by`. More than one is a tie:
    the session is Unsorted (`id: null`, `assigned_by: null`) with
    `candidates`, and later rules are not tried. No candidates at any rule is
    Unsorted with no candidates.
 3. **Suggestions (rule 6).** For Unsorted sessions only, list threads whose
-   `title`, or `id` with hyphens read as spaces, appears in the session title
-   as whole words (case-insensitive). Suggestions never assign.
+   `title` or `id` appears in the session title as whole words, folding case
+   as rules 3 and 4 do and treating spaces and hyphens alike (so
+   `alpha-tools` matches "Alpha Tools" and "alpha-tools"). Suggestions never
+   assign.
 4. **Report.** JSON: `{threads, facts, sessions: [{session_id, title, thread,
    suggestions?}], unsorted: [session_id], counts: {pin, work_item,
-   workstream, pr_author, repo, sidebar_group, unsorted}, warnings}`. A pin
+   workstream, pr_author, repo, sidebar_group, unsorted}, warnings}`, where
+   `threads` and `facts` are the input paths as given. A pin
    for a session absent from the facts is a `stale_pin` warning. Text format:
    one line per session plus the counts.
-5. **CLI.** `lrh steward threads resolve THREADS FACTS [--format json|text]`.
+5. **CLI.** `lrh steward threads resolve THREADS FACTS [--format text|json]`,
+   defaulting to `text` like the D1 validators.
    Exit 0 resolved, 1 invalid `threads.yaml` or facts (nothing resolved), 2
    usage, unreadable or unparsable.
-6. **Tests and fixtures.** Synthetic `tests/fixtures/steward/` additions: one
+6. **Tests and fixtures.** Synthetic `tests/fixtures/steward/` additions
+   (including `session_facts_valid.json`, which Validation runs): one
    case per rule, a tie at every rule (and that a tie does not fall through),
    rule 2's work-item-before-workstream order, rule 4 mapping a child match to
    its root and a two-root tie, suggestions only for Unsorted, a stale pin,

@@ -2,14 +2,14 @@
 execution_id: 2026_11_12_06_03_03_LRH_CLOUD_SESSION_CAPTURE_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:LRH_CLOUD_SESSION_CAPTURE_SELFREVIEW)[2026-11-12T05:57:16+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_11_07_00_00_51_LRH_CLOUD_SESSION_CAPTURE
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/863
-commit: 6120e073ff8255d2b35cc8c3e4b8dbe30507cdaf
+commit: cb257c69c8d388d50c542d25c1198564889f2da6
 created_at: 2026-11-12T06:03:03+00:00
 agent: claude-code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/863
-session_transcript: pending
+session_transcript: claude-app:5494f138-7f7c-4f79-83e0-6d0b39616c7b
 ---
 
 # Summary

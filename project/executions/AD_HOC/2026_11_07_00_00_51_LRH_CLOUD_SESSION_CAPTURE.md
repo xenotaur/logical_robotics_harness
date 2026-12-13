@@ -2,14 +2,14 @@
 execution_id: 2026_11_07_00_00_51_LRH_CLOUD_SESSION_CAPTURE
 prompt_id: PROMPT(AD_HOC:LRH_CLOUD_SESSION_CAPTURE)[2026-11-06T23:42:59+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/863
-commit:
+commit: cb257c69c8d388d50c542d25c1198564889f2da6
 created_at: 2026-11-07T00:00:51+00:00
 agent: claude-code
 instruction_source: project/design/proposals/proposed/lrh-cloud-session-capture/00_proposal.md
-session_transcript: pending
+session_transcript: claude-app:5494f138-7f7c-4f79-83e0-6d0b39616c7b
 ---
 
 # Summary

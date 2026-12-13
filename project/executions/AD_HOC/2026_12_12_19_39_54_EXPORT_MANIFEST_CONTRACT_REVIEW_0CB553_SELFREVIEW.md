@@ -2,13 +2,13 @@
 execution_id: 2026_12_12_19_39_54_EXPORT_MANIFEST_CONTRACT_REVIEW_0CB553_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:EXPORT_MANIFEST_CONTRACT_REVIEW_0CB553_SELFREVIEW)[2026-12-12T19:39:54+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/724
-commit:
+commit: 1f37a8414a20b2c9bc662f9d4c21b335ef81b48f
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/724
-session_transcript: pending
+session_transcript: claude-app:fc298588-4176-48c4-97a3-fc1feb7c9d07
 created_at: 2026-12-12T19:39:54+00:00
 ---
 

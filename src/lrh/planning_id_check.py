@@ -53,7 +53,7 @@ class ArtifactKind:
             return path.name.casefold() == wanted_file
         if not self.is_proposal_document(rel_path):
             return False
-        if path.name == "00_proposal.md":
+        if path.name.casefold() == "00_proposal.md":
             return path.parent.name.casefold() == artifact_id.casefold()
         return path.name.casefold() == wanted_file
 
@@ -67,32 +67,34 @@ class ArtifactKind:
         path = pathlib.PurePosixPath(rel_path)
         if self.name != "proposal" or not path.is_relative_to(self.root):
             return False
-        if path.name == "00_proposal.md":
+        name = path.name.casefold()
+        if name == "00_proposal.md":
             return True
         return (
             len(path.relative_to(self.root).parts) == 2
-            and path.suffix == ".md"
-            and path.name != "README.md"
+            and name.endswith(".md")
+            and name != "readme.md"
         )
 
 
 WORK_ITEM = ArtifactKind(
     name="work-item",
     root="project/work_items",
-    id_pattern=re.compile(r"WI-[A-Z0-9][A-Z0-9-]*", re.IGNORECASE),
-    id_hint="WI-<NAME>, using letters, digits and hyphens",
+    # The prefix is case-sensitive: work-item discovery globs `WI-*.md`.
+    id_pattern=re.compile(r"WI(-[A-Za-z0-9]+)+"),
+    id_hint="WI-<NAME>: uppercase WI, then single-hyphen-separated letters and digits",
 )
 WORKSTREAM = ArtifactKind(
     name="workstream",
     root="project/workstreams",
-    id_pattern=re.compile(r"WS-[A-Z0-9][A-Z0-9-]*", re.IGNORECASE),
-    id_hint="WS-<NAME>, using letters, digits and hyphens",
+    id_pattern=re.compile(r"WS(-[A-Za-z0-9]+)+"),
+    id_hint="WS-<NAME>: uppercase WS, then single-hyphen-separated letters and digits",
 )
 PROPOSAL = ArtifactKind(
     name="proposal",
     root="project/design/proposals",
-    id_pattern=re.compile(r"[a-z0-9][a-z0-9-]*", re.IGNORECASE),
-    id_hint="a slug using letters, digits and hyphens",
+    id_pattern=re.compile(r"[A-Za-z0-9]+(-[A-Za-z0-9]+)*"),
+    id_hint="a slug of single-hyphen-separated letters and digits",
 )
 
 

@@ -34,6 +34,10 @@ lrh proposals check-id example-proposal
 
 Matching ignores case. A partial name is not a match.
 
+The identifier you pass must be well formed, because it may name a new file:
+`WI-*` and `WS-*` need an uppercase prefix (LRH discovers only `WI-*.md` and
+`WS-*.md`), and no identifier may have an empty segment, such as `a--b` or `a-`.
+
 Unless `--no-remote` is given, two more places are searched by path: the default
 branch of `origin`, and every open pull request (including forks) through
 `refs/pull/<N>/head`. Searching the default branch means a stale checkout does

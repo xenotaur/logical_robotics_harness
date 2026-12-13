@@ -1,8 +1,7 @@
 """Tests for `lrh.planning_id_check`.
 
-The open-PR search is exercised against real git repositories: a bare
-"origin" that exposes `refs/pull/<N>/head`, and a clone of it that plays the
-local checkout. Only the `gh pr list` call is faked.
+`gh` and `git` are both faked here. The same search against real git
+repositories is in `tests/smoke/planning_id_check_smoke.py`.
 """
 
 import pathlib
@@ -30,36 +29,10 @@ _CASES = (
 )
 
 
-def _git(repo: pathlib.Path, *args: str) -> str:
-    result = subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            "-c",
-            "commit.gpgsign=false",
-            *args,
-        ],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout
-
-
 def _write(repo: pathlib.Path, rel_path: str) -> None:
     path = repo / rel_path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("content\n", encoding="utf-8")
-
-
-def _commit(repo: pathlib.Path, rel_path: str) -> None:
-    _write(repo, rel_path)
-    _git(repo, "add", "--", rel_path)
-    _git(repo, "commit", "--quiet", "-m", f"add {rel_path}")
 
 
 def _open_prs(*numbers: int):
@@ -69,57 +42,72 @@ def _open_prs(*numbers: int):
     return runner
 
 
-class _RepoTestCase(unittest.TestCase):
-    """A bare origin plus a clone checked out on `main`.
+class _FakeGit:
+    """The git subcommands the remote search runs, over in-memory trees.
 
-    `project_prefix` places the LRH project below the repository root.
+    `default` is the tree of origin's default branch, `prs` maps a PR number to
+    its head tree, and `base` is what the PRs' base branch and merge-base hold.
     """
 
-    project_prefix = ""
+    def __init__(self, *, default=(), prs=None, base=()) -> None:
+        self.base = set(base)
+        self.remote = {"HEAD": set(default), "refs/heads/main": self.base}
+        for number, paths in (prs or {}).items():
+            self.remote[f"refs/pull/{number}/head"] = set(paths)
+        self.refs: dict[str, set[str]] = {}
 
+    def __call__(self, args: list[str]) -> "subprocess.CompletedProcess[str]":
+        output = ""
+        if args[0] == "fetch":
+            source, _, target = args[2].removeprefix("+").partition(":")
+            if source not in self.remote:
+                return subprocess.CompletedProcess(args, 128, "", "no such ref")
+            self.refs[target] = self.remote[source]
+        elif args[:2] == ["ls-tree", "-r"]:
+            root = f"{args[-1]}/"
+            paths = sorted(p for p in self.refs[args[2]] if p.startswith(root))
+            output = "".join(f"{path}\n" for path in paths)
+        elif args[0] == "ls-tree":
+            output = f"{args[-1]}\n" if args[-1] in self.base else ""
+        elif args[0] == "merge-base":
+            output = "merge-base-sha\n"
+        elif args[0] == "update-ref":
+            self.refs.pop(args[2], None)
+        else:
+            raise AssertionError(f"unexpected git call: {args}")
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+
+class CheckIdTest(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        base = pathlib.Path(directory.name).resolve()
-        self.origin = base / "origin.git"
-        self.clone = base / "clone"
-        _git(base, "init", "--quiet", "--bare", "--initial-branch=main", "origin.git")
-        _git(base, "clone", "--quiet", "origin.git", "clone")
-        _git(self.clone, "checkout", "--quiet", "-b", "main")
-        _commit(self.clone, self.project_prefix + "project/README.md")
-        _git(self.clone, "push", "--quiet", "origin", "main")
-        self.project_root = self.clone / self.project_prefix
+        self.root = pathlib.Path(directory.name)
+        (self.root / "project").mkdir()
 
-    def _publish_pr(self, number: int, rel_path: str) -> None:
-        """Add `rel_path` in a commit that only PR `number` contains."""
+    def _check(self, kind, artifact_id, git, *numbers: int):
+        return planning_id_check.check_id(
+            self.root,
+            kind,
+            artifact_id,
+            gh_runner=_open_prs(*numbers),
+            git_runner=git,
+        )
 
-        _git(self.clone, "checkout", "--quiet", "-b", f"pr-{number}", "main")
-        _commit(self.clone, self.project_prefix + rel_path)
-        _git(self.clone, "push", "--quiet", "origin", f"HEAD:refs/pull/{number}/head")
-        _git(self.clone, "checkout", "--quiet", "main")
-
-    def _leftover_refs(self) -> str:
-        return _git(self.clone, "for-each-ref", "refs/lrh/")
-
-
-class CheckIdTest(_RepoTestCase):
     def test_unused_id_is_free(self) -> None:
-        self._publish_pr(1, "project/work_items/proposed/WI-OTHER.md")
         for kind, artifact_id, _ in _CASES:
             with self.subTest(kind=kind.name):
-                result = planning_id_check.check_id(
-                    self.project_root, kind, artifact_id, gh_runner=_open_prs(1)
-                )
+                git = _FakeGit(prs={1: ["project/work_items/proposed/WI-OTHER.md"]})
+                result = self._check(kind, artifact_id, git, 1)
                 self.assertEqual(result.matches, [])
                 self.assertEqual(result.exit_code, 0)
+                self.assertEqual(git.refs, {})
 
     def test_local_match_is_reported(self) -> None:
         for kind, artifact_id, rel_path in _CASES:
             with self.subTest(kind=kind.name):
-                _write(self.project_root, rel_path)
-                result = planning_id_check.check_id(
-                    self.project_root, kind, artifact_id, gh_runner=_open_prs()
-                )
+                _write(self.root, rel_path)
+                result = self._check(kind, artifact_id, _FakeGit())
                 self.assertEqual(
                     result.matches,
                     [planning_id_check.IdMatch(path=rel_path, source="local")],
@@ -127,56 +115,44 @@ class CheckIdTest(_RepoTestCase):
                 self.assertEqual(result.exit_code, 1)
 
     def test_open_pr_match_is_reported(self) -> None:
-        for number, (_, _, rel_path) in enumerate(_CASES, start=1):
-            self._publish_pr(number, rel_path)
-        for number, (kind, artifact_id, rel_path) in enumerate(_CASES, start=1):
+        for kind, artifact_id, rel_path in _CASES:
             with self.subTest(kind=kind.name):
-                result = planning_id_check.check_id(
-                    self.project_root, kind, artifact_id, gh_runner=_open_prs(1, 2, 3)
-                )
+                git = _FakeGit(prs={7: [rel_path]})
+                result = self._check(kind, artifact_id, git, 7)
                 self.assertEqual(
                     result.matches,
-                    [planning_id_check.IdMatch(path=rel_path, source=f"PR#{number}")],
+                    [planning_id_check.IdMatch(path=rel_path, source="PR#7")],
                 )
-        self.assertEqual(self._leftover_refs(), "")
+                self.assertEqual(git.refs, {})
 
     def test_match_ignores_case(self) -> None:
-        self._publish_pr(1, _WORK_ITEM_PATH)
-        result = planning_id_check.check_id(
-            self.project_root,
-            planning_id_check.WORK_ITEM,
-            "wi-sample",
-            gh_runner=_open_prs(1),
-        )
+        git = _FakeGit(prs={1: [_WORK_ITEM_PATH]})
+        result = self._check(planning_id_check.WORK_ITEM, "WI-sample", git, 1)
         self.assertEqual([match.source for match in result.matches], ["PR#1"])
 
-    def test_id_merged_after_the_checkout_was_updated_is_taken(self) -> None:
-        # The default branch moves on while this checkout stays behind, and an
-        # open PR inherits the new file. It is reported once, against origin.
-        _commit(self.clone, _WORK_ITEM_PATH)
-        _git(self.clone, "push", "--quiet", "origin", "main")
-        _git(self.clone, "push", "--quiet", "origin", "HEAD:refs/pull/1/head")
-        _git(self.clone, "reset", "--quiet", "--hard", "HEAD~1")
-        for numbers in ((), (1,)):
-            with self.subTest(open_prs=numbers):
-                result = planning_id_check.check_id(
-                    self.project_root,
-                    planning_id_check.WORK_ITEM,
-                    "WI-SAMPLE",
-                    gh_runner=_open_prs(*numbers),
-                )
-                self.assertEqual(
-                    result.matches,
-                    [planning_id_check.IdMatch(path=_WORK_ITEM_PATH, source="origin")],
-                )
-        self.assertEqual(self._leftover_refs(), "")
+    def test_default_branch_match_is_reported_once_against_origin(self) -> None:
+        git = _FakeGit(
+            default=[_WORK_ITEM_PATH],
+            prs={1: [_WORK_ITEM_PATH]},
+            base=[_WORK_ITEM_PATH],
+        )
+        result = self._check(planning_id_check.WORK_ITEM, "WI-SAMPLE", git, 1)
+        self.assertEqual(
+            result.matches,
+            [planning_id_check.IdMatch(path=_WORK_ITEM_PATH, source="origin")],
+        )
+
+    def test_path_inherited_from_a_pr_base_is_not_attributed_to_the_pr(self) -> None:
+        git = _FakeGit(prs={1: [_WORK_ITEM_PATH]}, base=[_WORK_ITEM_PATH])
+        result = self._check(planning_id_check.WORK_ITEM, "WI-SAMPLE", git, 1)
+        self.assertEqual(result.matches, [])
 
     def test_no_remote_skips_github_and_git(self) -> None:
         def _unexpected(*_args: object) -> object:
             raise AssertionError("no remote call expected")
 
         result = planning_id_check.check_id(
-            self.project_root,
+            self.root,
             planning_id_check.WORK_ITEM,
             "WI-SAMPLE",
             include_remote=False,
@@ -192,37 +168,16 @@ class CheckIdTest(_RepoTestCase):
 
         with self.assertRaises(planning_id_check.IdCheckError):
             planning_id_check.check_id(
-                self.project_root,
+                self.root,
                 planning_id_check.WORK_ITEM,
                 "WI-SAMPLE",
                 gh_runner=_failing,
+                git_runner=_FakeGit(),
             )
 
     def test_unfetchable_pr_raises_instead_of_reporting_free(self) -> None:
         with self.assertRaises(planning_id_check.IdCheckError):
-            planning_id_check.check_id(
-                self.project_root,
-                planning_id_check.WORK_ITEM,
-                "WI-SAMPLE",
-                gh_runner=_open_prs(99),
-            )
-
-
-class NestedProjectRootTest(_RepoTestCase):
-    project_prefix = "packages/app/"
-
-    def test_open_pr_match_below_the_repository_root(self) -> None:
-        self._publish_pr(1, _WORK_ITEM_PATH)
-        result = planning_id_check.check_id(
-            self.project_root,
-            planning_id_check.WORK_ITEM,
-            "WI-SAMPLE",
-            gh_runner=_open_prs(1),
-        )
-        self.assertEqual(
-            result.matches,
-            [planning_id_check.IdMatch(path=_WORK_ITEM_PATH, source="PR#1")],
-        )
+            self._check(planning_id_check.WORK_ITEM, "WI-SAMPLE", _FakeGit(), 99)
 
 
 class LocalSearchTest(unittest.TestCase):
@@ -258,6 +213,24 @@ class LocalSearchTest(unittest.TestCase):
             ["project/design/proposals/adopted/long-name/00_proposal.md"],
         )
 
+    def test_proposal_filenames_match_regardless_of_case(self) -> None:
+        for rel_path in (
+            "proposed/sample/00_PROPOSAL.md",
+            "proposed/sample/00_proposal.MD",
+            "proposed/sample.MD",
+        ):
+            with self.subTest(rel_path=rel_path):
+                self.assertTrue(
+                    planning_id_check.PROPOSAL.matches_path(
+                        f"project/design/proposals/{rel_path}", "sample"
+                    )
+                )
+        self.assertFalse(
+            planning_id_check.PROPOSAL.matches_path(
+                "project/design/proposals/proposed/README.MD", "readme"
+            )
+        )
+
     def test_partial_slug_does_not_match(self) -> None:
         _write(
             self.root, "project/design/proposals/proposed/multi-focus/00_proposal.md"
@@ -279,8 +252,14 @@ class ValidateIdTest(unittest.TestCase):
         for kind, bad in (
             (planning_id_check.WORK_ITEM, "SAMPLE"),
             (planning_id_check.WORK_ITEM, "WI-../escape"),
+            (planning_id_check.WORK_ITEM, "wi-sample"),
+            (planning_id_check.WORK_ITEM, "WI-EXAMPLE-"),
+            (planning_id_check.WORK_ITEM, "WI-EXAMPLE--TASK"),
             (planning_id_check.WORKSTREAM, "WI-SAMPLE"),
+            (planning_id_check.WORKSTREAM, "ws-sample"),
             (planning_id_check.PROPOSAL, "nested/slug"),
+            (planning_id_check.PROPOSAL, "a--b"),
+            (planning_id_check.PROPOSAL, "a-"),
             (planning_id_check.PROPOSAL, ""),
         ):
             with self.subTest(kind=kind.name, artifact_id=bad):

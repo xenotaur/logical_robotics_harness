@@ -27,6 +27,7 @@ from lrh import (
     sessions_workflow,
     steward_evidence,
     steward_snapshot,
+    steward_threads,
     steward_workflow,
 )
 from lrh import version as lrh_version
@@ -916,6 +917,17 @@ def main() -> None:
         ),
     )
     steward_threads_validate_parser.add_argument("path", help="threads.yaml file")
+    steward_threads_resolve_parser = steward_threads_subparsers.add_parser(
+        "resolve",
+        parents=[steward_validate_common],
+        help=(
+            "Assign each session in a session-facts file to one thread by "
+            "PROP-LRH-WORK-DASHBOARD Decision 2's precedence (exit 0 resolved, "
+            "1 invalid input, 2 unreadable). Reads only its two files."
+        ),
+    )
+    steward_threads_resolve_parser.add_argument("threads", help="threads.yaml file")
+    steward_threads_resolve_parser.add_argument("facts", help="session-facts JSON file")
 
     dependency_map_parser = subparsers.add_parser(
         "dependency-map",
@@ -2608,12 +2620,14 @@ def _run_steward(
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
             "renew, handover, inbox add, log append, evidence, snapshot validate, "
-            "snapshot render, or threads validate)"
+            "snapshot render, threads validate, or threads resolve)"
         )
     if command == "evidence":
         return _run_steward_evidence(args, steward_parser)
     if command == "snapshot" and args.steward_snapshot_command == "render":
         return _run_steward_render(args)
+    if command == "threads" and args.steward_threads_command == "resolve":
+        return _run_steward_resolve(args)
     if command in ("snapshot", "threads"):
         return _run_steward_validate(args)
     now = steward_workflow.utc_now()
@@ -2822,6 +2836,44 @@ def _run_steward_validate(args: argparse.Namespace) -> int:
     else:
         print(steward_snapshot.format_text(args.path, errors, warnings))
     return 1 if errors else 0
+
+
+def _run_steward_resolve(args: argparse.Namespace) -> int:
+    """``lrh steward threads resolve THREADS FACTS``.
+
+    Returns 0 when every session was resolved (Unsorted is not an error), 1
+    when either input is invalid (nothing is resolved), and 2 when a file
+    cannot be read or parsed.
+    """
+    try:
+        threads_data = steward_snapshot.load_threads(Path(args.threads).expanduser())
+        facts_data = steward_threads.load_facts(Path(args.facts).expanduser())
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    threads_findings = steward_snapshot.validate_threads(threads_data)
+    facts_findings = steward_threads.validate_facts(facts_data)
+    as_json = args.format == "json"
+    if threads_findings[0] or facts_findings[0]:
+        if as_json:
+            result = steward_threads.invalid_dict(
+                args.threads, args.facts, threads_findings, facts_findings
+            )
+            print(json.dumps(result, indent=2))
+        else:
+            print(steward_snapshot.format_text(args.threads, *threads_findings))
+            print(steward_snapshot.format_text(args.facts, *facts_findings))
+        return 1
+    resolution = steward_threads.resolve(threads_data, facts_data)
+    input_warnings = threads_findings[1] + facts_findings[1]
+    if as_json:
+        result = steward_threads.result_dict(
+            args.threads, args.facts, resolution, input_warnings
+        )
+        print(json.dumps(result, indent=2))
+    else:
+        print(steward_threads.format_text(resolution, input_warnings))
+    return 0
 
 
 def _same_file(first: Path, second: Path) -> bool:

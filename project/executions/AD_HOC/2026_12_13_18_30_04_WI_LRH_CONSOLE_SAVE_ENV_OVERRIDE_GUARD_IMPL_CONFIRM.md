@@ -2,10 +2,10 @@
 execution_id: 2026_12_13_18_30_04_WI_LRH_CONSOLE_SAVE_ENV_OVERRIDE_GUARD_IMPL_CONFIRM
 prompt_id: PROMPT(WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD:WI_LRH_CONSOLE_SAVE_ENV_OVERRIDE_GUARD_IMPL_CONFIRM)[2026-12-13T18:30:04+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_13_17_53_28_WI_LRH_CONSOLE_SAVE_ENV_OVERRIDE_GUARD_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/915
-commit:
+commit: 2c438d97cccd544c226b0f5c47de66fa1253d0d7
 created_at: 2026-12-13T18:30:04+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/915
@@ -22,7 +22,7 @@ Two unresolved Copilot threads, both Clear-satisfied against the live diff and r
 
 # Validation
 
-Record changes against the branch point are additions only. CI re-checked at Step 8.
+Record changes against the branch point are additions only. CI had not yet run on the _CONFIRM commit when this record was written; all checks later passed on head c78dc947.
 
 # Follow-up
 

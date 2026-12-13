@@ -2,10 +2,10 @@
 execution_id: 2026_12_13_17_53_28_WI_LRH_CONSOLE_SAVE_ENV_OVERRIDE_GUARD_IMPL
 prompt_id: PROMPT(WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD:WI_LRH_CONSOLE_SAVE_ENV_OVERRIDE_GUARD_IMPL)[2026-12-12T19:52:14+00:00]
 work_item: WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/915
-commit:
+commit: 2c438d97cccd544c226b0f5c47de66fa1253d0d7
 created_at: 2026-12-13T17:53:28+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD.md

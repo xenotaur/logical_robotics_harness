@@ -2,10 +2,10 @@
 id: "WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD"
 title: "Make LRH Console Settings non-destructive under a developer override"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #915. Under an LRH_CONSOLE_* override, Settings shows the saved configuration with a warning and reports a bad saved file apart from a bad override; Save behavior is unchanged. Six tests added; the owner Mac check passed.'
 owner: "anthony"
 contributors:
 - "anthony"

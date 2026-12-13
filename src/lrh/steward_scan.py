@@ -575,6 +575,33 @@ def _gh_pr_target(words: list[str]) -> tuple[str | None, int | None, str] | None
     return repository, None, verb  # no target: the current branch's PR
 
 
+_MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_API_FIELD_OPTIONS = ("-f", "-F", "--field", "--raw-field", "--input")
+
+
+def _gh_api_mutates(words: list[str]) -> bool:
+    """Whether a ``gh api`` call writes: an explicit mutating method, or
+    fields or ``--input`` without a method (gh then defaults to POST)."""
+    method: str | None = None
+    has_fields = False
+    for index, word in enumerate(words):
+        if word in ("-X", "--method") and index + 1 < len(words):
+            method = words[index + 1].upper()
+        elif word.startswith("--method="):
+            method = word.split("=", 1)[1].upper()
+        elif word.startswith("-X") and len(word) > 2:
+            method = word[2:].upper()
+        elif word in _API_FIELD_OPTIONS or word.startswith(
+            tuple(
+                option + "=" for option in _API_FIELD_OPTIONS if option.startswith("--")
+            )
+        ):
+            has_fields = True
+    if method is not None:
+        return method in _MUTATING_METHODS
+    return has_fields
+
+
 def pr_targets(command: str) -> list[tuple[str | None, int | None, str]]:
     """``(repository or None, number or None, verb)`` for PRs a command acts on.
 
@@ -586,8 +613,9 @@ def pr_targets(command: str) -> list[tuple[str | None, int | None, str]]:
         found = _gh_pr_target(_words(segment))
         if found:
             targets.append(found)
-        for match in _PR_API_ACT_RE.finditer(segment):
-            targets.append((match["repo"], int(match["number"]), "api"))
+        if _gh_api_mutates(_words(segment)):
+            for match in _PR_API_ACT_RE.finditer(segment):
+                targets.append((match["repo"], int(match["number"]), "api"))
         if _VCS_MERGE_RE.search(_QUOTED_RE.sub("Q", segment)):
             for url in _PR_URL_RE.finditer(segment):
                 targets.append((url.group(1), int(url.group(2)), "merge"))
@@ -1043,7 +1071,7 @@ class _Scanner:
         unreadable = [
             entry
             for entry in conversation
-            if entry.index > newest and entry.timestamp and not _entry_time(entry)
+            if entry.index > newest and not _entry_time(entry)
         ]
         if latest is None or unreadable:
             return _finding(

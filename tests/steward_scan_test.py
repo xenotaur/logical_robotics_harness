@@ -740,6 +740,16 @@ class ReviewRegressionTest(ScanTestCase):
         self.assertIsNone(data["last_activity_at"])
         self.assertEqual(data["prompt_days"], [])
 
+    def test_missing_timestamps_on_newest_entries_are_uncertain(self):
+        data = self.scan(
+            [
+                user("2026-11-01T10:00:00Z", "Go."),
+                {"type": "assistant", "message": {"content": [text("Working.")]}},
+            ]
+        )
+        stop = next(s for s in data["hard_stops"] if s["code"] == "recent_activity")
+        self.assertTrue(stop["detail"].startswith("uncertain"))
+
     def test_prompt_days_are_utc(self):
         data = self.scan(
             [
@@ -827,6 +837,25 @@ class ShellRegressionTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(steward_scan.pr_targets(command), [expected])
         self.assertEqual(steward_scan.pr_targets("gh pr view 12"), [])
+
+    def test_gh_api_counts_only_mutating_calls(self):
+        reads = (
+            "gh api repos/o/r/pulls/4/reviews",
+            "gh api -X GET repos/o/r/pulls/4/comments",
+            "gh api --method=get repos/o/r/pulls/4/comments",
+        )
+        for command in reads:
+            with self.subTest(command=command):
+                self.assertEqual(steward_scan.pr_targets(command), [])
+        writes = (
+            "gh api -X POST repos/o/r/pulls/4/reviews -f event=COMMENT",
+            "gh api repos/o/r/pulls/4/comments -f body=x",
+            "gh api --method PUT repos/o/r/pulls/4/merge",
+            "gh api repos/o/r/pulls/4/reviews --input review.json",
+        )
+        for command in writes:
+            with self.subTest(command=command):
+                self.assertEqual(steward_scan.pr_targets(command), [("o/r", 4, "api")])
 
     def test_memory_copy_direction_and_redirect_forms(self):
         writes = {

@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-SCAN
 title: "lrh steward scan: read-only transcript scan for hard stops and review flags"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented lrh steward scan (read-only transcript scan for Decision 7 hard stops and review flags) in PR #918; validated privately against the nine Decision 7 cases (9/9).'
 owner: anthony
 contributors:
   - anthony

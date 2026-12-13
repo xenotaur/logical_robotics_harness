@@ -2,10 +2,10 @@
 execution_id: 2026_12_13_18_38_25_WI_LRH_STEWARD_SCAN_IMPL_CONFIRM
 prompt_id: PROMPT(WI-LRH-STEWARD-SCAN:WI_LRH_STEWARD_SCAN_IMPL_CONFIRM)[2026-12-13T18:38:19+00:00]
 work_item: WI-LRH-STEWARD-SCAN
-status: in_progress
+status: landed
 rerun_of: 2026_12_13_18_13_27_WI_LRH_STEWARD_SCAN_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/918
-commit:
+commit: a8a1344d1f3eafef8e64a002b0400947a28bc391
 created_at: 2026-12-13T18:38:25+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/918

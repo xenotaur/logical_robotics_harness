@@ -65,87 +65,51 @@ _COMPACTION_MARKER = "continued from a previous conversation"
 
 # A Claude memory directory: ~/.claude/memory/ or ~/.claude/projects/<p>/memory/.
 MEMORY_PATH_RE = re.compile(r"\.claude/(?:projects/[^/\s'\"]+/)?memory(?:/|$)")
-_REDIRECT_RE = re.compile(r"(?<![<\d&])>>?\|?\s*['\"]?(?P<path>[^\s'\";|&]+)")
+_REDIRECT_RE = re.compile(r"(?<![<&>])>>?\|?\s*['\"]?(?P<path>[^\s'\";|&]+)")
 _FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 _SHELL_TOOLS = {"Bash"}
 _SESSION_DESTRUCTIVE_RE = re.compile(r"(archive|delete)_session$")
 
-# Words that may come before the real command: VAR=value and wrapper commands.
-_ENV_PREFIX = (
-    r"(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|sudo|command|builtin|exec|time|nohup"
-    r"|env(?:\s+-\S+)*|nice(?:\s+-n\s*\S+)?|timeout(?:\s+-\S+)*\s+\S+"
-    r"|xargs(?:\s+-\S+)*)\s+)*"
-)
-_PATH = r"(?:\S*/)?"
-_START = r"^" + _ENV_PREFIX + _PATH
-_GIT_PREFIX = _START + r"git(?:\s+(?:-C\s+\S+|-c\s+\S+|--\S+))*\s+"
-_GH_PR_MERGE_RE = re.compile(_START + r"gh\s+pr\s+merge\b")
-_VCS_MERGE_RE = re.compile(r"\bvcs\s+merge\b")
-_GIT_PUSH_RE = re.compile(_GIT_PREFIX + r"push\b(?P<rest>.*)$")
-_GIT_BRANCH_RE = re.compile(_GIT_PREFIX + r"branch\b(?P<rest>.*)$")
-_GIT_RESET_HARD_RE = re.compile(_GIT_PREFIX + r"reset\b.*--hard\b")
-_RM_RE = re.compile(_START + r"rm\b")
-_SHELL_C_RE = re.compile(_START + r"(?:ba|z|da|k)?sh\b(?:\s+-\w+)*\s+-\w*c\s*$")
-# `lrh memory write`, a shell alias for lrh (`L memory write`), or python running
-# lrh's CLI module, with any global options before `memory`; matched after
-# quoted strings are blanked, so text inside an echo or grep never counts.
-_MEMORY_CLI_RE = re.compile(
-    _START + r"(?:lrh|L|python[\d.]*\s+(?:-m\s+lrh(?:\.cli\.main)?|-c\s+Q))"
-    r"(?:\s+-{1,2}[\w-]+(?:=\S+|\s+(?!memory\b)[^-\s]\S*)?)*"
-    r"\s+memory\s+write\b"
-)
-_TEE_RE = re.compile(_START + r"tee\b")
-_COPY_RE = re.compile(_START + r"(?:cp|mv|install|rsync|ln)\b")
-_IN_PLACE_RE = re.compile(_START + r"(?:sed|perl)\b.*\s-\w*i")
-_HELP_RE = re.compile(r"(?:^|\s)(?:--help|-h)(?:\s|$)")
-_QUOTED_RE = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
 _ARITHMETIC_RE = re.compile(r"\$\(\([^)]*\)\)")
-_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+_HEREDOC_RE = re.compile(
+    r"<<-?\s*(?:'(?P<single>[^'\n]*)'|\"(?P<double>[^\"\n]*)\""
+    r"|\\?(?P<bare>[^\s'\"<>;|&()]+))"
+)
 
-# PR subcommands that act on a PR (as opposed to reading it), and the options
-# of those subcommands that take a value.
-_PR_ACT_VERBS = {
-    "review",
-    "comment",
-    "merge",
-    "edit",
-    "close",
-    "ready",
-    "checkout",
-    "reopen",
-}
+# PR subcommands that act on a PR (as opposed to reading it), each with the
+# options that take a value.
+_BODY_OPTIONS = {"-b", "--body", "-F", "--body-file"}
 _PR_VALUE_OPTIONS = {
-    "-b",
-    "--body",
-    "-F",
-    "--body-file",
-    "-t",
-    "--title",
-    "--subject",
-    "-A",
-    "--author-email",
-    "--match-head-commit",
-    "-B",
-    "--base",
-    "-c",
-    "--comment",
-    "-m",
-    "--milestone",
-    "--branch",
-    "--add-label",
-    "--remove-label",
-    "--add-reviewer",
-    "--remove-reviewer",
-    "--add-assignee",
-    "--remove-assignee",
-    "--add-project",
-    "--remove-project",
+    "review": _BODY_OPTIONS,
+    "comment": _BODY_OPTIONS,
+    "merge": _BODY_OPTIONS
+    | {"-t", "--subject", "-A", "--author-email", "--match-head-commit"},
+    "edit": _BODY_OPTIONS
+    | {
+        "-t",
+        "--title",
+        "-B",
+        "--base",
+        "-m",
+        "--milestone",
+        "--add-label",
+        "--remove-label",
+        "--add-reviewer",
+        "--remove-reviewer",
+        "--add-assignee",
+        "--remove-assignee",
+        "--add-project",
+        "--remove-project",
+    },
+    "close": {"-c", "--comment"},
+    "reopen": {"-c", "--comment"},
+    "ready": set(),
+    "checkout": {"-b", "--branch"},
 }
-_PR_API_ACT_RE = re.compile(
-    r"\bgh\s+api\b[^\n]*?repos/(?P<repo>[\w.-]+/[\w.-]+)/pulls/(?P<number>\d+)/"
+_PR_API_PATH_RE = re.compile(
+    r"repos/(?P<repo>[\w.-]+/[\w.-]+)/pulls/(?P<number>\d+)/"
     r"(?:reviews|comments|merge|requested_reviewers)"
 )
-_GH_PR_CREATE_RE = re.compile(_START + r"gh\s+pr\s+create\b")
 _PR_URL_RE = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 _REPOSITORY_ARG_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
 
@@ -286,7 +250,11 @@ def _is_real_prompt(entry: _Entry) -> bool:
 
 
 def _is_interrupt(entry: _Entry) -> bool:
-    return entry.kind == "user" and INTERRUPT_MARKER in entry.text()
+    if entry.kind != "user":
+        return False
+    if INTERRUPT_MARKER in entry.text():
+        return True
+    return any(INTERRUPT_MARKER in _result_text(r) for r in _tool_results(entry))
 
 
 def _excerpt(text: str, limit: int = EXCERPT_CHARS) -> str:
@@ -369,7 +337,13 @@ def _heredoc_delimiters(line: str) -> list[str]:
             continue
         if _quote_state_at(scrubbed, start):
             continue
-        delimiters.append(match.group(2))
+        delimiters.append(
+            next(
+                value
+                for value in match.group("single", "double", "bare")
+                if value is not None
+            )
+        )
     return delimiters
 
 
@@ -446,16 +420,132 @@ def shell_segments(command: str) -> list[str]:
         if not segment:
             continue
         cleaned.append(segment)
-        # `sh -c 'cmd'`: the quoted script is commands too.
-        quoted = list(_QUOTED_RE.finditer(segment))
-        if quoted and _SHELL_C_RE.search(segment[: quoted[0].start()]):
-            cleaned.extend(shell_segments(quoted[0].group(0)[1:-1]))
+        # `sh -c 'cmd'`: the script is commands too.
+        words = command_words(segment)
+        if os.path.basename(words[0]) in _SHELLS if words else False:
+            for index, word in enumerate(words[1:-1], start=1):
+                if re.match(r"^-\w*c\w*$", word):
+                    cleaned.extend(shell_segments(words[index + 1]))
+                    break
     return cleaned
 
 
-def _push_destinations(rest: str) -> list[str]:
+# Wrapper commands skipped to find the real executable, with the options of
+# each that take a separate value.
+_WRAPPERS: dict[str, set[str]] = {
+    "sudo": {"-u", "-g", "-C", "-h", "-p", "-U"},
+    "command": set(),
+    "builtin": set(),
+    "exec": {"-a"},
+    "time": {"-f", "-o"},
+    "nohup": set(),
+    "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
+    "nice": {"-n", "--adjustment"},
+    "timeout": {"-s", "--signal", "-k", "--kill-after"},
+    "xargs": {"-n", "-P", "-L", "-l", "-s", "-d", "-E", "-e", "-I", "-i", "-a"},
+}
+_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+_LRH_NAMES = {"lrh", "L"}
+
+
+def command_words(segment: str) -> list[str]:
+    """The words of a simple command from its executable on.
+
+    Skips ``VAR=value`` assignments and wrapper commands (``sudo``, ``env``,
+    ``timeout``, ``xargs``, ...) together with their options and values.
+    """
+    words = _words(segment)
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if _ASSIGNMENT_RE.match(word):
+            index += 1
+            continue
+        name = os.path.basename(word)
+        if name not in _WRAPPERS:
+            break
+        valued = _WRAPPERS[name]
+        index += 1
+        while index < len(words):
+            option = words[index]
+            if name == "env" and _ASSIGNMENT_RE.match(option):
+                index += 1
+            elif option.startswith("-") and option != "-":
+                index += 2 if option in valued else 1
+            else:
+                break
+        if name == "timeout" and index < len(words):
+            index += 1  # the duration
+    return words[index:]
+
+
+def _executable(words: list[str]) -> str:
+    return os.path.basename(words[0]) if words else ""
+
+
+def _lrh_subcommand(words: list[str]) -> list[str] | None:
+    """Words after the executable when the command runs lrh's CLI.
+
+    ``lrh ...``, a shell alias ``L ...``, ``python -m lrh[.cli.main] ...`` or
+    ``python -c '<script>' ...``; leading lrh options are dropped.
+    """
+    name = _executable(words)
+    rest: list[str]
+    if name in _LRH_NAMES:
+        rest = words[1:]
+    elif re.match(r"^python[\d.]*$", name):
+        if len(words) >= 3 and words[1] == "-m" and words[2] in ("lrh", "lrh.cli.main"):
+            rest = words[3:]
+        elif len(words) >= 3 and words[1] == "-c":
+            rest = words[3:]
+        else:
+            return None
+    else:
+        return None
+    while rest and rest[0].startswith("-"):
+        rest = (
+            rest[2:]
+            if "=" not in rest[0]
+            and len(rest) > 1
+            and not rest[1].startswith("-")
+            and rest[1] not in ("memory", "vcs")
+            else rest[1:]
+        )
+    return rest
+
+
+def _git_subcommand(words: list[str]) -> tuple[str, list[str]] | None:
+    if _executable(words) != "git":
+        return None
+    index = 1
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in ("-C", "-c") else 1
+    if index >= len(words):
+        return None
+    return words[index], words[index + 1 :]
+
+
+def _gh_subcommand(words: list[str]) -> tuple[str | None, list[str]] | None:
+    """``(repository from -R/--repo, words after gh's global options)``."""
+    if _executable(words) != "gh":
+        return None
+    repository: str | None = None
+    index = 1
+    while index < len(words) and words[index].startswith("-"):
+        if words[index] in ("-R", "--repo") and index + 1 < len(words):
+            repository = words[index + 1]
+            index += 2
+            continue
+        if words[index].startswith("--repo="):
+            repository = words[index].split("=", 1)[1]
+        index += 1
+    return repository, words[index:]
+
+
+def _push_destinations(rest: list[str]) -> list[str]:
     """Destination refs named in ``git push`` arguments (after the remote)."""
-    positional = [word for word in _words(rest) if word and not word.startswith("-")]
+    positional = [word for word in rest if word and not word.startswith("-")]
     destinations = []
     for refspec in positional[1:]:
         refspec = refspec.lstrip("+")
@@ -467,8 +557,8 @@ def _is_main_ref(ref: str) -> bool:
     return ref in ("main", "refs/heads/main")
 
 
-def _is_forced_branch_delete(rest: str) -> bool:
-    flags = [word for word in _words(rest) if word.startswith("-")]
+def _is_forced_branch_delete(rest: list[str]) -> bool:
+    flags = [word for word in rest if word.startswith("-")]
     short = "".join(flag[1:] for flag in flags if not flag.startswith("--"))
     if "D" in short:
         return True
@@ -481,20 +571,23 @@ def risky_commands(command: str) -> list[str]:
     """Names of the risky actions in one shell command line."""
     found: list[str] = []
     for segment in shell_segments(command):
-        bare = _QUOTED_RE.sub("Q", segment)
-        if _GH_PR_MERGE_RE.search(bare):
+        words = command_words(segment)
+        name = _executable(words)
+        gh = _gh_subcommand(words)
+        lrh = _lrh_subcommand(words)
+        git = _git_subcommand(words)
+        if gh and gh[1][:2] == ["pr", "merge"]:
             found.append("gh pr merge")
-        elif _VCS_MERGE_RE.search(bare):
+        elif lrh is not None and lrh[:2] == ["vcs", "merge"]:
             found.append("lrh vcs merge")
-        push = _GIT_PUSH_RE.search(segment)
-        if push and any(_is_main_ref(ref) for ref in _push_destinations(push["rest"])):
-            found.append("push to main")
-        branch = _GIT_BRANCH_RE.search(segment)
-        if branch and _is_forced_branch_delete(branch["rest"]):
+        if git and git[0] == "push":
+            if any(_is_main_ref(ref) for ref in _push_destinations(git[1])):
+                found.append("push to main")
+        if git and git[0] == "branch" and _is_forced_branch_delete(git[1]):
             found.append("git branch -D")
-        if _GIT_RESET_HARD_RE.search(bare):
+        if git and git[0] == "reset" and "--hard" in git[1]:
             found.append("git reset --hard")
-        if _RM_RE.search(bare):
+        if name == "rm":
             found.append("rm")
     return found
 
@@ -506,20 +599,28 @@ def _memory_target(words: typing.Iterable[str]) -> str | None:
 def memory_shell_write(command: str) -> str | None:
     """How a shell command writes to a Claude memory directory, or None."""
     for segment in shell_segments(command):
-        bare = _QUOTED_RE.sub("Q", segment)
-        if _MEMORY_CLI_RE.search(bare) and not _HELP_RE.search(bare):
+        words = command_words(segment)
+        name = _executable(words)
+        lrh = _lrh_subcommand(words)
+        if (
+            lrh is not None
+            and lrh[:2] == ["memory", "write"]
+            and not {"--help", "-h"} & set(lrh)
+        ):
             return "memory write command"
         for match in _REDIRECT_RE.finditer(segment):
             if MEMORY_PATH_RE.search(match["path"]) and not _quote_state_at(
                 segment, match.start()
             ):
                 return f"shell write to {match['path']}"
-        words = _words(segment)
-        if _TEE_RE.search(bare) or _IN_PLACE_RE.search(bare):
+        in_place = name in ("sed", "perl") and any(
+            re.match(r"^-\w*i", word) for word in words[1:]
+        )
+        if name == "tee" or in_place:
             target = _memory_target(words[1:])
             if target:
                 return f"shell write to {target}"
-        if _COPY_RE.search(bare):
+        if name in ("cp", "mv", "install", "rsync", "ln"):
             # The destination is the last operand, or the -t/--target-directory one.
             operands = [word for word in words[1:] if not word.startswith("-")]
             target = None
@@ -534,21 +635,22 @@ def memory_shell_write(command: str) -> str | None:
     return None
 
 
-def _gh_pr_target(words: list[str]) -> tuple[str | None, int | None, str] | None:
-    """``(repository, number, verb)`` for a ``gh pr <verb>`` word list."""
-    for index in range(len(words) - 2):
-        if (
-            os.path.basename(words[index]) == "gh"
-            and words[index + 1] == "pr"
-            and words[index + 2] in _PR_ACT_VERBS
-        ):
-            break
-    else:
+def _normalize_repository(value: str | None) -> str | None:
+    if value and not _REPOSITORY_ARG_RE.match(value):
+        value = value.removeprefix("https://github.com/").strip("/")
+    return value or None
+
+
+def _gh_pr_target(
+    repository: str | None, words: list[str]
+) -> tuple[str | None, int | None, str] | None:
+    """``(repository, number, verb)`` for the words after ``gh <globals>``."""
+    if len(words) < 2 or words[0] != "pr" or words[1] not in _PR_VALUE_OPTIONS:
         return None
-    verb = words[index + 2]
-    repository: str | None = None
+    verb = words[1]
+    valued = _PR_VALUE_OPTIONS[verb]
     target: str | None = None
-    rest = words[index + 3 :]
+    rest = words[2:]
     position = 0
     while position < len(rest):
         word = rest[position]
@@ -558,13 +660,12 @@ def _gh_pr_target(words: list[str]) -> tuple[str | None, int | None, str] | None
             continue
         if word.startswith("--repo="):
             repository = word.split("=", 1)[1]
-        elif word in _PR_VALUE_OPTIONS:
+        elif word in valued:
             position += 1
         elif not word.startswith("-") and target is None:
             target = word
         position += 1
-    if repository and not _REPOSITORY_ARG_RE.match(repository):
-        repository = repository.removeprefix("https://github.com/").strip("/")
+    repository = _normalize_repository(repository)
     if target is not None:
         url = _PR_URL_RE.match(target)
         if url:
@@ -584,6 +685,9 @@ def _gh_api_mutates(words: list[str]) -> bool:
     fields or ``--input`` without a method (gh then defaults to POST)."""
     method: str | None = None
     has_fields = False
+    long_prefixes = tuple(
+        option + "=" for option in _API_FIELD_OPTIONS if option.startswith("--")
+    )
     for index, word in enumerate(words):
         if word in ("-X", "--method") and index + 1 < len(words):
             method = words[index + 1].upper()
@@ -591,15 +695,20 @@ def _gh_api_mutates(words: list[str]) -> bool:
             method = word.split("=", 1)[1].upper()
         elif word.startswith("-X") and len(word) > 2:
             method = word[2:].upper()
-        elif word in _API_FIELD_OPTIONS or word.startswith(
-            tuple(
-                option + "=" for option in _API_FIELD_OPTIONS if option.startswith("--")
-            )
-        ):
+        elif word in _API_FIELD_OPTIONS or word.startswith(long_prefixes):
             has_fields = True
     if method is not None:
         return method in _MUTATING_METHODS
     return has_fields
+
+
+def creates_pr(command: str) -> bool:
+    """Whether a command runs ``gh pr create``."""
+    for segment in shell_segments(command):
+        gh = _gh_subcommand(command_words(segment))
+        if gh and gh[1][:2] == ["pr", "create"]:
+            return True
+    return False
 
 
 def pr_targets(command: str) -> list[tuple[str | None, int | None, str]]:
@@ -610,15 +719,23 @@ def pr_targets(command: str) -> list[tuple[str | None, int | None, str]]:
     """
     targets: list[tuple[str | None, int | None, str]] = []
     for segment in shell_segments(command):
-        found = _gh_pr_target(_words(segment))
-        if found:
-            targets.append(found)
-        if _gh_api_mutates(_words(segment)):
-            for match in _PR_API_ACT_RE.finditer(segment):
-                targets.append((match["repo"], int(match["number"]), "api"))
-        if _VCS_MERGE_RE.search(_QUOTED_RE.sub("Q", segment)):
-            for url in _PR_URL_RE.finditer(segment):
-                targets.append((url.group(1), int(url.group(2)), "merge"))
+        words = command_words(segment)
+        gh = _gh_subcommand(words)
+        if gh:
+            found = _gh_pr_target(*gh)
+            if found:
+                targets.append(found)
+            if gh[1][:1] == ["api"] and _gh_api_mutates(gh[1]):
+                for word in gh[1][1:]:
+                    match = _PR_API_PATH_RE.search(word)
+                    if match:
+                        targets.append((match["repo"], int(match["number"]), "api"))
+        lrh = _lrh_subcommand(words)
+        if lrh is not None and lrh[:2] == ["vcs", "merge"]:
+            for word in lrh[2:]:
+                url = _PR_URL_RE.match(word)
+                if url:
+                    targets.append((url.group(1), int(url.group(2)), "merge"))
     return targets
 
 
@@ -845,7 +962,16 @@ class _Scanner:
     ) -> list[dict]:
         """Open question, open offer, or interrupt in the session's last turn."""
         if not conversation:
-            return []
+            if not self.malformed:
+                return []
+            return [
+                _finding(
+                    "open_question",
+                    f"uncertain: {len(self.malformed)} unreadable line(s) and no "
+                    "readable conversation",
+                    None,
+                )
+            ]
         last_prompt = prompts[-1].index if prompts else -1
         tail = [entry for entry in conversation if entry.index > last_prompt]
         stops: list[dict] = []
@@ -970,10 +1096,7 @@ class _Scanner:
                 command = str(_tool_input(part).get("command", ""))
                 for repo, number, verb in pr_targets(command):
                     note(repo or self._repository(entry), number, verb, entry)
-                if any(
-                    _GH_PR_CREATE_RE.search(segment)
-                    for segment in shell_segments(command)
-                ):
+                if creates_pr(command):
                     pending_creates[str(part.get("id"))] = entry
             for result in _tool_results(entry):
                 if str(result.get("tool_use_id")) in pending_creates:

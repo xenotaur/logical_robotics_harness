@@ -353,9 +353,9 @@ quote at most a short excerpt.
 
 | Code | When |
 |---|---|
-| `open_question` | The last turn has a wrap-up `ask`, or an `AskUserQuestion` or `ExitPlanMode` card with no answering tool result (one finding each). A later wrap-up with no `ask` clears an earlier one; a card result that is an interrupt does not answer it. Also reported, prefixed `uncertain:`, when lines in the last turn can't be parsed. |
+| `open_question` | The last turn has a wrap-up `ask`, or an `AskUserQuestion` or `ExitPlanMode` card with no answering tool result (one finding each). A later wrap-up with no `ask` clears an earlier one; a card result that is an interrupt does not answer it. Also reported, prefixed `uncertain:`, when lines in the last turn can't be parsed, or when no line forms a readable conversation. |
 | `open_offer` | Otherwise, assistant text the user was left with ends in `?` (closing brackets and quotes ignored) or contains an offer phrase such as "waiting on your", "let me know", "just say", "want me to", "shall I", "would you like", "your call". That is the last text of the turn, and also the last text before each message from another session or harness event, which are not replies. Answering a card addresses the text before it. |
-| `user_interrupted` | The last conversation entry is the user's `[Request interrupted…]`. The detail quotes the assistant text before it. |
+| `user_interrupted` | The last conversation entry is the user's `[Request interrupted…]`, as text or as an interrupted tool result. The detail quotes the assistant text before it. |
 | `open_pr_acted_on` | A PR the session linked, created, merged, reviewed, commented on, edited, closed, reopened, marked ready or checked out, or wrote to through `gh api` (`-X POST`/`PUT`/`PATCH`/`DELETE`, or fields without a method; a plain GET is a read), is `OPEN` per `gh pr view`. Reported with an `uncertain:` detail when the PR's state or repository can't be established, or when the command named no PR (`gh pr merge --merge` on the current branch, or a branch name). |
 | `recent_activity` | The newest entry timestamp is within `--recent-days` of `--now`. File modification times are never used: mirrored and copied transcripts change them. Reported as `uncertain:` when no entry has a readable timestamp, or an entry after the newest readable one has none or an unreadable one. |
 
@@ -381,12 +381,15 @@ from a question card counts.
 
 Shell commands are split on newlines, `;`, `&`, `|`, parentheses, `$(`
 and backquotes outside quotes, and the script inside `sh -c '...'` is
-scanned too. Leading `VAR=value`, `env`, `sudo`, `timeout`, `nice`,
-`nohup` and `xargs` words and command paths (`/bin/rm`) are skipped.
-Heredoc bodies are dropped first, so a script that only contains `git push
-origin HEAD:main` as text is not a push; `<<` inside quotes, a here-string
-(`<<<`) or arithmetic does not start one. Quoted text never counts as a
-merge or memory-write command. This is a heuristic, not a shell parser: it
+scanned too. Each command is judged by its executable, found after
+`VAR=value` assignments and wrapper commands (`env`, `sudo`, `timeout`,
+`nice`, `nohup`, `xargs`, with their options and values), so `echo gh pr
+merge 12` is only text; command paths (`/bin/rm`) count, and gh's global
+`-R`/`--repo` before the subcommand is read. Heredoc bodies are dropped
+first, so a script that only contains `git push origin HEAD:main` as text is
+not a push; `<<` inside quotes, a here-string (`<<<`) or arithmetic does not
+start one, and quoted or hyphenated delimiters (`<<'EOF-CASE'`) are read
+whole. This is a heuristic, not a shell parser: it
 errs towards reporting.
 
 JSON fields per session: `session_id`, `transcript`, `status` (`ok`,

@@ -750,6 +750,29 @@ class ReviewRegressionTest(ScanTestCase):
         stop = next(s for s in data["hard_stops"] if s["code"] == "recent_activity")
         self.assertTrue(stop["detail"].startswith("uncertain"))
 
+    def test_interrupted_tool_result_is_an_interrupt(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Go."),
+                assistant("2026-12-01T10:01:00Z", bash("b1", "sleep 99")),
+                result(
+                    "2026-12-01T10:02:00Z",
+                    "b1",
+                    "[Request interrupted by user for tool use]",
+                ),
+            ]
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["user_interrupted"])
+
+    def test_all_lines_malformed_is_uncertain(self):
+        path = self.write([], extra_lines=["{oops", "[1, 2]"])
+        data = steward_scan.scan(
+            steward_scan.ScanRequest(transcript=str(path)), now=NOW, gh=_NoGh()
+        )
+        stop = data["hard_stops"][0]
+        self.assertEqual(stop["code"], "open_question")
+        self.assertTrue(stop["detail"].startswith("uncertain"))
+
     def test_prompt_days_are_utc(self):
         data = self.scan(
             [
@@ -837,6 +860,47 @@ class ShellRegressionTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(steward_scan.pr_targets(command), [expected])
         self.assertEqual(steward_scan.pr_targets("gh pr view 12"), [])
+
+    def test_copilot_review_shapes(self):
+        """PR #918 review: each reported shape, fixed."""
+        self.assertIsNotNone(
+            steward_scan.memory_shell_write(
+                "echo x 1> ~/.claude/projects/p/memory/MEMORY.md"
+            )
+        )
+        self.assertEqual(
+            steward_scan.risky_commands("printf '%s\\n' f | xargs -n 1 rm"), ["rm"]
+        )
+        self.assertEqual(
+            steward_scan.risky_commands("env -u FOO gh pr merge 5"), ["gh pr merge"]
+        )
+        self.assertEqual(
+            steward_scan.risky_commands(
+                "cat <<EOF-CASE\nx\nEOF-CASE\ngit push origin main"
+            ),
+            ["push to main"],
+        )
+        self.assertEqual(
+            steward_scan.risky_commands("cat <<'EOF-CASE'\nrm -rf x\nEOF-CASE"), []
+        )
+        self.assertEqual(steward_scan.pr_targets("echo gh pr merge 12"), [])
+        self.assertEqual(steward_scan.risky_commands("echo gh pr merge 12"), [])
+        self.assertEqual(steward_scan.risky_commands("echo lrh vcs merge"), [])
+        self.assertEqual(
+            steward_scan.pr_targets("gh -R o/r pr review 12 --approve"),
+            [("o/r", 12, "review")],
+        )
+        self.assertEqual(
+            steward_scan.risky_commands("gh -R o/r pr merge 12 --merge"),
+            ["gh pr merge"],
+        )
+        self.assertEqual(
+            steward_scan.pr_targets("gh pr review --comment 12 --repo o/r"),
+            [("o/r", 12, "review")],
+        )
+        self.assertEqual(
+            steward_scan.pr_targets("gh pr merge -m 12"), [(None, 12, "merge")]
+        )
 
     def test_gh_api_counts_only_mutating_calls(self):
         reads = (

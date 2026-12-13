@@ -2,10 +2,10 @@
 execution_id: 2026_12_13_01_11_17_WI_LRH_STEWARD_THREADS_RESOLVE
 prompt_id: PROMPT(WI-LRH-STEWARD-THREADS-RESOLVE:WI_LRH_STEWARD_THREADS_RESOLVE)[2026-12-12T20:12:25+00:00]
 work_item: WI-LRH-STEWARD-THREADS-RESOLVE
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/912
-commit:
+commit: cdf754569ace88980c7ec443e68244acdf72d0da
 created_at: 2026-12-13T01:11:17+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-THREADS-RESOLVE.md

@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-THREADS-RESOLVE
 title: "lrh steward threads resolve: assign sessions to threads by precedence"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented in PR #912: `lrh steward threads resolve` assigns each session one primary thread by PROP-LRH-WORK-DASHBOARD Decision 2''s precedence and reports Unsorted sessions with their candidates, with tests and docs.'
 owner: anthony
 contributors:
   - anthony

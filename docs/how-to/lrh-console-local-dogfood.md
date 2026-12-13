@@ -129,6 +129,11 @@ apps/desktop/scripts/run launch
 ```
 
 The `LRH_CONSOLE_*` variables override the saved Settings for that session.
+Settings still shows the saved configuration file, with a warning: the override
+controls this session's program and workspace, and **Save** updates the saved
+file for later sessions. The browser choice and appearance also apply at once.
+If the saved file cannot be used, Settings says so separately from any problem
+with the override.
 See [the toolchain how-to](project-setup/desktop-toolchain.md#build-and-run-the-app).
 
 ## Embedded view and browser

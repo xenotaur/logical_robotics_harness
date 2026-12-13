@@ -29,7 +29,7 @@ main {
 .settings {
   display: grid;
   grid-template-columns: minmax(22rem, 0.85fr) minmax(20rem, 1.15fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   column-gap: 2rem;
   max-width: none;
   height: 100vh;
@@ -40,8 +40,7 @@ main {
 }
 
 .settings > h1,
-.settings > .note,
-.settings > .error {
+.settings > #notices {
   grid-column: 1 / -1;
   margin: 0.25rem 0;
   overflow-wrap: anywhere;
@@ -52,17 +51,28 @@ main {
   font-size: 1.5rem;
 }
 
-.settings > #source {
+.settings > #notices {
   grid-row: 2;
 }
 
-.settings > #problem {
-  grid-row: 3;
+#notices p {
+  margin: 0.25rem 0;
+}
+
+#override-warning {
+  border-left: 0.25rem solid currentColor;
+  padding-left: 0.6rem;
+  font-size: 0.9rem;
+}
+
+#saved-problem h2 {
+  font-size: 1rem;
+  margin: 0.25rem 0 0;
 }
 
 .settings > #settings-form,
 .settings > #server-details {
-  grid-row: 4;
+  grid-row: 3;
   min-height: 0;
   overflow: auto;
 }

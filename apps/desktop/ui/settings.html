@@ -10,8 +10,18 @@
   <body>
     <main class="settings">
       <h1>Settings</h1>
-      <p id="source" class="note"></p>
-      <p id="problem" class="error" hidden></p>
+      <div id="notices">
+        <p id="source" class="note"></p>
+        <p id="problem" class="error" hidden></p>
+        <p id="override-warning" role="status" hidden>
+          <strong>Warning: developer override active.</strong>
+          <span id="override-warning-detail"></span>
+        </p>
+        <div id="saved-problem" class="error" hidden>
+          <h2>Saved configuration file problem</h2>
+          <p id="saved-problem-detail"></p>
+        </div>
+      </div>
 
       <form id="settings-form" novalidate>
         <fieldset>

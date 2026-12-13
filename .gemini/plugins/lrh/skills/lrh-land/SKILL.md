@@ -662,9 +662,17 @@ steps and execute them in the current session).
 
 - **Found primary (Step 1)** — place CHAIN-NOTE in a new `_CLOSEOUT_NOTE`
   record with `rerun_of:` linking to the primary record ID. The primary
-  record body is immutable. Create the note after the closeout workflow has
-  landed the primary record, in the primary record's bucket, and include it
-  in the closeout commit:
+  record body is immutable. Create the note **inside** the inlined closeout
+  workflow, not after it: after its Step 5 has landed the primary record and
+  before that step's `lrh sessions closeout-sync` run, so the archive sync,
+  its Step 6 validation, and its Step 8 commit all include the note. Put it
+  in the primary record's bucket and `git add` it explicitly before the
+  commit.
+
+  The note's session is the one writing it now, which need not be the
+  primary record's: resolve it separately (the same resolver as Step 3, for
+  the current session and backend) and match it to `--agent`. Do not reuse
+  the Step 3 value.
 
   ```bash
   lrh prompt check-execution --slug <primary-slug>-closeout-note \
@@ -681,11 +689,12 @@ steps and execute them in the current session).
     --rerun-of "<primary-execution-id>" \
     --agent "<agent-backend>" \
     --instruction-source "<pr-url>" \
-    --session-transcript "<value-from-step-3>" \
+    --session-transcript "<this-session-pointer>" \
     --project-root .
   ```
 
-  Then write the CHAIN-NOTE in the new record's `# Result` section.
+  Then write the CHAIN-NOTE in the new record's `# Result` section, before
+  the validation and commit steps.
 - **No primary (backfill path)** — place CHAIN-NOTE in the backfill record
   created above, in its `# Result` section.
 

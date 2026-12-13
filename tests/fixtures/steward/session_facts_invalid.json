@@ -1,0 +1,28 @@
+{
+  "sessions": [
+    {
+      "session_id": "not-a-session",
+      "title": "Bad id"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000031",
+      "title": ""
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000031",
+      "title": "Repeated id"
+    },
+    {
+      "title": "No id"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000032",
+      "title": "Bad types",
+      "repo": [
+        "example-org/alpha"
+      ],
+      "work_items": "WI-EXAMPLE-CLI"
+    },
+    "not an object"
+  ]
+}

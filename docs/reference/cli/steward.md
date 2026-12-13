@@ -25,6 +25,7 @@ lrh steward evidence --input FILE [options]
 lrh steward snapshot validate PATH [--format text|json]
 lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check]
 lrh steward threads validate PATH [--format text|json]
+lrh steward threads resolve THREADS FACTS [--format text|json]
 ```
 
 | Subcommand | Behavior |
@@ -40,11 +41,13 @@ lrh steward threads validate PATH [--format text|json]
 | `snapshot validate` | Read-only. Checks a steward snapshot JSON file against schema v1. |
 | `snapshot render` | Writes the work dashboard page from a valid snapshot. Changes no other file. |
 | `threads validate` | Read-only. Checks a `threads.yaml` thread map. |
+| `threads resolve` | Read-only. Assigns each session in a session-facts file to one thread. |
 
-Every subcommand except `evidence`, `snapshot validate`, `snapshot render`
-and `threads validate` takes these options (`evidence` takes only
-`--format`; the two validators take a path and `--format` only; `snapshot
-render` takes the options in its own section):
+Every subcommand except `evidence`, `snapshot validate`, `snapshot render`,
+`threads validate` and `threads resolve` takes these options (`evidence`
+takes only `--format`; the two validators take a path and `--format` only;
+`snapshot render` and `threads resolve` take the options in their own
+sections):
 
 | Option | Behavior |
 |---|---|
@@ -413,3 +416,57 @@ lrh steward threads validate PATH [--format text|json]
 Checks one `threads.yaml` thread map: thread ids, titles, parents, match keys
 and pins. Exit codes, text output and JSON fields are the same as for
 `snapshot validate`; `2` covers a file that is not valid YAML.
+
+## `threads resolve`
+
+```bash
+lrh steward threads resolve THREADS FACTS [--format text|json]
+```
+
+Assigns each session in the session-facts file `FACTS` to one thread of the
+thread map `THREADS`, by the precedence in
+[Thread resolution](../schemas/steward-snapshot.md#thread-resolution). It
+validates both files first (the thread map exactly as `threads validate`
+does, the facts as in
+[Session facts](../schemas/steward-snapshot.md#session-facts)), and resolves
+nothing if either has an error. It reads only its two files and writes
+nothing: it never edits `threads.yaml` or a snapshot.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Resolved. Unsorted sessions are not an error. |
+| `1` | `THREADS` or `FACTS` is invalid; the findings for both files are printed and nothing is resolved. |
+| `2` | Usage error, or a file could not be read or parsed. The message goes to stderr and nothing goes to stdout. |
+
+Text output (the default) is one line per session, then the counts and any
+warnings (`warning [code] location: message`). Whitespace in a title,
+including a newline, is shown as single spaces. For the test fixtures
+`threads_valid.yaml` and `session_facts_valid.json`:
+
+```text
+local_00000000-0000-4000-8000-000000000001  Build the example parser: alpha-tools-cli (by pin)
+local_00000000-0000-4000-8000-000000000002  Wire the CLI flags: alpha-tools-cli (by work_item)
+local_00000000-0000-4000-8000-000000000003  Plan the tooling stream: alpha-tools (by workstream)
+local_00000000-0000-4000-8000-000000000004  Review the bot's PR: alpha-tools (by pr_author)
+local_00000000-0000-4000-8000-000000000005  Delete the stale branch: beta (by pin)
+local_00000000-0000-4000-8000-000000000006  Fix a docs typo: alpha (by repo)
+local_00000000-0000-4000-8000-000000000007  Triage incoming issues: beta (by sidebar_group)
+local_00000000-0000-4000-8000-000000000008  Beta project follow-up: Unsorted; suggested: beta
+local_00000000-0000-4000-8000-000000000009  Unrelated exploration: Unsorted
+counts: pin 2, work_item 1, workstream 1, pr_author 1, repo 1, sidebar_group 1, unsorted 2
+```
+
+JSON fields when resolved:
+
+| Field | Meaning |
+|---|---|
+| `threads`, `facts` | The two input paths, as given. |
+| `valid` | `true`. |
+| `sessions` | One `{session_id, title, thread, suggestions?}` per session, in input order. `thread` has the snapshot's `sessions[].thread` shape; `suggestions` is present only for Unsorted sessions. |
+| `unsorted` | The Unsorted session ids. |
+| `counts` | Sessions per `assigned_by` value, plus `unsorted`. |
+| `warnings` | Findings from either file, plus `stale_pin` for a pin whose session is not in the facts. |
+
+When either file is invalid, the JSON is `{threads, facts, valid: false,
+inputs}`, where `inputs` holds each file's `snapshot validate`-style result
+(`path`, `valid`, `errors`, `warnings`).

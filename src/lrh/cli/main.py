@@ -26,6 +26,7 @@ from lrh import (
     serve,
     sessions_workflow,
     steward_evidence,
+    steward_scan,
     steward_snapshot,
     steward_workflow,
 )
@@ -847,6 +848,57 @@ def main() -> None:
         help="refresh origin's remote-tracking refs first (default: --fetch)",
     )
     steward_evidence_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
+    steward_scan_parser = steward_subparsers.add_parser(
+        "scan",
+        help=(
+            "Read-only transcript scan: hard stops (open question or offer, "
+            "interrupt, open PR acted on, recent activity) and review flags."
+        ),
+    )
+    steward_scan_parser.add_argument(
+        "--transcript", default=None, help="path to a session transcript (JSONL)"
+    )
+    steward_scan_parser.add_argument(
+        "--transcript-id",
+        default=None,
+        help="transcript id: finds <app-data-dir>/projects/*/<id>.jsonl",
+    )
+    steward_scan_parser.add_argument(
+        "--app-data-dir",
+        default=None,
+        help="Claude Code data directory (default: $CLAUDE_CONFIG_DIR or ~/.claude)",
+    )
+    steward_scan_parser.add_argument("--session-id", default=None)
+    steward_scan_parser.add_argument(
+        "--folder",
+        default=None,
+        help="the session's working folder, for the repository of bare PR numbers",
+    )
+    steward_scan_parser.add_argument(
+        "--repository", default=None, help="owner/name for bare PR numbers"
+    )
+    steward_scan_parser.add_argument(
+        "--input",
+        default=None,
+        help="JSON file listing {session_id, transcript | transcript_id} entries",
+    )
+    steward_scan_parser.add_argument(
+        "--now",
+        default=None,
+        help="ISO-8601 time to judge recency against (default: now)",
+    )
+    steward_scan_parser.add_argument(
+        "--recent-days",
+        type=float,
+        default=steward_scan.DEFAULT_RECENT_DAYS,
+        help="activity within this many days is a hard stop (default: 2)",
+    )
+    steward_scan_parser.add_argument(
         "--format",
         choices=("text", "json"),
         default="text",
@@ -2607,11 +2659,13 @@ def _run_steward(
     ):
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
-            "renew, handover, inbox add, log append, evidence, snapshot validate, "
-            "snapshot render, or threads validate)"
+            "renew, handover, inbox add, log append, evidence, scan, snapshot "
+            "validate, snapshot render, or threads validate)"
         )
     if command == "evidence":
         return _run_steward_evidence(args, steward_parser)
+    if command == "scan":
+        return _run_steward_scan(args, steward_parser)
     if command == "snapshot" and args.steward_snapshot_command == "render":
         return _run_steward_render(args)
     if command in ("snapshot", "threads"):
@@ -2796,6 +2850,66 @@ def _run_steward_evidence(
         print(steward_evidence.format_json(results if batch else results[0]))
     else:
         print(steward_evidence.format_text(results))
+    return 0
+
+
+def _run_steward_scan(
+    args: argparse.Namespace, steward_parser: argparse.ArgumentParser
+) -> int:
+    """Dispatch ``lrh steward scan``; returns the exit code."""
+
+    single = args.transcript is not None or args.transcript_id is not None
+    if args.input is not None and (single or args.session_id or args.folder):
+        steward_parser.error(
+            "steward scan: use either --input or --transcript/--transcript-id"
+        )
+    if args.transcript is not None and args.transcript_id is not None:
+        steward_parser.error("steward scan: use --transcript or --transcript-id")
+    if args.input is None and not single:
+        steward_parser.error(
+            "steward scan requires --transcript, --transcript-id, or --input"
+        )
+    if args.recent_days < 0:
+        steward_parser.error("steward scan: --recent-days must not be negative")
+    try:
+        now = steward_scan.parse_timestamp(args.now) if args.now else None
+        if args.input is not None:
+            if args.repository is not None:
+                raise steward_scan.ScanError(
+                    "--repository applies to one session; put it in the input entry"
+                )
+            requests = steward_scan.load_requests(args.input)
+            batch = True
+        else:
+            repository = None
+            if args.repository is not None:
+                try:
+                    repository = steward_evidence.normalize_repository(args.repository)
+                except steward_evidence.EvidenceError as err:
+                    raise steward_scan.ScanError(str(err)) from err
+            requests = [
+                steward_scan.ScanRequest(
+                    transcript=args.transcript,
+                    transcript_id=args.transcript_id,
+                    session_id=args.session_id,
+                    folder=args.folder,
+                    repository=repository,
+                )
+            ]
+            batch = False
+    except steward_scan.ScanError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    results = steward_scan.scan_batch(
+        requests,
+        now=now,
+        recent_days=args.recent_days,
+        app_data_dir=args.app_data_dir,
+    )
+    if args.format == "json":
+        print(steward_scan.format_json(results if batch else results[0]))
+    else:
+        print(steward_scan.format_text(results))
     return 0
 
 

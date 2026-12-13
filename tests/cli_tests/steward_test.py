@@ -315,5 +315,122 @@ class StewardEvidenceCliTest(unittest.TestCase):
         )
 
 
+_FAKE_GH_PR_VIEW = """\
+import json, sys
+argv = sys.argv[1:]
+if argv[:2] == ["pr", "view"]:
+    print(json.dumps({"state": "MERGED", "url": argv[2]}))
+    sys.exit(0)
+sys.stderr.write("unexpected gh call")
+sys.exit(1)
+"""
+
+
+class StewardScanCliTest(unittest.TestCase):
+    """`lrh steward scan` on the synthetic fixtures, with a fake gh on PATH."""
+
+    FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "fixtures" / "steward_scan"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self._tmp.name).resolve()
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "fake_gh.py"
+        script.write_text(_FAKE_GH_PR_VIEW)
+        gh = bin_dir / "gh"
+        gh.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
+        gh.chmod(0o755)
+        self.bin_dir = bin_dir
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _lrh(self, *args: str) -> subprocess.CompletedProcess:
+        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        env = os.environ.copy()
+        env["PYTHONPATH"] = (
+            str(repo_root / "src") + os.pathsep + env.get("PYTHONPATH", "")
+        )
+        env["PATH"] = str(self.bin_dir) + os.pathsep + env["PATH"]
+        return subprocess.run(
+            [sys.executable, "-m", "lrh.cli.main", "steward", "scan", *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_single_transcript_json(self) -> None:
+        result = self._lrh(
+            "--transcript",
+            str(self.FIXTURES / "open_offer_no_question_mark.jsonl"),
+            "--now",
+            "2026-12-12T00:00:00Z",
+            "--format",
+            "json",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual([s["code"] for s in data["hard_stops"]], ["open_offer"])
+        self.assertEqual(data["review_flags"], [])
+
+    def test_recent_activity_against_pinned_now(self) -> None:
+        result = self._lrh(
+            "--transcript",
+            str(self.FIXTURES / "open_offer_no_question_mark.jsonl"),
+            "--now",
+            "2026-12-02T00:00:00Z",
+            "--format",
+            "json",
+        )
+        codes = [s["code"] for s in json.loads(result.stdout)["hard_stops"]]
+        self.assertEqual(codes, ["open_offer", "recent_activity"])
+
+    def test_batch_mode_and_text(self) -> None:
+        entries = self.root / "in.json"
+        entries.write_text(
+            json.dumps(
+                [
+                    {
+                        "session_id": "a",
+                        "transcript": str(self.FIXTURES / "risky_and_memory.jsonl"),
+                    },
+                    {"session_id": "b", "transcript": str(self.root / "gone.jsonl")},
+                ]
+            )
+        )
+        result = self._lrh(
+            "--input", str(entries), "--now", "2026-12-12T00:00:00Z", "--format", "json"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual([d["status"] for d in data], ["ok", "transcript_missing"])
+        self.assertEqual(data[0]["prs_acted_on"][0]["state"], "MERGED")
+        self.assertIn("risky_action", [f["code"] for f in data[0]["review_flags"]])
+        text = self._lrh("--input", str(entries), "--now", "2026-12-12T00:00:00Z")
+        self.assertEqual(text.returncode, 0, text.stderr)
+        self.assertIn("a: ok", text.stdout)
+        self.assertIn("b: transcript_missing", text.stdout)
+
+    def test_usage_errors(self) -> None:
+        fixture = str(self.FIXTURES / "answered_card.jsonl")
+        self.assertEqual(self._lrh().returncode, 2)
+        self.assertEqual(
+            self._lrh("--transcript", fixture, "--transcript-id", "x").returncode, 2
+        )
+        self.assertEqual(
+            self._lrh("--transcript", fixture, "--input", fixture).returncode, 2
+        )
+        bad_now = self._lrh("--transcript", fixture, "--now", "soon")
+        self.assertEqual(bad_now.returncode, 2)
+        self.assertTrue(bad_now.stderr.startswith("error:"), bad_now.stderr)
+        bad_repo = self._lrh("--transcript", fixture, "--repository", "nope")
+        self.assertEqual(bad_repo.returncode, 2)
+        bad_input = self.root / "bad.json"
+        bad_input.write_text("{}")
+        self.assertEqual(self._lrh("--input", str(bad_input)).returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

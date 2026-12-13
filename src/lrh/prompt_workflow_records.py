@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import collections.abc
 import dataclasses
 import datetime
 import pathlib
@@ -96,11 +97,29 @@ def parse_execution_record(path: pathlib.Path) -> ExecutionRecord | None:
 def load_execution_records(
     project_root: str | pathlib.Path,
     output_root: str | pathlib.Path = "project/executions",
+    *,
+    contains: collections.abc.Iterable[str] | None = None,
+    with_reruns_of: collections.abc.Callable[[ExecutionRecord], bool] | None = None,
 ) -> list[ExecutionRecord]:
-    """Load execution records from ``output_root`` under ``project_root``."""
+    """Load execution records from ``output_root`` under ``project_root``.
 
+    When ``contains`` is given, only files whose raw bytes hold at least one of
+    those strings are parsed (an empty ``contains`` matches nothing). This is a
+    cheap pre-filter for callers that want a few records out of thousands:
+    parsing dominates the cost, so callers must still check the parsed fields.
+
+    ``with_reruns_of`` extends a filtered load by one level: for every parsed
+    record it accepts, files that mention that record's ``execution_id`` are
+    parsed too, and those whose ``rerun_of`` equals it are returned as well.
+    Each file is scanned once and parsed at most once. It requires ``contains``.
+    """
+
+    if with_reruns_of is not None and contains is None:
+        raise ValueError("with_reruns_of requires contains")
     execution_root = pathlib.Path(project_root) / output_root
+    needles = None if contains is None else _encoded(contains)
     records: list[ExecutionRecord] = []
+    unmatched: list[tuple[pathlib.Path, bytes]] = []
     for path in sorted(execution_root.rglob("*")):
         # `.glob("**/*.md")` is case-sensitive regardless of the
         # underlying filesystem's own case-sensitivity -- the identical
@@ -114,10 +133,106 @@ def load_execution_records(
         # sibling `--slug` lookup already finds it correctly.
         if not path.is_file() or path.suffix.lower() != ".md":
             continue
+        if needles is not None:
+            data = _read_bytes(path)
+            if not any(needle in data for needle in needles):
+                if with_reruns_of is not None:
+                    unmatched.append((path, data))
+                continue
         record = parse_execution_record(path)
         if record is not None:
             records.append(record)
-    return records
+
+    if with_reruns_of is None:
+        return records
+    roots = {
+        record.execution_id
+        for record in records
+        if record.execution_id and with_reruns_of(record)
+    }
+    root_needles = _encoded(roots)
+    for path, data in unmatched:
+        if any(needle in data for needle in root_needles):
+            record = parse_execution_record(path)
+            if record is not None and record.rerun_of in roots:
+                records.append(record)
+    return sorted(records, key=lambda record: record.path)
+
+
+def load_work_item_records(
+    project_root: str | pathlib.Path,
+    work_item_id: str,
+    output_root: str | pathlib.Path = "project/executions",
+) -> list[ExecutionRecord]:
+    """Load the execution records that belong to one work item, oldest first.
+
+    A record belongs to the item when:
+
+    (a) its ``work_item`` is the item's id;
+    (b) the final path segment of its ``instruction_source`` is the item's file
+        name (``<id>.md``). The file name is compared, not the whole path,
+        because closeout moves a work item from ``proposed/`` to ``resolved/``
+        and never rewrites existing records; or
+    (c) its ``rerun_of`` is the ``execution_id`` of a record matched by (a) or
+        (b). One level only, not transitive.
+    """
+
+    file_name = f"{work_item_id}.md"
+
+    def is_direct(record: ExecutionRecord) -> bool:
+        return (
+            record.work_item == work_item_id
+            or _final_segment(record.frontmatter.get("instruction_source")) == file_name
+        )
+
+    records = load_execution_records(
+        project_root,
+        output_root,
+        contains=(work_item_id,),
+        with_reruns_of=is_direct,
+    )
+    direct_ids = {
+        record.execution_id
+        for record in records
+        if record.execution_id and is_direct(record)
+    }
+    return sorted(
+        (
+            record
+            for record in records
+            if is_direct(record) or record.rerun_of in direct_ids
+        ),
+        key=_age_key,
+    )
+
+
+def _encoded(texts: collections.abc.Iterable[str]) -> tuple[bytes, ...]:
+    # "surrogatepass": YAML can yield a lone surrogate, which must not raise.
+    return tuple(text.encode("utf-8", "surrogatepass") for text in texts)
+
+
+def _read_bytes(path: pathlib.Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return b""
+
+
+def _final_segment(value: typing.Any) -> str:
+    return value.rsplit("/", 1)[-1] if isinstance(value, str) else ""
+
+
+def _age_key(record: ExecutionRecord) -> tuple[float, str]:
+    """Sort key: ``created_at`` as an instant, unparseable values first."""
+
+    try:
+        created = datetime.datetime.fromisoformat(record.created_at)
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=datetime.timezone.utc)
+        instant = created.timestamp()
+    except (ValueError, OverflowError):
+        instant = float("-inf")
+    return instant, record.execution_id
 
 
 def _parse_markdown_file_safely(

@@ -115,7 +115,7 @@ async function loadDetails() {
     const handoff = details.last_handoff;
     addDetail(
       list,
-      "Last browser handoff",
+      "Last link handoff",
       handoff.ok ? `${handoff.handoff.opened}${handoff.handoff.note ? ` (${handoff.handoff.note})` : ""}` : `failed: ${handoff.error}`,
     );
   }

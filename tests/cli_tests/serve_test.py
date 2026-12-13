@@ -3448,6 +3448,192 @@ class TestServeClientDisconnect(unittest.TestCase):
         self.assertIn("RuntimeError: boom", stderr.getvalue())
 
 
+_CLAUDE_UUID = "a6e3e7d1-6dca-4a75-999f-73b646ceb1fa"
+_CODEX_UUID = "01a032cd-cef2-73c0-9714-b61b36ae4513"
+
+
+class TestServeExecutionRecords(unittest.TestCase):
+    """The work item page lists execution records and links their sessions."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        patcher = unittest.mock.patch.dict(
+            "os.environ",
+            {"XDG_CONFIG_HOME": temp.name, "LRH_CONFIG": "", "LRH_WORKSPACE": ""},
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.root = pathlib.Path(temp.name) / "repo"
+        _write_viewer_project(self.root)
+
+    def _record(self, name: str, **fields: object) -> None:
+        values = {
+            "execution_id": name,
+            "work_item": "WI-A",
+            "status": "landed",
+            "created_at": "2026-01-01T00:00:00+00:00",
+        }
+        values.update(fields)
+        lines = [f"{key}: {json.dumps(value)}" for key, value in values.items()]
+        _write(
+            self.root / "project" / "executions" / "AD_HOC" / f"{name}.md",
+            "---\n" + "\n".join(lines) + "\n---\n\n# Summary\n",
+        )
+
+    def _page(self) -> str:
+        config = serve.ServeConfig(port=0, project_root=self.root)
+        status, body = serve.render_project_work_item_page(config, "main", "WI-A")
+        self.assertEqual(status, 200)
+        return body[body.index("<h2>Execution records</h2>") :]
+
+    def test_no_records_says_so(self) -> None:
+        self.assertIn("No execution records found", self._page())
+
+    def test_claude_and_codex_pointers_become_links(self) -> None:
+        self._record("R_CLAUDE", session_transcript=f"claude-app:{_CLAUDE_UUID}")
+        self._record("R_CODEX", session_transcript=[f"codex-app:{_CODEX_UUID}"])
+
+        section = self._page()
+
+        self.assertIn(
+            f'<a href="claude://claude.ai/epitaxy/local_{_CLAUDE_UUID}">'
+            f"claude-app:{_CLAUDE_UUID}</a>",
+            section,
+        )
+        self.assertIn(
+            f'<a href="codex://threads/{_CODEX_UUID}">codex-app:{_CODEX_UUID}</a>',
+            section,
+        )
+
+    def test_pointers_without_a_route_are_plain_text(self) -> None:
+        pointers = (
+            "pending",
+            "none",
+            f"antigravity-app:{_CLAUDE_UUID}",
+            f"unknown-app:{_CLAUDE_UUID}",
+            "claude-app:not-a-uuid",
+        )
+        for index, pointer in enumerate(pointers):
+            self._record(f"R{index}", session_transcript=pointer)
+
+        section = self._page()
+
+        for pointer in pointers:
+            self.assertIn(f"<code>{pointer}</code>", section)
+        self.assertNotIn("<a ", section)
+
+    def test_hostile_pointer_is_escaped_and_never_linked(self) -> None:
+        self._record(
+            "R_MARKUP", session_transcript='claude-app:"><script>alert(1)</script>'
+        )
+        self._record("R_SCRIPT", session_transcript="javascript:alert(1)")
+
+        section = self._page()
+
+        self.assertNotIn("<script>", section)
+        self.assertIn("&lt;script&gt;", section)
+        self.assertNotIn("<a ", section)
+
+    def test_pull_request_is_linked_only_when_a_plain_web_url(self) -> None:
+        refused = (
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "http://user:secret@example.com/pull/1",
+            "https://example.com:notaport/",
+            "https://exa mple.com/",
+            "<b>12</b>",
+        )
+        for index, value in enumerate(refused):
+            self._record(f"BAD{index}", pr=value)
+
+        section = self._page()
+
+        self.assertNotIn("<a ", section)
+        self.assertNotIn("<b>12</b>", section)
+
+        self._record("GOOD", pr="https://github.com/o/r/pull/7")
+        self.assertIn(
+            '<a href="https://github.com/o/r/pull/7">'
+            "https://github.com/o/r/pull/7</a>",
+            self._page(),
+        )
+
+    def test_quotes_in_an_accepted_pull_request_cannot_leave_the_href(self) -> None:
+        self._record("QUOTE", pr='https://a.example/"onmouseover="x\'y')
+
+        section = self._page()
+
+        self.assertIn(
+            '<a href="https://a.example/&quot;onmouseover=&quot;x&#x27;y">', section
+        )
+        self.assertNotIn('"onmouseover="', section)
+
+    def test_malformed_records_do_not_break_the_page(self) -> None:
+        self._record(
+            "SURROGATE",
+            pr="https://a.example/\ud800",
+            session_transcript="\udfff",
+        )
+        self._record("SURROGATE_ID", execution_id="\ud800")
+
+        section = self._page()
+
+        section.encode("utf-8")
+        self.assertIn("<code>SURROGATE</code>", section)
+
+    def test_records_are_selected_by_the_three_membership_rules(self) -> None:
+        # (a) work_item; (b) instruction_source file name, even though the
+        # path says proposed/ while the item has since moved; (c) one rerun_of.
+        self._record("BY_WORK_ITEM")
+        self._record(
+            "BY_SOURCE",
+            work_item="AD_HOC",
+            instruction_source="project/work_items/proposed/WI-A.md",
+        )
+        self._record("LINKED_TO_A", work_item="AD_HOC", rerun_of="BY_WORK_ITEM")
+        self._record("LINKED_TO_B", work_item="AD_HOC", rerun_of="BY_SOURCE")
+        self._record("TWO_HOPS", work_item="AD_HOC", rerun_of="LINKED_TO_B")
+        self._record("OTHER_ITEM", work_item="WI-AB")
+        self._record(
+            "OTHER_SOURCE",
+            work_item="AD_HOC",
+            instruction_source="project/work_items/proposed/WI-AB.md",
+        )
+
+        section = self._page()
+
+        for name in ("BY_WORK_ITEM", "BY_SOURCE", "LINKED_TO_A", "LINKED_TO_B"):
+            self.assertIn(f"<code>{name}</code>", section)
+        for name in ("TWO_HOPS", "OTHER_ITEM", "OTHER_SOURCE"):
+            self.assertNotIn(f"<code>{name}</code>", section)
+
+    def test_records_keep_the_page_security_headers(self) -> None:
+        self._record("R", session_transcript=f"claude-app:{_CLAUDE_UUID}")
+        config = serve.ServeConfig(port=0, project_root=self.root)
+        httpd = serve.create_http_server(config)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        host, port = httpd.server_address[:2]
+
+        url = f"http://{host}:{port}/project/main/work-items/WI-A"
+        with urllib.request.urlopen(url, timeout=5) as response:
+            headers = response.headers
+            body = response.read().decode("utf-8")
+
+        self.assertIn("claude://claude.ai/epitaxy/", body)
+        self.assertEqual(headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(
+            headers.get("Content-Security-Policy"),
+            "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
+            "font-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'none'",
+        )
+
+
 def _write_local_meta_workspace(root: pathlib.Path) -> None:
     _write(
         root / ".lrh" / "config.toml",

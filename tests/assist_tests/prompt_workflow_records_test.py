@@ -169,5 +169,57 @@ class PromptWorkflowRecordsTest(unittest.TestCase):
         self.assertEqual(result.exit_code, 2)
 
 
+class WorkItemRecordsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = pathlib.Path(temp.name)
+
+    def _record(self, name: str, **fields: str) -> None:
+        values = {"execution_id": name, "work_item": "AD_HOC"}
+        values.update(fields)
+        directory = self.root / "project" / "executions" / "AD_HOC"
+        directory.mkdir(parents=True, exist_ok=True)
+        lines = "".join(f"{key}: '{value}'\n" for key, value in values.items())
+        (directory / f"{name}.md").write_text(f"---\n{lines}---\n", encoding="utf-8")
+
+    def _names(self, records) -> list[str]:
+        return [record.execution_id for record in records]
+
+    def test_contains_parses_only_files_holding_the_text(self) -> None:
+        self._record("ONE", work_item="WI-X")
+        self._record("TWO", work_item="WI-Y")
+        load = prompt_workflow_records.load_execution_records
+
+        self.assertEqual(self._names(load(self.root)), ["ONE", "TWO"])
+        self.assertEqual(self._names(load(self.root, contains=("WI-Y",))), ["TWO"])
+        self.assertEqual(load(self.root, contains=()), [])
+
+    def test_with_reruns_of_requires_contains(self) -> None:
+        with self.assertRaises(ValueError):
+            prompt_workflow_records.load_execution_records(
+                self.root, with_reruns_of=lambda record: True
+            )
+
+    def test_work_item_records_are_oldest_first_across_time_zones(self) -> None:
+        self._record("LATER", work_item="WI-X", created_at="2026-01-01T12:00:00+00:00")
+        self._record(
+            "EARLIER", work_item="WI-X", created_at="2026-01-01T13:00:00+05:00"
+        )
+        self._record("UNDATED", work_item="WI-X")
+
+        records = prompt_workflow_records.load_work_item_records(self.root, "WI-X")
+
+        self.assertEqual(self._names(records), ["UNDATED", "EARLIER", "LATER"])
+
+    def test_linked_record_need_not_mention_the_work_item(self) -> None:
+        self._record("PRIMARY", work_item="WI-X")
+        self._record("REVIEW_PASS", rerun_of="PRIMARY")
+
+        records = prompt_workflow_records.load_work_item_records(self.root, "WI-X")
+
+        self.assertEqual(sorted(self._names(records)), ["PRIMARY", "REVIEW_PASS"])
+
+
 if __name__ == "__main__":
     unittest.main()

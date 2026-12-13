@@ -458,6 +458,61 @@ class TestManualOnlySkills(_SkillTreeMixin, unittest.TestCase):
         )
         report = exporter.export_skills(out_dir=self._make_out(), source=source)
         self.assertEqual(report.results[0].status, exporter.ExportStatus.FAILED)
+        errors = " ".join(report.results[0].errors)
+        self.assertIn("must be a mapping", errors)
+        self.assertIn("remove the key", errors)
+
+    def test_null_policy_fails_safe(self) -> None:
+        for openai_yaml in (
+            "policy:\n",
+            "policy: ~\n",
+            "policy:\n  # allow_implicit_invocation: false\n",
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                source = self._make_source()
+                self._write_skill(
+                    source,
+                    "null-policy",
+                    extra_files={"agents/openai.yaml": openai_yaml},
+                )
+                report = exporter.export_skills(out_dir=self._make_out(), source=source)
+                result = self._result(report, "null-policy")
+                self.assertEqual(result.status, exporter.ExportStatus.FAILED)
+                errors = " ".join(result.errors)
+                self.assertIn("must be a mapping", errors)
+                self.assertIn("remove the key", errors)
+
+    def test_valid_claude_marker_does_not_hide_null_policy(self) -> None:
+        source = self._make_source()
+        self._write_skill(
+            source,
+            "both-markers",
+            skill_md=(
+                "---\nname: both-markers\ndescription: Q.\n"
+                "disable-model-invocation: true\n---\nB\n"
+            ),
+            extra_files={"agents/openai.yaml": "policy:\n"},
+        )
+        report = exporter.export_skills(
+            out_dir=self._make_out(), source=source, skill_names=["both-markers"]
+        )
+        result = self._result(report, "both-markers")
+        self.assertEqual(result.status, exporter.ExportStatus.FAILED)
+        self.assertIn("must be a mapping", " ".join(result.errors))
+
+    def test_absent_or_empty_policy_is_not_manual_only(self) -> None:
+        for openai_yaml in ("interface:\n  display_name: X\n", "policy: {}\n"):
+            with self.subTest(openai_yaml=openai_yaml):
+                source = self._make_source()
+                self._write_skill(
+                    source,
+                    "no-policy",
+                    extra_files={"agents/openai.yaml": openai_yaml},
+                )
+                report = exporter.export_skills(out_dir=self._make_out(), source=source)
+                self.assertEqual(
+                    report.results[0].status, exporter.ExportStatus.EXPORTED
+                )
 
 
 class TestWhenToUse(_SkillTreeMixin, unittest.TestCase):
@@ -1173,6 +1228,21 @@ class TestClaudePluginExport(_SkillTreeMixin, unittest.TestCase):
         self.assertIn("not included in the plugin", notice.message)
         self.assertIn("`examples`", notice.message)
         self.assertNotIn("agents", notice.message)
+
+    def test_null_codex_policy_does_not_fail_plugin_export(self) -> None:
+        # The plugin target excludes agents/ and never reads the Codex policy.
+        source = self._make_source()
+        self._write_skill(
+            source, "alpha", extra_files={"agents/openai.yaml": "policy:\n"}
+        )
+        out = self._make_out()
+
+        report = self._export(source, out)
+
+        self.assertEqual(
+            self._result(report, "alpha").status, exporter.ExportStatus.EXPORTED
+        )
+        self.assertEqual(self._plugin_skills(out), ["alpha"])
 
     def test_export_is_deterministic_and_matches_in_memory_render(self) -> None:
         source = self._make_source()

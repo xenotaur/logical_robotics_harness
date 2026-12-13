@@ -39,7 +39,7 @@ required_evidence:
   - lrh_validate
 artifacts_expected:
   - "project/design/open_prerequisite_closing_questions.md (the decision matrix, committed 2026-12-13 before any implementation commit; updated as the first implementation commit only if the re-check changes the choice -- never in the /lrh-implement Step 9 execution record, which postdates the implementation commit)"
-  - AGENTS.md and/or new src/lrh/*.py CLI module, depending on which option the matrix selects
+  - "the report steps named in acceptance (inline rule, option A); AGENTS.md or a new src/lrh/*.py CLI module only if the re-check changes the choice"
   - src/lrh/skills/lrh-work-item/SKILL.md
   - src/lrh/skills/lrh-proposal/SKILL.md
   - src/lrh/skills/lrh-workstream/SKILL.md
@@ -57,12 +57,13 @@ artifacts_expected:
 Fixes a recurring, user-flagged reporting failure: an agent names a work
 item's, proposal's, or workstream's downstream implementation action
 (`/lrh-implement`, `/lrh-execute`, etc.) as a "next step" while that
-item's own filing PR is still open and unmerged. Unlike a prior draft of
-this work item, this one does **not** pre-select the fix. Its first
-deliverable is a fresh, repo-grounded decision matrix across all
-candidate fixes -- explicitly including a mechanical CLI-computed
-next-step option, not just a documentation-level rule -- with
-implementation following whichever option that matrix selects.
+item's own filing PR is still open and unmerged. Its first deliverable is
+a repo-grounded decision matrix across all candidate fixes -- explicitly
+including a mechanical CLI-computed next-step option, not just a
+documentation-level rule -- with implementation following whichever option
+that matrix selects. Since 2026-12-13 that matrix exists (see below) and
+records the maintainer's choice; the executing session re-checks it rather
+than starting from nothing.
 
 **Widened 2026-12-13.** The failure is wider than an unmerged filing PR. On
 2026-12-12 a session landed the filing PR for `WI-LRH-STEWARD-SCAN` (#903),
@@ -96,7 +97,7 @@ rechecked 2026-12-13) have the identical
 `/lrh-work-item`. `/lrh-work-remains` -- whose entire purpose is
 preventing exactly this class of conversational-recall drift -- has the
 same gap in its own Step 4 ("state the single most logical next step",
-`src/lrh/skills/lrh-work-remains/SKILL.md:92-96`), with no rule
+`src/lrh/skills/lrh-work-remains/SKILL.md:117-121`), with no rule
 connecting checklist item 5 ("Open PRs not yet merged") to item 14 ("Open
 work items") when both are true for the same item
 (`src/lrh/skills/lrh-work-remains/references/remains-checklist.md:9-25`).
@@ -202,7 +203,7 @@ filing so the gap isn't lost if this WI isn't picked up immediately.
    **not** in the
    `/lrh-implement` Step 9 execution record. That record is created only
    after Step 8's implementation commit
-   (`src/lrh/skills/lrh-implement/SKILL.md:293-326`), so it cannot
+   (`src/lrh/skills/lrh-implement/SKILL.md:318-330`), so it cannot
    satisfy a before-any-implementation-commit requirement; an executor
    who chose it as the location would have to depart from the standard
    `/lrh-implement` workflow to comply.
@@ -232,6 +233,14 @@ filing so the gap isn't lost if this WI isn't picked up immediately.
   is chosen.
 - PR #602 is read and explicitly accounted for in that matrix.
 - The chosen option is implemented and fixes the described failure mode.
+- The rule covers any open prerequisite: an unlanded PR (filing or
+  reopening), a work item marked `blocked: true` or a decision the report
+  names as open, and an unresolved `depends_on`.
+- The rule covers the closing question itself (the desktop next-step box,
+  `AskUserQuestion`, or a closing question in text), and says to decide the
+  open items before setting the question.
+- The rule appears inline at every report step it governs, with canonical
+  text in `src/lrh/skills/_shared/lifecycle-chain.md`.
 - `lrh validate` reports 0 errors.
 
 ## Validation

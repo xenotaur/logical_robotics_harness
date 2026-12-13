@@ -63,7 +63,7 @@ Three layers:
 
 | Option | Pros | Cons |
 | --- | --- | --- |
-| **(a) Allow `blocked: true` + required `blocked_reason` on proposed** (chosen) | Readiness, serve (`serve.py:2511-2515`) and snapshot already read the flag; validation already requires the reason (`work_item_policy.py:148-155`); smallest change | One free-text reason; loses the "don't park proposed work as blocked" intent (the reason is still mandatory) |
+| **(a) Allow `blocked: true` + required `blocked_reason` on proposed** (chosen) | Readiness, serve (`serve.py:2511-2515`) and the dashboard count already read the flag; validation already requires the reason (`work_item_policy.py:148-155`); smallest change | One free-text reason; loses the "don't park proposed work as blocked" intent (the reason is still mandatory) |
 | (b) New `open_decisions:` list | Structured; several decisions | New field in validator, loader, models, planning tree, readiness |
 | (c) New `on_hold` status | Keeps `blocked` strictly for active work | New bucket, transitions, every status consumer |
 

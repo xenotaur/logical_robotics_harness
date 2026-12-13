@@ -32,7 +32,7 @@ acceptance:
   - A proposed work item can express that it must not be started, and evaluate_prompt_readiness reports it as not prompt-ready
   - A work item can express a blocker that is not a work item -- a decision record, an external event, or a proposal -- without abusing blocked_by
   - lrh validate accepts the new expression and still rejects genuinely malformed blocked state
-  - WI-LRH-CHAIN-DEFAULTS-INCREMENT-3 is migrated from its prose banner to the new mechanism and reports prompt_ready no
+  - "A synthetic proposed work item blocked on an open decision (a test fixture) validates and reports prompt_ready no; no real work item is marked blocked by this item without its owner's approval"
   - Existing work items are unaffected -- no currently-valid item becomes invalid, and no unblocked item becomes blocked
   - New and changed Python carries unit tests covering the proposed, active, and non-work-item-blocker cases
   - "A proposed work item with blocked: true and a blocked_reason naming an open decision passes lrh validate and reports prompt_ready no, with the reason in its blocking reasons"
@@ -46,7 +46,6 @@ artifacts_expected:
   - src/lrh/control/work_item_policy.py
   - src/lrh/assist/work_item_prompt_core.py
   - src/lrh/control/validator.py
-  - project/work_items/proposed/WI-LRH-CHAIN-DEFAULTS-INCREMENT-3.md
   - project/design/design.md
   - src/lrh/skills/lrh-work-item/references/work-item-schema.md
 ---
@@ -70,7 +69,7 @@ Three rules interact to close off the state:
    'active'") otherwise. A `proposed` item therefore cannot be marked blocked at
    all.
 2. **`blocked_by:` accepts only work-item IDs.**
-   `src/lrh/control/validator.py:1502-1509` validates it against
+   `src/lrh/control/validator.py:1595-1603` validates it against
    `set(work_item_map)`, emitting `UNKNOWN_BLOCKER` for anything else. A blocker
    that is a decision record, a design proposal, or an external event has no
    field.
@@ -81,6 +80,12 @@ Three rules interact to close off the state:
    item reports `prompt_ready: yes`.
 
 ### The live instance that surfaced it
+
+**Update 2026-12-13:** this instance is gone. `WI-LRH-CHAIN-DEFAULTS-INCREMENT-3`
+was resolved on 2026-08-23 (PR #623) and now lives in
+`project/work_items/resolved/`, so it cannot be migrated: blocking a terminal
+item stays invalid (Required Change 3). The record below is kept as the history
+of how the gap was found; the acceptance now uses a synthetic fixture.
 
 `WI-LRH-CHAIN-DEFAULTS-INCREMENT-3` must not start until the DEC record from
 `WS-INVOCATION-AND-GATE-RESET` Stage 3 narrows `PROP-LRH-CHAIN-DEFAULTS`
@@ -110,8 +115,11 @@ depends on this item.
 Rule 1 plausibly exists to stop `blocked` being used as a backlog-parking
 mechanism — an item nobody has started is not "blocked", it is merely proposed.
 Rule 2 keeps `blocked_by:` a resolvable graph edge rather than free text. The
-defect is emergent from their combination, so the fix should preserve both
-intents rather than simply relaxing either.
+defect is emergent from their combination. This item's first draft preferred
+preserving both intents; the 2026-12-13 decision (Required Change 1) relaxes
+rule 1 instead and keeps its intent partly: a mandatory `blocked_reason` still
+stops silent parking, and blocking stays invalid on terminal statuses. Rule 2
+is unchanged.
 
 ### Prior Art Check
 
@@ -152,7 +160,11 @@ gate.
 1. Implement the chosen representation. **Decided 2026-12-13 (maintainer):
    relax rule 1** -- permit `blocked: true` on `proposed` items, keeping the
    mandatory non-empty `blocked_reason`. Readiness, the serve page and the
-   snapshot already read the flag, so no consumer changes meaning. The
+   dashboard count already read the flag for any status, so no consumer
+   changes meaning. (The snapshot's readiness hint reads it only for active
+   leaves, `src/lrh/assist/snapshot_cli.py:329` via
+   `src/lrh/control/planning_tree.py:510`, so a blocked proposed item does not
+   appear there; that is acceptable, not a regression.) The
    decision record, with pros and cons, is
    `project/design/open_prerequisite_closing_questions.md` (D1). The three
    candidates considered:
@@ -172,14 +184,15 @@ gate.
    `blocked: true` on a terminal status (`resolved`, `abandoned`). With option
    (a) the blocker is free text, so there is no artifact reference to
    validate.
-3a. Update the docs that state the active-only rule:
+4. Update the docs that state the active-only rule:
    `project/design/design.md:561` (invariant 3) and
    `src/lrh/skills/lrh-work-item/references/work-item-schema.md:27` and
    `:132-136`, then re-render the installed copies.
-4. Migrate `WI-LRH-CHAIN-DEFAULTS-INCREMENT-3` from its prose banner to the new
-   mechanism, and delete the banner.
 5. Add unit tests covering: proposed-and-blocked, active-and-blocked,
-   blocked-by-a-decision-record, and the negative cases that must still fail.
+   blocked-by-a-decision-record (a synthetic fixture), and the negative cases
+   that must still fail (no reason, reason without the flag, a terminal
+   status). Do not mark any real work item blocked without its owner's
+   approval.
 
 ## Non-Goals
 
@@ -201,8 +214,8 @@ gate.
   proposal, or external event — without abusing `blocked_by:`.
 - `lrh validate` accepts the new expression and still rejects malformed blocked
   state.
-- `WI-LRH-CHAIN-DEFAULTS-INCREMENT-3` is migrated off its prose banner and
-  reports `prompt_ready: no`.
+- A synthetic proposed work item blocked on an open decision validates and
+  reports `prompt_ready: no`, with the reason in its blocking reasons.
 - No currently-valid work item becomes invalid; no unblocked item becomes
   blocked.
 - New and changed Python carries unit tests for the proposed, active, and
@@ -212,9 +225,9 @@ gate.
 ## Validation
 
 - `lrh validate`
-- `lrh work-items readiness WI-LRH-CHAIN-DEFAULTS-INCREMENT-3` reports `prompt_ready: no` with a reason naming the blocking artifact
+- The new unit tests show a synthetic blocked proposed item reporting `prompt_ready: no` with its `blocked_reason` in the blocking reasons
 - `scripts/test` (or the project's canonical Python test command) passes, including the new cases
-- Regression check: `lrh work-items readiness` across all existing proposed work items produces the same verdicts as before this change, except the one deliberately migrated
+- Regression check: `lrh work-items readiness` across all existing proposed work items produces the same verdicts as before this change
 
 ## Risk Notes
 

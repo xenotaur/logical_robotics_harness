@@ -28,7 +28,7 @@ forbidden_actions:
   - delete_branch
   - merge_pr
   - "change the blocked-state validation rules (WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS owns them)"
-  - "change closing-question wording in report steps (WI-SKILLS-LRH-NEXT-STEP-REPORTING owns it)"
+  - "change general closing-question wording in report steps (WI-SKILLS-LRH-NEXT-STEP-REPORTING owns it); the blocked-stop text in /lrh-execute Step 6 is this item's"
   - "add or install a Claude Code hook"
 acceptance:
   - "Given a WI-ID whose file on origin/main is status: proposed with blocked: true, /lrh-execute Step 1 stops after the availability check and before readiness, prompt minting or Step 2, and reports Immediate next action (settle the blocked_reason and clear the flag), Why (the WI is blocked, quoting blocked_reason) and After that (re-run /lrh-execute <WI-ID>, not actionable yet)"
@@ -115,7 +115,9 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
 ## Scope
 
 - `/lrh-execute` Step 1 (WI-ID and WS-ID paths), Step 5 journal variant,
-  Step 6 report, and `references/creation-pr-check.md`.
+  Step 6 report (only the blocked-stop text: a Step 1 blocked stop reports
+  its stop report and nothing else, like the open-PR stop), and
+  `references/creation-pr-check.md`.
 - The flag-writing rule in `/lrh-work-item` (Step 2 interview, Step 7 write),
   `/lrh-closeout` (plan, confirm gate, commit, and the decision matrix in
   `references/closeout-workflow.md`) and `/lrh-land`'s inlined closeout.
@@ -160,7 +162,8 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
 ## Non-Goals
 
 - Does not change validation of the blocked state.
-- Does not change the wording of closing questions or next-step reports.
+- Does not change general closing-question or next-step wording; in
+  `/lrh-execute` Step 6 it adds only the blocked-stop text.
 - Does not add a hook.
 - Does not stop on other `prompt_ready: no` reasons; they stay Step 2 gate
   warnings.

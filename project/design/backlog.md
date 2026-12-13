@@ -1954,21 +1954,18 @@ documents three prior failed attempts at a similar WI/slug-matching
 problem before a working algorithm landed, so expect the same difficulty
 here.
 
-**Status:** Tracked as `WI-EXECUTE-EARLY-CREATION-PR-CHECK` (proposed);
-not yet implemented. Discovered during this entry's own PR landing (a
-rebase conflict against a separately-landed backlog entry) to be adjacent
-to, but not a duplicate of, "Agents suggesting premature WI/proposal/
-workstream implementation" (above, earlier in this file): that entry
-fixes the *reporting/suggestion* layer (don't even suggest
-`/lrh-implement` while the filing PR is open), while this one adds an
-*enforcement* check inside `/lrh-execute` itself (stop cheaply if the
-suggestion is followed anyway). Both are worth landing; neither supersedes
-the other.
+**Status:** Resolved — 2026-08-29. `WI-EXECUTE-EARLY-CREATION-PR-CHECK` added
+the check to `/lrh-execute` Step 1 (PR #651, commit `e540c888`): a hard stop
+for a direct `WI-ID`, and skip-and-continue for a `WS-ID` candidate. PR #697
+then moved the `git fetch` above both branches, so the `WS-ID` path no longer
+reads a stale `origin/main`. This is the *enforcement* layer only. The
+*reporting/suggestion* layer is tracked separately in "Agents suggesting
+premature WI/proposal/workstream implementation", earlier in this file.
 
 **Related:** `src/lrh/skills/lrh-execute/SKILL.md` Step 1;
 `src/lrh/skills/lrh-implement/SKILL.md` Step 5;
 `src/lrh/skills/lrh-land/references/land-workflow.md` (provenance-check
-algorithm); `project/work_items/proposed/WI-EXECUTE-EARLY-CREATION-PR-CHECK.md`;
+algorithm); `project/work_items/resolved/WI-EXECUTE-EARLY-CREATION-PR-CHECK.md`;
 harness PR #602; `project/work_items/resolved/WI-PROJECT-SLUG-SYMLINK-RESOLUTION.md`;
 `WI-SKILLS-LRH-NEXT-STEP-REPORTING` (the adjacent reporting-layer entry,
 earlier in this file).

@@ -2,14 +2,14 @@
 execution_id: 2026_08_08_05_10_18_WI_CLOSEOUT_EXPORT_SCOPE
 prompt_id: PROMPT(AD_HOC:WI_CLOSEOUT_EXPORT_SCOPE)[2026-08-08T05:08:57+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/519
-commit: 
+commit: 9bef1d5318b67eb114fd4b377ef91fd6d69c9785
 created_at: 2026-08-08T05:10:18+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CLOSEOUT-EXPORT-SCOPE.md
-session_transcript: pending
+session_transcript: claude-app:423f0b9e-7ce7-4649-b101-63f539975e37
 ---
 
 # Summary

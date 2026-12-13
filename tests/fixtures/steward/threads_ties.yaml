@@ -1,0 +1,28 @@
+# Synthetic thread map where every rule can tie.
+threads:
+  - id: north
+    title: North project
+    match:
+      repos: [example-org/shared]
+      work_items: [WI-SHARED]
+      workstreams: [WS-SHARED]
+      pr_authors: [shared-bot]
+      sidebar_groups: [Shared group]
+  - id: north-api
+    title: North API
+    parent: north
+    match:
+      repos: [example-org/north-api]
+  - id: north-web
+    title: North web
+    parent: north
+    match:
+      repos: [example-org/north-api]
+  - id: south
+    title: South project
+    match:
+      repos: [example-org/shared]
+      work_items: [WI-SHARED]
+      workstreams: [WS-SHARED]
+      pr_authors: [Shared-Bot]
+      sidebar_groups: [Shared group, South only]

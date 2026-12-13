@@ -726,11 +726,16 @@ def _codex_manual_only(source_files: dict[str, bytes], errors: list[str]) -> boo
     if not isinstance(loaded, dict):
         errors.append(f"cannot read invocation policy from {_OPENAI_YAML}")
         return False
-    policy = loaded.get("policy")
-    if policy is not None and not isinstance(policy, dict):
-        errors.append(f"cannot read invocation policy from {_OPENAI_YAML}")
+    if "policy" not in loaded:
         return False
+    policy = loaded["policy"]
     if not isinstance(policy, dict):
+        # Includes a blank `policy:` (or one whose only child is commented
+        # out), which must not silently mean "no policy"; fail safe.
+        errors.append(
+            f"policy in {_OPENAI_YAML} must be a mapping; remove the key to"
+            " declare no policy"
+        )
         return False
     allow_implicit = policy.get("allow_implicit_invocation")
     if "allow_implicit_invocation" in policy and not isinstance(allow_implicit, bool):

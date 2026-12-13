@@ -233,7 +233,8 @@ well.
   `convert-codex-file` as interchangeable precedents for the new Jules
   ingestion module; they are not — only the former matches this item's
   archival-bookkeeping purpose (see Required Change #2's note). Separately,
-  that proposal leaves open whether its proposed Family 2 "Archive
-  Ingestion Record" contract gets built before or after this item starts;
-  if still undecided when implementation begins, check its Open Questions
-  section and coordinate rather than assuming either answer.
+  that proposal defers its Family 2 "Archive Ingestion Record" contract
+  until the Jules zip format is reverse-engineered (decided 2026-12-13).
+  Expect it not to exist when this item starts: follow Required Change #5's
+  fallback, and record what the zip format shows so the contract can be
+  designed from it.

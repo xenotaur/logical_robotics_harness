@@ -18,6 +18,7 @@ related_workstreams:
   - WS-CROSS-REPO-CODE-HEALTH
 related_design:
   - project/design/proposals/proposed/invocation-and-gate-reset/00_proposal.md
+  - project/design/open_prerequisite_closing_questions.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -34,6 +35,8 @@ acceptance:
   - WI-LRH-CHAIN-DEFAULTS-INCREMENT-3 is migrated from its prose banner to the new mechanism and reports prompt_ready no
   - Existing work items are unaffected -- no currently-valid item becomes invalid, and no unblocked item becomes blocked
   - New and changed Python carries unit tests covering the proposed, active, and non-work-item-blocker cases
+  - "A proposed work item with blocked: true and a blocked_reason naming an open decision passes lrh validate and reports prompt_ready no, with the reason in its blocking reasons"
+  - "project/design/design.md invariant 3 is updated to match the relaxed rule"
   - lrh validate reports 0 errors
 required_evidence:
   - manual_review
@@ -44,6 +47,7 @@ artifacts_expected:
   - src/lrh/assist/work_item_prompt_core.py
   - src/lrh/control/validator.py
   - project/work_items/proposed/WI-LRH-CHAIN-DEFAULTS-INCREMENT-3.md
+  - project/design/design.md
 ---
 
 # Let a proposed work item express that it is blocked, and by a non-work-item artifact
@@ -90,6 +94,16 @@ This is not a documentation problem. `/lrh-execute` resolves "the next ready WI
 under a WS-ID", and `WS-LRH-CHAIN-DEFAULTS` owns that item, so the selection
 path leads directly to work its own Risk Notes forbid.
 
+### Second use: an open decision
+
+The same gap let a session offer `/lrh-execute WI-LRH-STEWARD-SCAN` on
+2026-12-12 while a decision about that item was still open: the decision lived
+only in chat and a closeout note, and the item said `blocked: false`. With rule
+1 relaxed, an open decision is recorded as `blocked: true` plus a
+`blocked_reason` that names it. Writing the flag from the skills, and making
+`/lrh-execute` stop on it, belong to `WI-EXECUTE-BLOCKED-WI-STOP`, which
+depends on this item.
+
 ### Why the existing rules are individually reasonable
 
 Rule 1 plausibly exists to stop `blocked` being used as a backlog-parking
@@ -134,8 +148,13 @@ gate.
 
 ## Required Changes
 
-1. Choose and implement a representation. Three candidates, to be decided during
-   design rather than pre-committed here:
+1. Implement the chosen representation. **Decided 2026-12-13 (maintainer):
+   relax rule 1** -- permit `blocked: true` on `proposed` items, keeping the
+   mandatory non-empty `blocked_reason`. Readiness, the serve page and the
+   snapshot already read the flag, so no consumer changes meaning. The
+   decision record, with pros and cons, is
+   `project/design/open_prerequisite_closing_questions.md` (D1). The three
+   candidates considered:
    - Relax rule 1 to permit `blocked: true` on `proposed` items, keeping the
      mandatory non-empty `blocked_reason` that already accompanies it.
    - Add a distinct field (e.g. `blocked_by_artifact:` or `depends_on_artifact:`)

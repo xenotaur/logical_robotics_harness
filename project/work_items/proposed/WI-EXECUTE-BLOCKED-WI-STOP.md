@@ -84,7 +84,7 @@ Three gaps let this through:
 2. Readiness already reports a blocked item as not ready
    (`src/lrh/assist/work_item_prompt_core.py:105-106`), but `/lrh-execute` given
    a WI-ID only carries "not prompt-ready" into the Step 2 gate as a warning
-   (`src/lrh/skills/lrh-execute/SKILL.md:186-190`). The Step 2 gate is one more
+   (`src/lrh/skills/lrh-execute/SKILL.md:187-190`). The Step 2 gate is one more
    click of the kind that failed.
 3. Nothing writes the flag. `/lrh-work-item` Step 7 always writes
    `blocked: false`; `/lrh-closeout` and `/lrh-land` record open decisions only

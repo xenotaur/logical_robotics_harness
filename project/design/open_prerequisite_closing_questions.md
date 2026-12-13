@@ -36,7 +36,7 @@ Earlier fixes (`WI-EXECUTE-EARLY-CREATION-PR-CHECK`,
 - Readiness already reports a blocked item as not ready
   (`src/lrh/assist/work_item_prompt_core.py:105-106`).
 - `/lrh-execute` given a WI-ID carries "not prompt-ready" into the Step 2 gate
-  as a warning; it does not stop (`src/lrh/skills/lrh-execute/SKILL.md:186-190`).
+  as a warning; it does not stop (`src/lrh/skills/lrh-execute/SKILL.md:187-190`).
 - `src/lrh/skills/_shared/` is not installed (`lifecycle-chain.md:157-160`), so
   a rule kept only there does not reach a running session.
 - Skill text and CLAUDE.md are context, not enforced configuration; specific
@@ -95,7 +95,7 @@ Owner: `WI-EXECUTE-BLOCKED-WI-STOP`.
 | Option | Pros | Cons |
 | --- | --- | --- |
 | **A. Inline rule at each report step, canonical text in `lifecycle-chain.md`** (chosen) | Reaches every backend: skills render to `.claude/`, `.agents/` and `.gemini/` (`lrh-create-skill/SKILL.md:8-9`); specific text at the moment of reporting, as `/lrh-execute` Step 6 already does for an open PR (`lrh-execute/SKILL.md:579-588`) | Advisory; must be copied inline because `_shared/` is not installed (`lifecycle-chain.md:157-160`) |
-| A2. One rule in `AGENTS.md`, cited from each report step | One place to edit | `AGENTS.md` is this repo's context only (skills install into other repos, `lrh-create-skill/SKILL.md:8-9`); installed skills run in other repos where it is absent; a citation is less specific than the rule at the step |
+| A2. One rule in `AGENTS.md`, cited from each report step | One place to edit | `AGENTS.md` is this repo's context only, while `lrh skills install --scope user` (the default unless repo config says otherwise) installs skills for every repository; installed skills run in other repos where it is absent; a citation is less specific than the rule at the step |
 | B. CLI next-action command (`lrh work-items next-action <WI>`) computing the next action from live state | Deterministic; one place; reusable by a hook and the steward; same style as `src/lrh/confirm_fixes_batch.py` and `src/lrh/gate_staleness.py` | New command; needs GitHub access for open-PR state (the exhaustive lookup in `lrh-execute/references/creation-pr-check.md:120-131`); readiness does not read `depends_on` today (`src/lrh/work_items/readiness.py:145-162`); skills must still call it and report it verbatim |
 | C. `PreToolUse` hook | Enforced; catches drift whatever skill ran (fires on `mcp__ccd_turn__wrap_up`, D5) | Claude only; catches only questions that name the WI; cannot see decisions that live only in chat |
 

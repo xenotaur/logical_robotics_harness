@@ -36,7 +36,7 @@ acceptance:
   - Existing work items are unaffected -- no currently-valid item becomes invalid, and no unblocked item becomes blocked
   - New and changed Python carries unit tests covering the proposed, active, and non-work-item-blocker cases
   - "A proposed work item with blocked: true and a blocked_reason naming an open decision passes lrh validate and reports prompt_ready no, with the reason in its blocking reasons"
-  - "project/design/design.md invariant 3 is updated to match the relaxed rule"
+  - "Every doc that states the active-only rule (design.md:546 and :561, repository_spec.md:73, work-item-schema.md:27, :124 and :132-136) is updated to match the relaxed rule"
   - lrh validate reports 0 errors
 required_evidence:
   - manual_review
@@ -47,6 +47,8 @@ artifacts_expected:
   - src/lrh/assist/work_item_prompt_core.py
   - src/lrh/control/validator.py
   - project/design/design.md
+  - project/design/repository_spec.md
+  - tests/control_tests/work_item_policy_test.py
   - src/lrh/skills/lrh-work-item/references/work-item-schema.md
 ---
 
@@ -147,8 +149,9 @@ is unchanged.
 The blocked-state representation for work items and the readiness evaluation
 that consumes it: `work_item_policy.py`'s validation rule,
 `validator.py`'s `blocked_by` relation check, and
-`work_item_prompt_core.py`'s `evaluate_prompt_readiness`. Plus migrating the one
-known instance off its prose banner.
+`work_item_prompt_core.py`'s `evaluate_prompt_readiness`, and the docs that
+state the active-only rule. No real work item is migrated: the instance that
+surfaced the gap is resolved (see the 2026-12-13 update above).
 
 Out of scope: `/lrh-execute`'s selection algorithm itself (it should simply
 respect whatever readiness reports), and the separate `execution_ready`
@@ -184,10 +187,13 @@ gate.
    `blocked: true` on a terminal status (`resolved`, `abandoned`). With option
    (a) the blocker is free text, so there is no artifact reference to
    validate.
-4. Update the docs that state the active-only rule:
-   `project/design/design.md:561` (invariant 3) and
-   `src/lrh/skills/lrh-work-item/references/work-item-schema.md:27` and
-   `:132-136`, then re-render the installed copies.
+4. Update every doc that states the active-only rule:
+   `project/design/design.md:546` and `:561` (invariant 3),
+   `project/design/repository_spec.md:73`, and
+   `src/lrh/skills/lrh-work-item/references/work-item-schema.md:27`, `:124`
+   and `:132-136`; then re-render the installed copies. Update
+   `tests/control_tests/work_item_policy_test.py`, which asserts
+   `WORK_ITEM_BLOCKED_STATUS_INVALID` for a proposed item.
 5. Add unit tests covering: proposed-and-blocked, active-and-blocked,
    blocked-by-a-decision-record (a synthetic fixture), and the negative cases
    that must still fail (no reason, reason without the flag, a terminal
@@ -234,8 +240,9 @@ gate.
 The main risk is scope creep into a general cross-artifact dependency graph.
 `blocked_by:` is deliberately a resolvable edge between work items; widening it
 to arbitrary artifacts could turn readiness into a graph traversal with cycle
-and staleness concerns it does not currently have. Prefer the narrowest
-representation that makes the one real case expressible.
+and staleness concerns it does not currently have. The chosen representation
+(free-text `blocked_reason`, Required Change 1) is the narrowest one; keep it
+that way.
 
 **Second, and the larger risk: `blocked` is read through at least five
 independent sites, only one of which uses the typed model.** A change to its
@@ -257,6 +264,6 @@ The practical consequence: validation, readiness, the planning tree, and the
 dashboard each derive this flag separately. Introducing a new representation
 that only some of them understand would produce an item that reads blocked in
 one surface and ready in another — a worse failure than the current one, which
-is at least consistent. Enumerate every consumer before choosing a
-representation, and treat this table as a starting point rather than proof of
-completeness.
+is at least consistent. The chosen option changes no consumer's meaning,
+but enumerate every consumer before implementing it, and treat this table as
+a starting point rather than proof of completeness.

@@ -41,6 +41,7 @@ artifacts_expected:
   - "project/design/open_prerequisite_closing_questions.md (the decision matrix, committed 2026-12-13 before any implementation commit; updated as the first implementation commit only if the re-check changes the choice -- never in the /lrh-implement Step 9 execution record, which postdates the implementation commit)"
   - "the report steps named in acceptance (inline rule, option A); AGENTS.md or a new src/lrh/*.py CLI module only if the re-check changes the choice"
   - src/lrh/skills/lrh-work-item/SKILL.md
+  - src/lrh/skills/lrh-work-item/references/lrh-work-item-workflow.md
   - src/lrh/skills/lrh-proposal/SKILL.md
   - src/lrh/skills/lrh-workstream/SKILL.md
   - src/lrh/skills/lrh-work-remains/SKILL.md
@@ -160,9 +161,11 @@ filing so the gap isn't lost if this WI isn't picked up immediately.
 
 ## Scope
 
-- Produce a decision matrix, grounded in actual repo state with
-  `file:line` citations (or reputable external sources where the
-  question isn't repo-specific), covering at minimum:
+- Re-check the decision matrix in
+  `project/design/open_prerequisite_closing_questions.md` (D4) against
+  current `main`, grounded in actual repo state with `file:line` citations
+  (or reputable external sources where the question isn't repo-specific). It
+  must keep covering at minimum:
   - A documentation-only fix: a rule in `AGENTS.md` (matching its
     existing convention of centralizing cross-cutting policy, e.g. its
     "Pull requests and merge authority" section at `AGENTS.md:142-155`),
@@ -183,7 +186,11 @@ filing so the gap isn't lost if this WI isn't picked up immediately.
 - The widened sites: `/lrh-execute` Step 6, `/lrh-land` Step 8,
   `/lrh-closeout` Step 8 and the canonical text in
   `src/lrh/skills/_shared/lifecycle-chain.md` (not installed, so each site
-  also carries the rule inline).
+  also carries the rule inline). `/lrh-work-item`'s next steps live in
+  `references/lrh-work-item-workflow.md:99` ("Suggested next steps after
+  skill completes"). Also correct `lifecycle-chain.md:145-146`, which still
+  names Step 9 for `/lrh-proposal` and `/lrh-workstream` (their report step is
+  Step 11).
 - Implement whichever option the matrix selects, including mirroring any
   skill-text changes to `.claude/`, `.agents/` (installer), `.gemini/`
   (installer) per the established mirroring convention.
@@ -252,11 +259,10 @@ filing so the gap isn't lost if this WI isn't picked up immediately.
 
 ## Risk Notes
 
-The main risk is treating this WI's own Non-Goals/Scope as pre-deciding
-the outcome a second time -- the whole point of this version is that the
-executing session re-derives the decision from repo-grounded first
-principles rather than inheriting a prior conversation's conclusion
-un-examined. If the executing session finds itself skipping straight to
+The main risk is inheriting the recorded choice un-examined: the
+executing session re-checks D4 against current `main` from repo-grounded
+first principles rather than treating the 2026-12-13 decision as settled
+because it is written down. If the executing session finds itself skipping straight to
 implementing the inline-rule option without re-checking the design note's
 evaluation of the CLI-computed alternative (D4, option B), that is a sign this WI's own instructions were
 not followed.

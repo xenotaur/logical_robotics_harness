@@ -673,7 +673,9 @@ steps and execute them in the current session).
   The note's session is the one writing it now, which need not be the
   primary record's: resolve it separately (the same resolver as Step 3, for
   the current session and backend) and match it to `--agent`. Do not reuse
-  the Step 3 value.
+  the Step 3 value. Because this is the session writing the note, do not ask
+  closeout's confirm-before-storing question; that would add a second live
+  ask. If the resolver fails, pass `pending`.
 
   ```bash
   lrh prompt check-execution --slug <primary-slug>-closeout-note \
@@ -694,8 +696,18 @@ steps and execute them in the current session).
     --project-root .
   ```
 
-  Then write the CHAIN-NOTE in the new record's `# Result` section, before
-  the validation and commit steps.
+  Act on the `check-execution` result before running the other two commands:
+
+  - Exit `0`: create the note.
+  - Exit `1` (a blocking match): if the matched record's `pr:` is this PR, an
+    earlier interrupted closeout already made the note, so finish and reuse
+    that file instead of creating another. Otherwise stop and report.
+  - Any other exit: the check did not run. Stop and report.
+
+  Then, before the validation and commit steps, replace every `TODO` in the
+  note: put the CHAIN-NOTE in `# Result`, and fill `# Summary`,
+  `# Validation`, and `# Follow-up`, since the record is committed as
+  `landed`.
 - **No primary (backfill path)** — place CHAIN-NOTE in the backfill record
   created above, in its `# Result` section.
 

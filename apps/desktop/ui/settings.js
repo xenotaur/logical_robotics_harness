@@ -23,7 +23,8 @@ function overrideWarning(view) {
         "Save replaces it."
       : "There is no saved configuration file yet.";
   const unapplied = view.config
-    ? " The browser choice and appearance shown are not in effect until you Save."
+    ? " A session started under an override does not apply your saved browser " +
+      "choice and appearance until you Save."
     : "";
   return (
     `${values} The LRH_CONSOLE_* settings still control this session's program ` +

@@ -36,6 +36,8 @@ acceptance:
   - "For a WS-ID, a blocked candidate is skipped as ineligible with its reason recorded, and the no-ready-WI report lists it with its blocked_reason"
   - "When /lrh-closeout, or /lrh-land's inlined closeout, records a decision as still open for a proposed work item, it sets blocked: true and a blocked_reason naming the decision on that work item in the same closeout commit, and shows that edit in its confirm-gate plan"
   - "/lrh-work-item files a work item with blocked: true and a blocked_reason when the interview leaves a decision open, instead of always writing blocked: false"
+  - "Writers preserve existing blockers: a new open decision is added to an existing blocked_reason rather than replacing it; settling one decision removes only that item from blocked_reason; blocked returns to false (and blocked_reason to null) only when the last open blocker is settled"
+  - "lrh-closeout/references/closeout-workflow.md's decision matrix has an explicit row for this edit: when a closeout (including one under an AD_HOC record) records an open decision for a proposed work item, it names that work item, marks it blocked and leaves it proposed -- it never resolves it"
   - "A packaging test (alongside tests/packaging_tests/skills_execute_prereq_stop_test.py) asserts the new stop text in the src, .claude and .agents copies of lrh-execute, and the flag-setting rule in lrh-closeout, lrh-land and lrh-work-item"
   - "scripts/format --check --diff, scripts/lint, scripts/test and lrh validate pass"
 required_evidence:
@@ -46,6 +48,7 @@ artifacts_expected:
   - src/lrh/skills/lrh-execute/SKILL.md
   - src/lrh/skills/lrh-execute/references/creation-pr-check.md
   - src/lrh/skills/lrh-closeout/SKILL.md
+  - src/lrh/skills/lrh-closeout/references/closeout-workflow.md
   - src/lrh/skills/lrh-land/SKILL.md
   - src/lrh/skills/lrh-work-item/SKILL.md
   - src/lrh/skills/lrh-work-item/references/work-item-schema.md
@@ -113,8 +116,8 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
 - `/lrh-execute` Step 1 (WI-ID and WS-ID paths), Step 5 journal variant,
   Step 6 report, and `references/creation-pr-check.md`.
 - The flag-writing rule in `/lrh-work-item` (Step 2 interview, Step 7 write),
-  `/lrh-closeout` (plan, confirm gate, commit) and `/lrh-land`'s inlined
-  closeout.
+  `/lrh-closeout` (plan, confirm gate, commit, and the decision matrix in
+  `references/closeout-workflow.md`) and `/lrh-land`'s inlined closeout.
 - Packaging tests for the new text in every install target.
 
 ## Required Changes
@@ -129,11 +132,21 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
 3. `/lrh-closeout` and `/lrh-land`: when the closeout note or report names a
    decision as open for a proposed WI, include "set `blocked: true` +
    `blocked_reason`" for that WI in the confirm-gate plan and the closeout
-   commit.
+   commit. Add an explicit row to the decision matrix in
+   `lrh-closeout/references/closeout-workflow.md`: today an `AD_HOC` record
+   limits closeout to execution-record updates (`:24`) and a discovered
+   proposed WI is resolved (`:25`), and planning PRs use `AD_HOC` records, so
+   neither row covers this edit. The new row names the affected WI, marks it
+   blocked and leaves it `proposed`.
 4. `/lrh-work-item`: ask whether any decision is still open; if so, write
-   `blocked: true` and the reason. Update the Quality Checklist and
+   `blocked: true` and the reason.
+5. Multiple blockers, in every writer above: add a new open decision to an
+   existing `blocked_reason` instead of replacing it; when one is settled,
+   remove only that item; clear `blocked` (and set `blocked_reason: null`)
+   only when the last one is settled. State this once in
+   `references/work-item-schema.md` and cite it from each writer. Update the Quality Checklist and
    `references/work-item-schema.md`.
-5. Re-render installed copies and add packaging tests.
+6. Re-render installed copies and add packaging tests.
 
 ## Non-Goals
 
@@ -152,6 +165,10 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
 - `/lrh-closeout` and `/lrh-land` set the flag in the closeout commit when they
   record an open decision, and show it at their confirm gate.
 - `/lrh-work-item` files an item with an open decision as blocked.
+- Writers preserve other blockers; the flag clears only when the last one is
+  settled.
+- `closeout-workflow.md` has an explicit row for marking a proposed WI
+  blocked without resolving it.
 - Packaging tests cover all install targets.
 - `scripts/format --check --diff`, `scripts/lint`, `scripts/test` and
   `lrh validate` pass.
@@ -171,5 +188,7 @@ Design and decision matrix: `project/design/open_prerequisite_closing_questions.
   exercised.
 - A closeout that marks a WI blocked writes to main directly (closeout commits
   do today). The confirm gate must show the edit so the user sees it.
-- Who clears the flag: whoever records the decision sets `blocked: false` and
-  `blocked_reason: null` in the same change.
+- A work item can carry more than one open blocker. Clearing the flag when
+  one decision is settled would re-enable execution while another remains,
+  so the flag clears only when the last listed blocker is settled; until
+  then `blocked_reason` is updated to list what is still open.

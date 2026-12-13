@@ -77,7 +77,12 @@ reasons stay Step 2 gate warnings. Owner: `WI-EXECUTE-BLOCKED-WI-STOP`.
 
 `/lrh-work-item` when filing with an open question; `/lrh-closeout` and
 `/lrh-land`'s closeout when their closeout note records an open decision (same
-commit, shown at the confirm gate). Whoever settles the decision clears it.
+commit, shown at the confirm gate). A work item can carry several open
+blockers: a writer adds to an existing `blocked_reason` rather than replacing
+it, settling one decision removes only that item, and `blocked` clears only
+when the last one is settled. Because planning PRs use `AD_HOC` records, the
+closeout decision matrix (`lrh-closeout/references/closeout-workflow.md`)
+gets an explicit row for marking a proposed WI blocked without resolving it.
 Owner: `WI-EXECUTE-BLOCKED-WI-STOP`.
 
 ### D4. Where the closing-question rule lives

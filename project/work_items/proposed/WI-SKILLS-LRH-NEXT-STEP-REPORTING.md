@@ -17,6 +17,7 @@ related_design:
   - project/design/open_prerequisite_closing_questions.md
 depends_on:
   - WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS
+  - WI-EXECUTE-BLOCKED-WI-STOP
 blocked_by: []
 expected_actions:
   - edit_file

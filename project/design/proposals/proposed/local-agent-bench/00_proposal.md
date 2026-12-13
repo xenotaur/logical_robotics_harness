@@ -4,7 +4,7 @@ type: "design_proposal"
 title: "Local-agent bench: T1 toys with a browser UI and follow-up chat"
 status: "proposed"
 created_on: "2026-10-12"
-updated_on: "2026-10-12"
+updated_on: "2026-12-13"
 implementation_status: "not_started"
 implemented_by: []
 supersedes: []
@@ -23,7 +23,7 @@ Give the owner a small local web UI, the **local-agent bench**, to run the T1
 `brief` toy on a work item and ask follow-up questions about the same sources.
 It runs as a separate, experimental loopback server with its own authentication,
 not as routes in `lrh serve`, and keeps T1's authority unchanged: no tools, no
-repository writes, local inference only. LRH Console work-item pages link to it.
+repository writes, local inference only. LRH Console work-item pages point to it.
 This proposal is design only. Implementation waits for the owner's next
 proceed/revise/stop decision on `WI-LOCAL-AGENT-001`, because the bench builds
 on the toys that item is evaluating.
@@ -101,21 +101,38 @@ The bench lives in a new sibling directory, `experimental/local_bench/`. It
 imports `experimental/local_agent/` modules and never edits them. It is named
 "bench" because serve already owns `/workbench`.
 
-### 2. Local-only authentication: Host allowlist, a secret pasted once, a same-site cookie
+### 2. Local-only authentication: Host allowlist and a per-launch secret sent as a header
 
 - **Bind and Host:** bind `127.0.0.1` on an ephemeral port by default. Reject
   any request whose `Host` header is not `127.0.0.1:<port>` or
   `localhost:<port>` with 403. This defends against DNS rebinding; the 2018
   Transmission RPC flaw (CVE-2018-5702) is the canonical loopback example.
+- **No cookie.** Browser cookies are scoped to a host, not a port (RFC 6265).
+  A cookie set by `127.0.0.1:<bench-port>` would also be sent to any other local
+  server on `127.0.0.1`, which could capture it and replay it with forged
+  headers. `SameSite=Strict` does not isolate loopback ports. The bench
+  therefore never uses cookies for authentication.
 - **Secret delivery:** generate a per-launch random secret and print it only on
-  the bench's terminal. The browser pastes it once into a form, and the bench
-  answers by setting an `HttpOnly; SameSite=Strict; Path=/` session cookie. The
-  secret never appears in a URL, server log, or record. That honors the console
-  rule and rules out Jupyter's `?token=` links.
-- **Request checks:** every POST requires the cookie, `Sec-Fetch-Site:
-  same-origin` (W3C Fetch Metadata), and an `Origin` that matches the bench
-  origin. These are the layered defenses recommended in OWASP's CSRF Prevention
-  Cheat Sheet. GET routes have no side effects.
+  the bench's terminal. The bench page asks for it once and keeps it in
+  `sessionStorage`. Web storage is scoped to the full origin, port included, so
+  no other localhost origin can read it, and it ends with the tab. The secret
+  never appears in a URL, server log, or record. That honors the console rule
+  and rules out Jupyter's `?token=` links.
+- **Request checks:** the bench's own script sends the secret in a custom
+  request header (for example `X-LRH-Bench-Secret`) on every API call, GET and
+  POST alike. Every API request also needs `Sec-Fetch-Site: same-origin` (W3C
+  Fetch Metadata); POSTs also need an `Origin` matching the bench origin. A
+  custom header cannot be added to a cross-site request without a CORS
+  preflight, and the bench answers none. These are the layered defenses in
+  OWASP's CSRF Prevention Cheat Sheet.
+- **Bootstrap:** `POST /auth/check` validates a pasted secret, with the same
+  Host, Origin and Fetch Metadata checks and a constant-time comparison. It
+  returns 204 or 403 and sets nothing. It is the only check a page makes before
+  storing the secret; there is no session state to create.
+- **Unauthenticated content:** none. The only unauthenticated responses are the
+  static page shell and its script and styles, which hold no repository content.
+  Work-item text, sources, and answers load only through authenticated API
+  calls.
 - **Page policy:** strict CSP (`default-src 'self'`, no inline script),
   `X-Frame-Options: DENY`, no CORS headers.
 
@@ -129,6 +146,8 @@ of remote or cloud-tagged models), no tools, no repository or project writes, an
 
 ### 4. Sessions with sources frozen at a commit; follow-ups append
 
+- `GET /wi/<ID>` serves the static page shell; its data comes from the
+  authenticated API below.
 - `POST /wi/<ID>/brief` starts a session. It builds the source block once from
   the commit at session start, runs `brief`, and returns a session id.
 - `POST /s/<sid>/ask` appends a turn. The prompt is the same system text and
@@ -152,11 +171,22 @@ prompt version (for example `bench_chat_v1`).
 ### 6. Console integration adds no authority
 
 When a bench URL is configured, work-item pages from
-`WI-LRH-CONSOLE-WORK-ITEM-BROWSER` show an "Open in local-agent bench" link to
-`/wi/<ID>`, which carries no secret. In LRH Console the main window hands this
-cross-origin link to Chrome (`apps/desktop/src-tauri/src/shell.rs:895-925`), so
-the bench runs in a browser tab. `_safe_capabilities` and the desktop capability
-files do not change.
+`WI-LRH-CONSOLE-WORK-ITEM-BROWSER` (landed in PR #851) point to `/wi/<ID>`. The
+pointer carries no secret.
+
+- **In a browser** (`lrh serve` open in Chrome or Safari), it is an ordinary
+  link that opens the bench in a new tab.
+- **In LRH Console**, a link would do nothing. The shell treats loopback and
+  `*.localhost` URLs as never external (`is_external_link`,
+  `apps/desktop/src-tauri/src/shell.rs:487-512`), and `LinkHandoff::offer`
+  (`shell.rs:545-555`) silently drops them, by design. Inside the app, the page
+  therefore shows the bench URL as copyable text with a short note, not as a
+  link.
+
+A narrowly allowlisted loopback handoff in the shell (only the configured bench
+origin, rate-limited, with shell tests) is possible later. It changes the
+desktop boundary, so it needs its own design and work item. `_safe_capabilities`
+and the desktop capability files do not change here.
 
 ## Non-Goals
 
@@ -183,10 +213,10 @@ chosen at that point.
 | Step | Deliverable | Gate |
 |---|---|---|
 | 0 | This proposal reviewed. | Owner review of this PR. |
-| 1 | `WI-LRH-CONSOLE-WORK-ITEM-BROWSER` landed (the link anchor). | Its own acceptance criteria. |
-| 2 | Bench work item: server, auth, `brief` + follow-up sessions, separate store, tests (Host/Origin/Fetch-Metadata/cookie rejection, no-secret-in-URL or logs, egress checks still run every call, stale-source detection). | The owner's next proceed decision on `WI-LOCAL-AGENT-001`, and an explicit owner go-ahead for the bench. |
-| 3 | Console link (config-gated) from the work-item browser. | Step 2 used on real work items. |
-| Later | Backend registry and cloud adapters; desktop supervision. | Separate proposals. |
+| 1 | `WI-LRH-CONSOLE-WORK-ITEM-BROWSER` landed (the link anchor). Done: PR #851. | Its own acceptance criteria. |
+| 2 | Bench work item: server, auth, `brief` + follow-up sessions, separate store, tests (Host, Origin and Fetch Metadata rejection; missing or wrong secret header on every API route; `/auth/check` sets no state; no cookie set anywhere; no repository content in unauthenticated responses; no secret in URLs or logs; egress checks still run on every call; stale-source detection). | The owner's next proceed decision on `WI-LOCAL-AGENT-001`, and an explicit owner go-ahead for the bench. |
+| 3 | Config-gated bench pointer on the work-item browser: a link in a browser, copyable text in LRH Console. | Step 2 used on real work items. |
+| Later | Backend registry and cloud adapters; desktop supervision; an allowlisted loopback handoff in the LRH Console shell. | Separate proposals or work items. |
 
 ## Open Questions
 

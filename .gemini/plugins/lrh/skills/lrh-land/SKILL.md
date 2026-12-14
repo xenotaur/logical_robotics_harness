@@ -456,7 +456,10 @@ contain a known one.
   text — ask for it now if the user hasn't already stated it, exactly as
   `/lrh-closeout` Step 4 does — any workstream being offered closeout with
   its full `exit_criteria:` list displayed (never inferred) and the same
-  "Are all of these WS exit criteria met? [y/N]" question, and the
+  "Are all of these WS exit criteria met? [y/N]" question, any work item
+  to mark blocked for a decision this run leaves open (or to have a settled
+  clause removed) with the full `blocked_reason` to be written, per
+  `/lrh-closeout` Step 2 item 6, and the
   `lrh sessions closeout-sync --project-root .` command that will run
   after confirmed control-plane edits
 
@@ -633,7 +636,8 @@ Step 6 preview) and compare against the Step 6 preview:
   happen, not a change to react to.
 - A different resolution text, a different WS exit-criteria answer, a
   newly appeared execution record not in the preview, a different resolved
-  session transcript value for any previewed execution record, or a WI/WS
+  session transcript value for any previewed execution record, a blocked
+  mark (or removed clause) not in the preview, or a WI/WS
   state that no longer matches the preview **is** material. `/lrh-closeout`'s
   own Step 4 confirm gate is satisfied by Step 6's approval only when there
   is no such divergence (`DEC-SINGLE-ASK-RUN-GATES`); if there is, fall back

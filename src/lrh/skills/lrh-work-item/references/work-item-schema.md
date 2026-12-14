@@ -148,6 +148,35 @@ blocked: false
 blocked_reason: null
 ```
 
+### Several blockers, and clearing them
+
+A work item can wait on more than one thing. `blocked_reason` lists each
+open blocker as its own clause, separated by `; `, each naming its kind. A
+clause must not itself contain `; ` (reword it), so that removing one
+clause is unambiguous:
+
+```yaml
+blocked: true
+blocked_reason: "Open decision: where the private test cases live; Open decision: which case to build first"
+```
+
+Every skill that writes the flag (`/lrh-work-item` when filing,
+`/lrh-closeout` and `/lrh-land`'s inlined closeout when recording a
+decision) follows the same rules:
+
+- **Adding a blocker:** append a new clause; never replace the existing
+  reason. If the item was unblocked, set `blocked: true` and make the clause
+  the whole reason.
+- **Settling a blocker:** remove only that clause.
+- **Clearing:** set `blocked: false` and `blocked_reason: null` only when
+  the last clause is removed. Never clear the flag while any clause
+  remains, even if the settled one was the first listed.
+- **Who edits:** the change that records the decision as settled makes the
+  edit, in the same commit: `/lrh-closeout` when its closeout records the
+  decision as settled, otherwise the PR or commit that records it.
+- Quote the value (it contains `: `), as for any free-text frontmatter
+  scalar.
+
 ---
 
 ## Minimum valid frontmatter

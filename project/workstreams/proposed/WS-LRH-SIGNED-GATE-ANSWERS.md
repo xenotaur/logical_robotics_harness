@@ -1,0 +1,95 @@
+---
+id: WS-LRH-SIGNED-GATE-ANSWERS
+kind: planning_node
+title: "LRH Signed Gate Answers"
+status: proposed
+stage: designed
+origin: design_review
+owner: anthony
+contributors:
+  - anthony
+summary: "Deliver PROP-LRH-SIGNED-GATE-ANSWERS: gates publish a question record, the maintainer answers from one place with a Touch ID-backed signature, and a session acts on an answer only after lrh approval verify accepts it, falling back to the live ask otherwise."
+rationale: "Every gate answer must be typed into its own session today, and relayed approvals are refused by design; a 2026-12-13 acceptance test showed a session will act on a verified signed answer under a project rule plus the maintainer's opt-in, and refuses invalid ones."
+related_focus:
+  - FOCUS-EXECUTION-FRAMEWORK-PLANNING
+related_roadmap:
+  - ROADMAP-PHASE-03
+related_design:
+  - "project/design/proposals/proposed/lrh-signed-gate-answers/00_proposal.md"
+  - "project/design/proposals/proposed/lrh-session-steward/00_proposal.md"
+  - "project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md"
+  - "project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md"
+work_items:
+  - WI-GATE-CONFIRM-RENDERING
+exit_criteria:
+  - "Every gate named in PROP-LRH-SIGNED-GATE-ANSWERS Decision 6 declares its valid replies, and in the Claude desktop app its next-step box buttons are exactly those replies"
+  - "lrh approval verify exists with tests covering a valid answer, a bad signature, an unknown signer, a wrong repository, PR, gate or head SHA, a changed plan hash, an expired answer and a replayed nonce, and every failure falls back to the live ask"
+  - "lrh approve lists pending question records, shows each record itself before signing, and signs only with a key that requires Touch ID or a security-key touch; the trust anchor setup is documented and root-owned"
+  - "DEC-SIGNED-GATE-ANSWERS is recorded, AGENTS.md and /lrh-land Step 6 accept a verified signed answer only under the stored opt-in and human-initiated-invocation evidence, and a model-initiated run never does"
+  - "At least one real PR has been merged and closed out through /lrh-land on a signed answer delivered by a steward nudge, and one deliberately invalid answer was refused, with both recorded in execution records"
+  - "Every work item in this workstream is resolved"
+---
+
+# LRH Signed Gate Answers
+
+## Purpose
+
+This workstream delivers `PROP-LRH-SIGNED-GATE-ANSWERS`: the maintainer
+answers LRH gate questions from one place, with a signature only they can
+make, instead of typing each answer into its own Claude Code desktop session.
+Each step is useful on its own, and the live ask keeps working throughout.
+
+## Scope
+
+- Declared valid replies per gate, used for the desktop box buttons.
+- The question record format and publishing, extending the steward
+  snapshot's `ask`.
+- `lrh approval verify`, the nonce store and the root-owned trust anchor.
+- `lrh approve`, the terminal signer.
+- `DEC-SIGNED-GATE-ANSWERS`, the opt-in, and `/lrh-land` Step 6 acceptance.
+- Steward nudges that tell a session its answer is ready.
+- Later: an LRH Console approval window with its own signer.
+
+## Prior Art Check
+
+### Duplication search
+
+- `WI-GATE-CONFIRM-RENDERING` covers structured-choice gate phrasing in
+  general; it is amended and adopted here as step 1, not duplicated.
+- `WS-LRH-SESSION-STEWARD` builds the steward and snapshot this workstream
+  extends; it does not sign or relay approvals, and this workstream keeps
+  that.
+- No other workstream covers signed approvals.
+
+### Demand search
+
+- The steward's 2026-12-13 question and its follow-up note asking for a
+  better approval path for gates.
+
+## Work Items
+
+1. `WI-GATE-CONFIRM-RENDERING` (amended): gates declare their valid replies;
+   the desktop box buttons are exactly those.
+2. Question record schema and publishing (to be filed).
+3. `lrh approval verify`, nonce store, trust-anchor guide (to be filed).
+4. `lrh approve` terminal signer (to be filed after the key choice).
+5. `DEC-SIGNED-GATE-ANSWERS`, opt-in, `/lrh-land` Step 6 (to be filed after
+   the opt-in and phase-1 scope are confirmed).
+6. Steward nudges (to be filed; depends on 2 and on `WS-LRH-SESSION-STEWARD`).
+7. LRH Console approval window and signer (deferred).
+
+Steps 2–7 are filed after the proposal's open questions are settled. Steps
+1 and 5 edit gate-definition text, which invalidates skip consent; land each
+batch of such edits together and re-grant consent once.
+
+## Exit Criteria
+
+See frontmatter `exit_criteria`.
+
+## Non-Goals
+
+- No GitHub-side enforcement of merges in this workstream.
+- No signing by the steward or any agent.
+- No change to review-fix approvals (separate investigation
+  `WI-REVIEW-RESPONSE-BATCH-SURVEY`).
+- No Codex or Antigravity support in phase 1.

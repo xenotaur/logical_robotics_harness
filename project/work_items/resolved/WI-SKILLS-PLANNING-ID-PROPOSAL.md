@@ -2,7 +2,7 @@
 id: WI-SKILLS-PLANNING-ID-PROPOSAL
 title: Make lrh-work-item, lrh-proposal, and lrh-workstream propose IDs instead of requiring them
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony
@@ -48,7 +48,7 @@ artifacts_expected:
   - tests/ (new test module(s) for the candidate-ID check command(s))
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: "Implemented and merged in PR #911 (commit 307588a3). lrh-work-item, lrh-proposal and lrh-workstream now treat the ID or slug as optional: a supplied value is used unchanged, an omitted one is proposed after the interview and research, and either is checked with the new check-id commands against the local checkout, origin's default branch and open PRs."
 ---
 
 # Make lrh-work-item, lrh-proposal, and lrh-workstream propose IDs instead of requiring them

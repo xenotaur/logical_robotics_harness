@@ -2,10 +2,10 @@
 execution_id: 2026_12_13_18_00_21_WI_SKILLS_PLANNING_ID_PROPOSAL_IMPL_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_PLANNING_ID_PROPOSAL_IMPL_CONFIRM)[2026-12-13T17:59:54+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_12_20_03_07_WI_SKILLS_PLANNING_ID_PROPOSAL_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/911
-commit:
+commit: 307588a3c826373da20e6616ea8e556369b73e7e
 created_at: 2026-12-13T18:00:21+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/911

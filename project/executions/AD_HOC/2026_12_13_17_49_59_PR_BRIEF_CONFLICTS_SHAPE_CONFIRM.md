@@ -2,10 +2,10 @@
 execution_id: 2026_12_13_17_49_59_PR_BRIEF_CONFLICTS_SHAPE_CONFIRM
 prompt_id: PROMPT(AD_HOC:PR_BRIEF_CONFLICTS_SHAPE_CONFIRM)[2026-12-13T17:49:58+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/907
-commit:
+commit: bf28e0cb222295fcbc6415f2de7ca7824eb18832
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/907
 session_transcript: claude-app:dc7ab054-6d76-4d02-a27c-408367a4cb6b

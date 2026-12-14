@@ -4,7 +4,7 @@ type: "design_proposal"
 title: "Local-agent bench: T1 toys with a browser UI and follow-up chat"
 status: "proposed"
 created_on: "2026-10-12"
-updated_on: "2026-12-13"
+updated_on: "2026-12-14"
 implementation_status: "not_started"
 implemented_by: []
 supersedes: []
@@ -38,12 +38,12 @@ fits the console's read-only charter and is captured as
 start model calls, which the console deliberately cannot:
 
 - `lrh serve` is read-only. Mutating methods return 405
-  (`src/lrh/serve.py:4030-4043`), and `_safe_capabilities` reports
+  (`src/lrh/serve.py:4356-4369`), and `_safe_capabilities` reports
   `agent_dispatch: False` and `external_network_calls: False`
-  (`serve.py:2845-2861`).
+  (`serve.py:3149-3165`).
 - It has no HTTP authentication and does not check the Host header
   (`docs/reference/desktop-server-protocol.md:334-345`), and standalone it uses a
-  fixed port, 8765 (`serve.py:38`).
+  fixed port, 8765 (`serve.py:40`).
 - The console proposal requires "a separate authorization/CSRF design" for any
   mutation interface (`lrh-console-local-dogfood/00_proposal.md:222-223`) and
   forbids secret tokens in URLs (`:218`).
@@ -79,8 +79,8 @@ loaded).
   toys' modules.
 
 ### Demand search
-- Work items: `WI-LRH-CONSOLE-WORK-ITEM-BROWSER` (proposed) provides the page the
-  bench is linked from. `WI-LRH-CONSOLE-DEEPLINK-HANDOFF` (proposed) is a
+- Work items: `WI-LRH-CONSOLE-WORK-ITEM-BROWSER` (resolved, PR #851) provides the
+  page the bench is linked from. `WI-LRH-CONSOLE-DEEPLINK-HANDOFF` (resolved) is a
   complementary handoff to vendor agent apps, not a substitute.
 - Proposals: `PROP-LOCAL-AGENT-DOGFOOD` T6 "Local workbench" (a broader rung;
   this proposal covers a narrower T1-authority slice of it).
@@ -106,7 +106,10 @@ imports `experimental/local_agent/` modules and never edits them. It is named
 - **Bind and Host:** bind `127.0.0.1` on an ephemeral port by default. Reject
   any request whose `Host` header is not `127.0.0.1:<port>` or
   `localhost:<port>` with 403. This defends against DNS rebinding; the 2018
-  Transmission RPC flaw (CVE-2018-5702) is the canonical loopback example.
+  Transmission RPC flaw (CVE-2018-5702) is the canonical loopback example. The
+  two names are two origins: the Origin check accepts both, and because
+  `sessionStorage` does not cross origins, the secret is entered once per
+  origin used.
 - **No cookie.** Browser cookies are scoped to a host, not a port (RFC 6265).
   A cookie set by `127.0.0.1:<bench-port>` would also be sent to any other local
   server on `127.0.0.1`, which could capture it and replay it with forged
@@ -120,11 +123,20 @@ imports `experimental/local_agent/` modules and never edits them. It is named
   and rules out Jupyter's `?token=` links.
 - **Request checks:** the bench's own script sends the secret in a custom
   request header (for example `X-LRH-Bench-Secret`) on every API call, GET and
-  POST alike. Every API request also needs `Sec-Fetch-Site: same-origin` (W3C
-  Fetch Metadata); POSTs also need an `Origin` matching the bench origin. A
-  custom header cannot be added to a cross-site request without a CORS
-  preflight, and the bench answers none. These are the layered defenses in
-  OWASP's CSRF Prevention Cheat Sheet.
+  POST alike, and every POST needs an `Origin` matching an allowed bench origin.
+  A request carrying `Sec-Fetch-Site` (W3C Fetch Metadata) with any value other
+  than `same-origin` is rejected. A request without that header is not rejected
+  for its absence, following OWASP's fallback advice; it still needs the secret
+  header and, for a POST, a matching `Origin`. A custom header cannot be added
+  to a cross-origin request without a CORS preflight, and the bench answers
+  none, so another loopback port (same-site but cross-origin) cannot call the
+  API. These are the layered defenses in OWASP's CSRF Prevention Cheat Sheet.
+- **Threat model limit:** the Host, Origin and Fetch Metadata checks defend
+  against browsers. A non-browser process running as the same local user can
+  forge all three headers, so against it the per-launch secret is the only
+  defence. That secret is high-entropy and printed only on the bench's
+  terminal. OS-level isolation from same-user processes is out of scope, as it
+  is for the toys.
 - **Bootstrap:** `POST /auth/check` validates a pasted secret, with the same
   Host, Origin and Fetch Metadata checks and a constant-time comparison. It
   returns 204 or 403 and sets nothing. It is the only check a page makes before
@@ -153,7 +165,17 @@ of remote or cloud-tagged models), no tools, no repository or project writes, an
 - `POST /s/<sid>/ask` appends a turn. The prompt is the same system text and
   source block, then the prior turns, then the new question. That keeps the
   prefix byte-stable for the cache and needs no change to `ModelAdapter`, whose
-  `ModelRequest` takes one prompt string (`model.py:40-50`).
+  `ModelRequest` takes one prompt string (`model.py:42-51`).
+- **One chat instruction header for every turn.** `brief_v2` puts its briefing
+  rules and its required final `READINESS:` line before `{{CONTEXT}}`. Reusing
+  it would tell every follow-up to produce a full briefing, and switching
+  headers after the first turn would break the shared prefix. So the bench uses
+  its own versioned header (for example `bench_chat_v1`) for every turn,
+  including the opening brief: the header, then the source block, then the turn
+  log, with the brief request as the first turn. The bench's first turn
+  therefore shares no cache with CLI `brief` runs, but every later turn in a
+  session reuses that session's prefix. Brief quality from this header is part
+  of the bench's evaluation, not a claim about `brief_v2`.
 - If the checkout moves, the page says the sources are stale and offers "Start a
   new session". It never refreshes sources silently inside a session.
 - Per-session token budgets come from the toys' `settings.Budgets`. When the
@@ -165,7 +187,11 @@ of remote or cloud-tagged models), no tools, no repository or project writes, an
 Bench sessions are written to their own private store
 (`~/.local/share/lrh/local-bench/` by default, outside Git), with the same
 record shape, recovery, and pruning, but never into the T0/T1 store whose logs
-inform the `WI-LOCAL-AGENT-001` decision. Records mark each turn's role and
+inform the `WI-LOCAL-AGENT-001` decision. The bench has its own override
+variable (for example `LRH_LOCAL_BENCH_STORE`) and never reads the toys'
+`LRH_LOCAL_AGENT_STORE` (`settings.STORE_ENV_VAR`). If it reuses the recorder,
+it passes its own root explicitly rather than calling the toys' default-root
+helper. Records mark each turn's role and
 prompt version (for example `bench_chat_v1`).
 
 ### 6. Console integration adds no authority
@@ -226,15 +252,19 @@ chosen at that point.
   fixed documented default port?
 - Does a follow-up turn get rated with the same one-key rating as toy runs, and
   should bench ratings feed any later toy decision?
-- Context budget: cap total turns, or summarize earlier turns? The current answer
-  is to stop and start a new session; revisit with usage evidence.
+- Context budget: cap total turns, or summarize earlier turns? The toys' budgets
+  allow about 24k input tokens in a 32k context (`settings.Budgets`). With a
+  roughly 17.7k-token source prompt, only a few follow-ups fit before the stop
+  rule triggers, which limits how useful chat is. The current answer is to stop
+  and start a new session. Revisit with usage evidence: a bench-specific budget,
+  a larger `num_ctx`, or smaller source packs.
 
 ## Cross-References
 
 - `project/design/proposals/proposed/local-agent-dogfood/00_proposal.md` (toy ladder, T6, Decision 3 egress)
 - `project/design/proposals/proposed/lrh-console-local-dogfood/00_proposal.md` (read-only charter, CSRF requirement, no secrets in URLs)
-- `project/work_items/proposed/WI-LRH-CONSOLE-WORK-ITEM-BROWSER.md`
-- `project/work_items/proposed/WI-LRH-CONSOLE-DEEPLINK-HANDOFF.md`
+- `project/work_items/resolved/WI-LRH-CONSOLE-WORK-ITEM-BROWSER.md`
+- `project/work_items/resolved/WI-LRH-CONSOLE-DEEPLINK-HANDOFF.md`
 - `docs/reference/desktop-server-protocol.md` (no HTTP auth, no Host check)
 - `experimental/local_agent/README.md` (Boundaries)
 - External: OWASP CSRF Prevention Cheat Sheet; W3C Fetch Metadata Request Headers; CVE-2018-5702 (Transmission DNS rebinding); Jupyter Server security documentation.

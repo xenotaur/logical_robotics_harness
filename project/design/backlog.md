@@ -1450,6 +1450,9 @@ better batched with other `lrh-workstream` skill maintenance.
 
 ## Review-comment fetch misses the GitHub issue-comments surface entirely
 
+**Status:** `lrh request review_response` now reads this endpoint (PR #553,
+`WI-REVIEW-RESPONSE-ISSUE-COMMENTS`). `lrh github threads` still does not.
+
 **Noted:** 2026-08-10/11, during PR #541's confirm-fixes round
 (`WI-RETRIGGER-REMOVAL-STAGE1`). `chatgpt-codex-connector` posted a
 substantive comment on the PR's automatic first-push review — narrating

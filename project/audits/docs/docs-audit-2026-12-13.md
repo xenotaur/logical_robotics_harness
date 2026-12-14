@@ -201,7 +201,7 @@ correctly placed but does not cover a top-level command. Undocumented (9):
 `confirm-fixes`, `design`, `github`, `match`, `project`, `prompt`, `search`,
 `version`, `workstreams`.
 
-## Diataxis classification
+## Diátaxis classification
 
 | Quadrant | Count | Basis |
 | --- | --- | --- |
@@ -210,7 +210,7 @@ correctly placed but does not cover a top-level command. Undocumented (9):
 | Reference | 27 | all of `docs/reference/` content pages |
 | Explanation | 11 | 10 in `docs/explanations/` + `conversation-capture-options.md` |
 | Mixed | 3 | `conversation-capture-options.md`, `README.md`, `CONTRIBUTING.md` |
-| Meta | 20 | 9 READMEs, 3 stubs, 8 top-level files |
+| Meta | 18 | 9 READMEs, 3 stubs, 6 top-level files |
 
 `conversation-capture-options.md` is counted once under Explanation (its dominant
 quadrant) and also flagged Mixed. `README.md` and `CONTRIBUTING.md` are counted
@@ -700,5 +700,5 @@ diff <(ls -d src/lrh/skills/*/ | xargs -n1 basename | grep -v '^_' | sort) <(gre
 ```
 
 ```bash
-python3 -m pytest -q
+scripts/test
 ```

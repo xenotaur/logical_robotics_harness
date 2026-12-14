@@ -47,7 +47,8 @@ artifacts_expected:
   - docs/reference/schemas/backlog-entry.md
   - docs/reference/cli/backlog.md
   - tests/backlog_workflow_test.py
-  - tests/validator_test.py
+  - tests/control_tests/validator_test.py
+  - tests/cli_tests/backlog_test.py
 ---
 
 # Backlog entry schema, lrh validate checks, and read-only lrh backlog list/search
@@ -141,9 +142,11 @@ the schema is this item's job, so it settles that rule.
    `src/lrh/cli/main.py`, and add `docs/reference/cli/backlog.md` linked from
    `docs/reference/cli/README.md`.
 6. Add tests using fixture directories (not a real `project/backlog/` in this
-   repository): `tests/validator_test.py` for each check, including the
-   absent-directory case; `tests/backlog_workflow_test.py` for list filters,
-   all three output formats, and search matching.
+   repository): `tests/control_tests/validator_test.py` for each check,
+   including the absent-directory case; `tests/backlog_workflow_test.py` for
+   list filters, all three output formats, and search matching; and
+   `tests/cli_tests/backlog_test.py` for the `backlog list` and `backlog
+   search` CLI wiring.
 
 ## Non-Goals
 

@@ -2,14 +2,14 @@
 execution_id: 2026_08_08_05_16_24_WI_CLOSEOUT_EXPORT_WORK_REMAINS_CHAIN
 prompt_id: PROMPT(AD_HOC:WI_CLOSEOUT_EXPORT_WORK_REMAINS_CHAIN)[2026-08-08T05:15:06+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/520
-commit: 
+commit: d58d06972e7d4a047cb7385675a6ca8d21079b35
 created_at: 2026-08-08T05:16:24+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CLOSEOUT-EXPORT-WORK-REMAINS-CHAIN.md
-session_transcript: pending
+session_transcript: claude-app:423f0b9e-7ce7-4649-b101-63f539975e37
 ---
 
 # Summary

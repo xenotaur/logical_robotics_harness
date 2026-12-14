@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_18_50_50_WI_CLOSEOUT_EXPORT_WORK_REMAINS_CHAIN_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_CLOSEOUT_EXPORT_WORK_REMAINS_CHAIN_CONFIRM)[2026-12-14T01:23:36+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_08_08_05_16_24_WI_CLOSEOUT_EXPORT_WORK_REMAINS_CHAIN
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/520
-commit:
+commit: d58d06972e7d4a047cb7385675a6ca8d21079b35
 created_at: 2026-12-14T18:50:50+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/520

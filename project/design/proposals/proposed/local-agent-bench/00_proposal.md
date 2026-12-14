@@ -124,10 +124,13 @@ imports `experimental/local_agent/` modules and never edits them. It is named
 - **Request checks:** the bench's own script sends the secret in a custom
   request header (for example `X-LRH-Bench-Secret`) on every API call, GET and
   POST alike, and every POST needs an `Origin` matching an allowed bench origin.
-  A request carrying `Sec-Fetch-Site` (W3C Fetch Metadata) with any value other
-  than `same-origin` is rejected. A request without that header is not rejected
-  for its absence, following OWASP's fallback advice; it still needs the secret
-  header and, for a POST, a matching `Origin`. A custom header cannot be added
+  On the API routes and `/auth/check`, a request carrying `Sec-Fetch-Site` (W3C
+  Fetch Metadata) with any value other than `same-origin` is rejected. A request
+  without that header is not rejected for its absence, following OWASP's
+  fallback advice; it still needs the secret header and, for a POST, a matching
+  `Origin`. The static page shell is exempt from this check: a typed URL arrives
+  as `none`, and the link from `lrh serve` on another loopback port arrives as
+  `same-site`. The shell holds no repository content. A custom header cannot be added
   to a cross-origin request without a CORS preflight, and the bench answers
   none, so another loopback port (same-site but cross-origin) cannot call the
   API. These are the layered defenses in OWASP's CSRF Prevention Cheat Sheet.
@@ -240,7 +243,7 @@ chosen at that point.
 |---|---|---|
 | 0 | This proposal reviewed. | Owner review of this PR. |
 | 1 | `WI-LRH-CONSOLE-WORK-ITEM-BROWSER` landed (the link anchor). Done: PR #851. | Its own acceptance criteria. |
-| 2 | Bench work item: server, auth, `brief` + follow-up sessions, separate store, tests (Host, Origin and Fetch Metadata rejection; missing or wrong secret header on every API route; `/auth/check` sets no state; no cookie set anywhere; no repository content in unauthenticated responses; no secret in URLs or logs; egress checks still run on every call; stale-source detection). | The owner's next proceed decision on `WI-LOCAL-AGENT-001`, and an explicit owner go-ahead for the bench. |
+| 2 | Bench work item: server, auth, `brief` + follow-up sessions, separate store, tests (Host, Origin and API-route Fetch Metadata rejection; page-shell navigations with `none` or `same-site` still load; missing or wrong secret header on every API route; `/auth/check` sets no state; no cookie set anywhere; no repository content in unauthenticated responses; no secret in URLs or logs; egress checks still run on every call; stale-source detection). | The owner's next proceed decision on `WI-LOCAL-AGENT-001`, and an explicit owner go-ahead for the bench. |
 | 3 | Config-gated bench pointer on the work-item browser: a link in a browser, copyable text in LRH Console. | Step 2 used on real work items. |
 | Later | Backend registry and cloud adapters; desktop supervision; an allowlisted loopback handoff in the LRH Console shell. | Separate proposals or work items. |
 

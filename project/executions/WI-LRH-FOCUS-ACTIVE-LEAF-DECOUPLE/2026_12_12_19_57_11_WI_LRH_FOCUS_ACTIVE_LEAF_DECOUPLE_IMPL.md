@@ -2,10 +2,10 @@
 execution_id: 2026_12_12_19_57_11_WI_LRH_FOCUS_ACTIVE_LEAF_DECOUPLE_IMPL
 prompt_id: PROMPT(WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE:WI_LRH_FOCUS_ACTIVE_LEAF_DECOUPLE_IMPL)[2026-12-12T03:03:25+00:00]
 work_item: WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/910
-commit:
+commit: c4fedcf4a6890100de47a9c4c1484539c84b5152
 created_at: 2026-12-12T19:57:11+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE.md

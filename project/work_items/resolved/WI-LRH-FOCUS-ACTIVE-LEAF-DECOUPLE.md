@@ -2,10 +2,10 @@
 id: "WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE"
 title: "Show active work in lrh serve and the dashboard regardless of its focus link"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #910: active leaves no longer require a link to the current focus. The "item with children is excluded" criterion cannot be reached from project files, since only workstreams can be planning parents; it is covered by a test that injects a child into the planning index.'
 owner: "anthony"
 contributors:
 - "anthony"

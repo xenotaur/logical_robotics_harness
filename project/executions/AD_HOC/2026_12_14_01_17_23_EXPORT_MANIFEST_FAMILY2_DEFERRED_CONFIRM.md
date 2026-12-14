@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_01_17_23_EXPORT_MANIFEST_FAMILY2_DEFERRED_CONFIRM
 prompt_id: PROMPT(AD_HOC:EXPORT_MANIFEST_FAMILY2_DEFERRED_CONFIRM)[2026-12-14T01:17:23+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/916
-commit:
+commit: 1c06bc1223e63734f78e7f096197f4aec9eb922f
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/916
 session_transcript: claude-app:fc298588-4176-48c4-97a3-fc1feb7c9d07

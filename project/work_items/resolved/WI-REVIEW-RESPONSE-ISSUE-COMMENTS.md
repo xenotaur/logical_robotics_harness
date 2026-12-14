@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #553 (commit 32b7a338)'
 blocked_reason: null
 blocked: false
 id: WI-REVIEW-RESPONSE-ISSUE-COMMENTS
 title: Surface PR issue-comment findings in lrh request review_response
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

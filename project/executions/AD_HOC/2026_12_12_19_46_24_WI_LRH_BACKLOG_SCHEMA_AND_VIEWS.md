@@ -2,10 +2,10 @@
 execution_id: 2026_12_12_19_46_24_WI_LRH_BACKLOG_SCHEMA_AND_VIEWS
 prompt_id: PROMPT(AD_HOC:WI_LRH_BACKLOG_SCHEMA_AND_VIEWS)[2026-12-12T19:40:13+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/908
-commit: 7a3cd492
+commit: 7215ed1fd9d2539cb155c9160aad87a90eb51f4f
 created_at: 2026-12-12T19:46:24+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-BACKLOG-SCHEMA-AND-VIEWS.md

@@ -4,10 +4,16 @@ import unittest
 
 from lrh.assist import work_item_prompt_core
 
+work_item_core_parse = work_item_prompt_core.parse_work_item_markdown
+
 
 class TestWorkItemPromptCore(unittest.TestCase):
     def _write_work_item(
-        self, root: pathlib.Path, *, status: str = "proposed"
+        self,
+        root: pathlib.Path,
+        *,
+        status: str = "proposed",
+        blocked_lines: str = "blocked: false\n",
     ) -> pathlib.Path:
         path = root / "WI-EXAMPLE.md"
         path.write_text(
@@ -17,7 +23,7 @@ class TestWorkItemPromptCore(unittest.TestCase):
                 "title: Example item\n"
                 "type: deliverable\n"
                 f"status: {status}\n"
-                "blocked: false\n"
+                f"{blocked_lines}"
                 "acceptance:\n"
                 "  - acceptance from frontmatter\n"
                 "---\n\n"
@@ -45,6 +51,51 @@ class TestWorkItemPromptCore(unittest.TestCase):
             encoding="utf-8",
         )
         return path
+
+    def test_proposed_item_blocked_on_open_decision_is_not_ready(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            work_item_path = self._write_work_item(
+                pathlib.Path(temp_dir),
+                blocked_lines=(
+                    "blocked: true\n"
+                    'blocked_reason: "open decision: which case to build first"\n'
+                ),
+            )
+
+            parsed = work_item_core_parse(work_item_path)
+            readiness = work_item_prompt_core.evaluate_prompt_readiness(parsed)
+
+            self.assertFalse(readiness.is_ready)
+            self.assertIn(
+                "work item is marked blocked: open decision: which case to build first",
+                readiness.blocking_reasons,
+            )
+
+    def test_blocked_item_without_reason_keeps_generic_text(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            work_item_path = self._write_work_item(
+                pathlib.Path(temp_dir),
+                status="active",
+                blocked_lines="blocked: true\nblocked_reason: null\n",
+            )
+
+            parsed = work_item_core_parse(work_item_path)
+            readiness = work_item_prompt_core.evaluate_prompt_readiness(parsed)
+
+            self.assertFalse(readiness.is_ready)
+            self.assertIn("work item is marked blocked", readiness.blocking_reasons)
+
+    def test_unblocked_item_has_no_blocked_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            work_item_path = self._write_work_item(pathlib.Path(temp_dir))
+
+            parsed = work_item_core_parse(work_item_path)
+            readiness = work_item_prompt_core.evaluate_prompt_readiness(parsed)
+
+            self.assertEqual(parsed.blocked_reason, "")
+            self.assertFalse(
+                any("blocked" in reason for reason in readiness.blocking_reasons)
+            )
 
     def test_pipeline_generates_expected_sections_for_ready_item(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

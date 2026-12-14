@@ -5,7 +5,7 @@ work_item: WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS
 status: in_progress
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/923
-commit: 55496585
+commit: 554965855231e04881b8b4bf8bacb5be91484a41
 created_at: 2026-12-14T18:40:34+00:00
 agent: claude-code
 instruction_source: project/work_items/proposed/WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS.md

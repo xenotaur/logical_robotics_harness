@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_18_40_34_WI_WORK_ITEM_BLOCKED_STATE_EXPRESSIVENESS
 prompt_id: PROMPT(WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS:WI_WORK_ITEM_BLOCKED_STATE_EXPRESSIVENESS)[2026-12-13T19:30:23+00:00]
 work_item: WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/923
-commit: 554965855231e04881b8b4bf8bacb5be91484a41
+commit: 3014a1c8e3fbb6922fc6ba18faa34bb35f124e40
 created_at: 2026-12-14T18:40:34+00:00
 agent: claude-code
 instruction_source: project/work_items/proposed/WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS.md

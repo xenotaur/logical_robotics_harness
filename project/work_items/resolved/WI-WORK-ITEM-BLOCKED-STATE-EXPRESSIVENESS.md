@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: "Implemented and merged in PR #923 (commit 3014a1c8). blocked: true is now valid on proposed and active work items (non-empty blocked_reason still required; terminal statuses still rejected), and readiness names the blocked_reason."
 blocked_reason: null
 blocked: false
 id: WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS
 title: Let a proposed work item express that it is blocked, and by a non-work-item artifact
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

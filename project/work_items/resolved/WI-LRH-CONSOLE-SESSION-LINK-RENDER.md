@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: completed
 blocked_reason: null
 blocked: false
 id: WI-LRH-CONSOLE-SESSION-LINK-RENDER
 title: "Show execution-record session links on the work-item page and verify a real Console click"
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

@@ -42,10 +42,10 @@ forbidden_actions:
   - "add a runtime dependency"
 acceptance:
   - "lrh steward snapshot build --sessions FILE --threads FILE [--evidence FILE] [--scan FILE] [--inbox FILE] [--judgments FILE] [--now TIME] [--run ID] [--steward-session ID] [--out FILE | --store ARCHIVE_ROOT] assembles a schema v1 snapshot, validates it with the D1 validator before writing anything, and exits 0 when it wrote a valid snapshot, 1 when an input or the assembled snapshot is invalid (nothing written), and 2 for a usage error or an unreadable or unparsable file"
-  - "Thread assignment calls the D3 resolver on session facts derived from the session list and evidence; facts come only from the inputs, and lifecycle, ask, parked, done, next_step, task_done, user_actions and ready_to_start come only from the judgments file; a session with no judgment is written as lifecycle working with triage untriaged"
+  - "Thread assignment calls the D3 resolver on session facts derived from the session list and evidence; facts come only from the inputs, and lifecycle, ask, parked, done, next_step, task_done, user_actions and ready_to_start come only from the judgments file; a session with no judgment is written as lifecycle working with triage untriaged, and a judgment that omits triage gets triage untriaged"
   - "--store writes snapshots/<UTC-timestamp>.json and then atomically replaces snapshots/latest.json in the given store, refusing a store without a snapshots/ directory; --out writes one file atomically; with neither, the snapshot goes to stdout; output never contains NaN or Infinity"
   - "The session-list and judgments input formats, the field-by-field mapping from each input into the snapshot, and the subcommand are documented in docs/reference/schemas/steward-snapshot.md and docs/reference/cli/steward.md"
-  - "Unit and CLI tests on synthetic fixtures cover every input's mapping, an unjudged session, a judgment for an unknown session, every exit code, the --store and --out writes, and a build whose output renders with lrh steward snapshot render --check; scripts/test passes; lrh validate reports 0 errors"
+  - "Unit and CLI tests on synthetic fixtures cover every input's mapping, an unjudged session, a judgment for an unknown session, a judgment without triage, merged work_items, inbox IDs, every exit code, the --store and --out writes, and a build whose output lrh steward snapshot render writes to a temporary page (not --check, which stops after validation); scripts/test passes; lrh validate reports 0 errors"
 ---
 
 ## Summary
@@ -152,23 +152,31 @@ sessions, rendering, publishing, and the digest skill.
    error there also exits 1 and writes nothing.
 3. **Mapping.** Each source fills its own fields:
    - **Session list:** `session_id`, `title`, `app_state`, `sidebar_group`,
-     `last_activity_at`, `branch`, `repo`.
+     `last_activity_at`, `branch`, `repo`, `work_items`.
    - **Evidence:**
      - `repo`, when the list has none (`repository.name`);
      - `prs` keys and entries: `state`, `head_sha` from `head_oid`, and
        `checked_at` = the build time, since evidence output carries no
        timestamp of its own (see Risk Notes);
-     - `work_items`, derived from matched execution-record paths
-       (`project/executions/<WI-ID>/`).
+     - more `work_items`, derived from matched execution-record paths
+       (`project/executions/<WI-ID>/`). They are appended to the session
+       list's own `work_items`, keeping that list's order first and
+       dropping duplicates, so a session the D3 `work_item` rule assigned
+       always keeps the IDs that assigned it.
    - **Scan:** `hard_stops` and `review_flags` as `"<code>: <detail>"`
      strings, and `last_activity_at` when the list has none.
-   - **Inbox:** each open row whose `Source` or `Where` names a session id
-     is added to that session's `inbox`.
+   - **Inbox:** for each open row whose `Source` or `Where` names a session
+     id, the row's `ID` (such as `INBOX-036`) is appended to that session's
+     `inbox`. Only the ID is stored, never the row text, as the schema's
+     `sessions[].inbox` defines.
    - **Judgments:**
      - everything in the judgments list of item 1;
      - `user_actions` and `ready_to_start`, copied through;
      - an unjudged session gets `lifecycle: working` and
-       `triage: untriaged`.
+       `triage: untriaged`;
+     - a judged session whose judgment omits `triage` gets
+       `triage: untriaged`, since schema v1 requires `triage` on every
+       session and an omitted value claims nothing.
    - **Threads:** `threads[]` is copied from `threads.yaml` (`id`, `title`,
      `parent`). Each session's `thread` comes from
      `steward_threads.resolve` on facts built from the list and evidence.
@@ -206,8 +214,9 @@ sessions, rendering, publishing, and the digest skill.
 6. **Fixtures.** Add a synthetic set under
    `tests/fixtures/steward/build/`: a session list, evidence, scan, an
    inbox, judgments and `threads.yaml`. Together they cover each lifecycle
-   value, an unjudged session, an Unsorted tie, a merged and an open PR, and
-   an inbox row. Include one invalid judgments file, plus a judgment for a
+   value, an unjudged session, a judgment that omits `triage`, a session
+   whose list `work_items` overlap its execution records, an Unsorted tie, a
+   merged and an open PR, and an inbox row. Include one invalid judgments file, plus a judgment for a
    session not in the list.
 7. **Tests.**
    - Unit tests for each mapping rule and each warning.
@@ -217,8 +226,10 @@ sessions, rendering, publishing, and the digest skill.
      and the timestamped file kept.
    - Refusing an input path as `--out`.
    - Byte-for-byte identical output across two runs with the same `--now`.
-   - A test that `lrh steward snapshot render --check` accepts the built
-     fixture snapshot.
+   - A render test: build the fixture snapshot, then run
+     `lrh steward snapshot render` with `--out` to a temporary file (not
+     `--check`, which stops after validation). It must exit 0, and the page
+     must exist and embed the built snapshot.
 8. **Docs.**
    - In `docs/reference/schemas/steward-snapshot.md`, a "Snapshot build"
      section: the two new input formats and the mapping table.
@@ -259,8 +270,9 @@ sessions, rendering, publishing, and the digest skill.
 - The input formats, the mapping and the subcommand are documented in the
   schema and CLI references.
 - Tests on synthetic fixtures cover every mapping, an unjudged session, a
-  judgment for an unknown session, every exit code, both write modes, and a
-  render check. `scripts/test` passes, and `lrh validate` reports 0 errors.
+  judgment for an unknown session, a judgment without `triage`, merged
+  `work_items`, inbox IDs, every exit code, both write modes, and a real
+  render to a temporary file. `scripts/test` passes, and `lrh validate` reports 0 errors.
 
 ## Validation
 

@@ -2,14 +2,14 @@
 execution_id: 2026_12_14_18_29_48_SKILLS_OPENAI_YAML_NULL_METADATA_WORDING_CONFIRM
 prompt_id: PROMPT(AD_HOC:SKILLS_OPENAI_YAML_NULL_METADATA_WORDING_CONFIRM)[2026-12-14T18:29:48+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_14_01_19_05_SKILLS_OPENAI_YAML_NULL_METADATA_WORDING
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/920
-commit:
+commit: f79d2f1ae73a64b2604c860851c548856ee7509b
 created_at: 2026-12-14T18:29:48+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/920
-session_transcript: pending
+session_transcript: claude-app:9a96d262-76e5-4e8e-92e0-0e30d7776fbf
 ---
 
 # Summary

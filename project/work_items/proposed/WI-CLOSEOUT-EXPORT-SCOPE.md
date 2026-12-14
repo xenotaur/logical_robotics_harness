@@ -26,7 +26,7 @@ forbidden_actions:
 acceptance:
   - "/lrh-closeout Step 8 places its transcript archival/export offer after the Pending offers section and keeps offering it whenever a workflow is available, whether or not offers are pending"
   - "When Pending offers is non-empty, the offer says that archiving preserves the transcript as it stands and does not resolve the listed offers"
-  - "/lrh-closeout states that it sees only one PR's artifact chain, not the whole session, and names /lrh-work-remains as the session-wide check"
+  - "/lrh-closeout states that it sees only the artifact chain of the target it was given, not the whole session, and names /lrh-work-remains as the session-wide check"
   - "lrh-work-remains grounding-sources.md no longer says closeout Step 8 requires offering /export, and describes the offer as Step 8 words it"
   - "All committed skill copies are regenerated from src, lrh validate reports 0 errors, and scripts/test passes"
 required_evidence:
@@ -40,6 +40,10 @@ artifacts_expected:
   - .agents/skills/lrh-closeout/
   - .gemini/plugins/lrh/skills/lrh-closeout/
   - plugins/lrh/skills/lrh-closeout/
+  - .claude/skills/lrh-work-remains/
+  - .agents/skills/lrh-work-remains/
+  - .gemini/plugins/lrh/skills/lrh-work-remains/
+  - plugins/lrh/skills/lrh-work-remains/
 ---
 
 ## Summary
@@ -60,7 +64,7 @@ item was filed in PR #519.
   backend-appropriate local transcript archival/export workflow when one is
   available." That wording claims no completion by itself.
 - What remains: the bullet still comes *before* "Pending offers" and ignores
-  it, and nothing states that closeout sees only one PR's chain.
+  it, and nothing states that closeout sees only its target's artifact chain.
 - `/lrh-work-remains` now exists (`WI-SKILLS-LRH-WORK-REMAINS` is resolved),
   so the scoping note can name the skill instead of a planned work item.
 - `lrh-work-remains/references/grounding-sources.md` (item 11) still says
@@ -84,7 +88,8 @@ be permanent loss.
    that archiving does not resolve the listed offers; otherwise keep today's
    wording.
 2. In the same file's "What This Skill Does Not Do", add that closeout sees
-   only its PR, execution records, WI, workstream and proposal, and that
+   only the artifact chain of the target it was given (a PR, work item or
+   workstream), not the whole session, and that
    `/lrh-work-remains` is the session-wide check.
 3. In `lrh-work-remains/references/grounding-sources.md` item 11, replace the
    `/export` example with the current Step 8 offer.
@@ -109,7 +114,7 @@ depends on this item.
 
 - /lrh-closeout Step 8 places its transcript archival/export offer after the Pending offers section and keeps offering it whenever a workflow is available, whether or not offers are pending
 - When Pending offers is non-empty, the offer says that archiving preserves the transcript as it stands and does not resolve the listed offers
-- /lrh-closeout states that it sees only one PR's artifact chain, not the whole session, and names /lrh-work-remains as the session-wide check
+- /lrh-closeout states that it sees only the artifact chain of the target it was given, not the whole session, and names /lrh-work-remains as the session-wide check
 - lrh-work-remains grounding-sources.md no longer says closeout Step 8 requires offering /export, and describes the offer as Step 8 words it
 - All committed skill copies are regenerated from src, lrh validate reports 0 errors, and scripts/test passes
 

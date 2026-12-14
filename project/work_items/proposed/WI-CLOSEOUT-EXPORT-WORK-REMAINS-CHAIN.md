@@ -45,7 +45,7 @@ artifacts_expected:
 
 Have `/lrh-closeout` Step 8 recommend `/lrh-work-remains` before its
 transcript export offer, because work-remains checks the whole session and
-closeout checks one PR's chain.
+closeout checks only its target's artifact chain.
 
 ## Problem / Context
 

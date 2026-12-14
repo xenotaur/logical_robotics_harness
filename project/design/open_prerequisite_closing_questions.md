@@ -31,7 +31,9 @@ Earlier fixes (`WI-EXECUTE-EARLY-CREATION-PR-CHECK`,
 ## Constraints found
 
 - A proposed work item cannot be marked blocked: validation rejects
-  `blocked: true` unless `status: active`
+  `blocked: true` unless `status: active` (relaxed since by
+  `WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`; the citations below are as of
+  this note)
   (`src/lrh/control/work_item_policy.py:137-147`, `project/design/design.md:561`).
 - Readiness already reports a blocked item as not ready
   (`src/lrh/assist/work_item_prompt_core.py:105-106`).

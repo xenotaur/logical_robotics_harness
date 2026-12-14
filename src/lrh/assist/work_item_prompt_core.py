@@ -32,6 +32,7 @@ class ParsedWorkItem:
     notes: str
     risk_level: str
     execution_suitability: str
+    blocked_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,7 @@ def parse_work_item_markdown(work_item_path: Path) -> ParsedWorkItem:
     status = _string_value(frontmatter.get("status"), "status")
     item_type = _string_value(frontmatter.get("type"), "type")
     blocked = _bool_value(frontmatter.get("blocked"), "blocked")
+    blocked_reason = _optional_string_value(frontmatter.get("blocked_reason"))
 
     return ParsedWorkItem(
         source_path=work_item_path,
@@ -94,6 +96,7 @@ def parse_work_item_markdown(work_item_path: Path) -> ParsedWorkItem:
         notes=sections.get("notes", ""),
         risk_level=sections.get("risk level", ""),
         execution_suitability=sections.get("execution suitability", ""),
+        blocked_reason=blocked_reason,
     )
 
 
@@ -103,7 +106,12 @@ def evaluate_prompt_readiness(parsed: ParsedWorkItem) -> PromptReadinessResult:
     warnings: list[str] = []
 
     if parsed.blocked:
-        blocking_reasons.append("work item is marked blocked")
+        if parsed.blocked_reason:
+            blocking_reasons.append(
+                f"work item is marked blocked: {parsed.blocked_reason}"
+            )
+        else:
+            blocking_reasons.append("work item is marked blocked")
 
     if parsed.status in {"resolved", "abandoned"}:
         blocking_reasons.append(
@@ -310,6 +318,12 @@ def generate_codex_cloud_prompt(
 def _string_value(value: object, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"work item frontmatter field '{field_name}' must be a string")
+    return value.strip()
+
+
+def _optional_string_value(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
     return value.strip()
 
 

@@ -24,7 +24,7 @@ work item.
 
 | Field | Type | Constraints |
 |---|---|---|
-| `blocked` | boolean | `true` or `false`; `true` only valid when `status: active` |
+| `blocked` | boolean | `true` or `false`; `true` valid only when `status` is `proposed` or `active` |
 | `blocked_reason` | string or null | `null` unless `blocked: true` |
 | `resolution` | string or null | `null` unless status is terminal (`resolved` or `abandoned`) |
 
@@ -121,7 +121,9 @@ Common values for `required_evidence`:
 
 ## Blocking rules
 
-Blocking is only valid for `active` work items:
+Blocking is valid for `proposed` and `active` work items, never for `resolved`
+or `abandoned` ones. `blocked: true` always needs a non-empty `blocked_reason`
+naming what the item waits for:
 
 ```yaml
 status: active
@@ -129,7 +131,17 @@ blocked: true
 blocked_reason: "Waiting for WI-SKILLS-LRH-SETUP to land"
 ```
 
-For all `proposed` items, the canonical unblocked state is:
+A `proposed` item that must not be started yet (an open decision, a
+prerequisite that is not a work item) is blocked the same way, and
+`lrh work-items readiness` then reports it not prompt-ready with the reason:
+
+```yaml
+status: proposed
+blocked: true
+blocked_reason: "Open decision: which of the nine cases to build first"
+```
+
+The canonical unblocked state, and the default for a new item, is:
 
 ```yaml
 blocked: false

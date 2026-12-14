@@ -70,7 +70,7 @@ Defines typed units of work such as deliverables, investigations, evaluations, a
 
 Work items use status buckets (`proposed`, `active`, `resolved`, `abandoned`) under `project/work_items/`.
 Metadata `status` is authoritative; bucket path is derived and must match metadata during validation.
-`blocked` is a secondary attribute that may only apply to `active` work items.
+`blocked` is a secondary attribute that may apply to `proposed` or `active` work items, never to terminal ones, and always with a non-empty `blocked_reason`.
 
 Work item metadata may include:
 

@@ -42,11 +42,15 @@ Filename stem must match `id` (for example, `WI-0001.md` → `id: WI-0001`).
 
 ## Marking blocked
 
-Blocking is only valid for active work items:
+Blocking is valid for proposed and active work items, never for resolved or
+abandoned ones:
 
-- `status` must be `active`
+- `status` must be `proposed` or `active`
 - `blocked` must be `true`
-- `blocked_reason` must be non-empty
+- `blocked_reason` must be non-empty and name what the item waits for
+
+A blocked proposed item records that it must not be started yet (for example,
+an open decision); `lrh work-items readiness` reports it not prompt-ready.
 
 When unblocked, set:
 

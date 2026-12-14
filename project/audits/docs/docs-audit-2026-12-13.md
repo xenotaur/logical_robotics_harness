@@ -441,10 +441,12 @@ and all five quadrant-section READMEs (`tutorials/`, `how-to/`, `reference/`,
 excluding duplicated control-plane state — four of the five link `../../project/`
 explicitly, while `explanations/README.md` phrases it as "Duplicated
 project-control records, evidence, or active status" without naming the path.
-The rule is not universal across every README: `docs/README.md` and
-`docs/how-to/project-setup/README.md` carry no such bullet (7 of the 10 READMEs
-under `docs/` have one), so the boundary is stated at the quadrant level rather
-than in every index.
+The rule is not universal across every README. Seven of the ten READMEs under
+`docs/` carry the bullet; three do not — the two section indexes
+`docs/README.md` and `docs/how-to/project-setup/README.md`, plus the
+compatibility stub `docs/project-setup/README.md`, which carries no placement
+rules at all by design. The boundary is therefore stated at the quadrant level
+rather than in every index.
 
 Observed compliance: `docs/explanations/` pages discuss control-plane *concepts*
 (precedence, evidence-backed status, work-item lifecycle boundaries) without

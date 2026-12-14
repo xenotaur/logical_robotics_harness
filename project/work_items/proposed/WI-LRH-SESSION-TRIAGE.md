@@ -17,7 +17,8 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-SESSION-STEWARD
 related_design:
-  - PROP-LRH-SESSION-STEWARD
+  - "project/design/proposals/proposed/lrh-session-steward/00_proposal.md"
+  - "docs/reference/schemas/steward-snapshot.md"
 depends_on:
   - WI-LRH-STEWARD-EVIDENCE
   - WI-LRH-STEWARD-SCAN
@@ -144,8 +145,9 @@ criterion. No other work item or backlog entry covers it.
   gates.
 - Sweeping many sessions or building a batch table (`/lrh-steward-triage`).
 - Assembling a snapshot (`lrh steward snapshot build`, PR #922).
-- Changing `lrh steward evidence` or `scan`; gaps found go to the inbox as
-  follow-ups.
+- Changing `lrh steward evidence` or `scan`. Gaps found are listed in the
+  report as proposed follow-ups; filing them in the steward inbox is a
+  separate, authorized steward action.
 
 ## Acceptance Criteria
 

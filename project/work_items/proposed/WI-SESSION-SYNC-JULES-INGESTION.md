@@ -19,7 +19,7 @@ related_workstreams:
 related_design:
   - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
   - project/design/proposals/proposed/contributor-identity-contract/00_proposal.md
-  - project/design/proposals/proposed/lrh-conversations-storage-interop/02_export_manifest_taxonomy.md
+  - project/design/proposals/adopted/lrh-conversations-storage-interop/02_export_manifest_taxonomy.md
 depends_on:
   - WI-SESSION-ARCHIVE-ROOT-DEFAULT
 blocked_by: []

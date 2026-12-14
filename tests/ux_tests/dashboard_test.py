@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pathlib
+import tempfile
 import unittest
 
 from lrh import core_state
@@ -366,6 +367,38 @@ class CoreStateAdapterTest(unittest.TestCase):
 
         summary = dashboard.project_summary_from_core_state(state)
 
+        self.assertEqual(summary.status, dashboard.OperationalStatus.ACTIVE_WORK)
+
+    def test_project_summary_counts_active_work_not_linked_to_focus(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            focus_dir = root / "project" / "focus"
+            active_dir = root / "project" / "work_items" / "active"
+            streams_dir = root / "project" / "workstreams" / "proposed"
+            focus_dir.mkdir(parents=True)
+            active_dir.mkdir(parents=True)
+            streams_dir.mkdir(parents=True)
+            # A proposed workstream is not itself an active-work signal.
+            (streams_dir / "WS-A.md").write_text(
+                "---\nid: WS-A\nkind: planning_node\ntitle: Stream\n"
+                "status: proposed\nstage: conceived\n---\n",
+                encoding="utf-8",
+            )
+            (focus_dir / "current_focus.md").write_text(
+                "---\nid: FOCUS-1\ntitle: Current Focus\nstatus: active\n---\n",
+                encoding="utf-8",
+            )
+            (active_dir / "WI-A.md").write_text(
+                "---\nid: WI-A\ntitle: Unlinked\ntype: deliverable\n"
+                "status: active\nblocked: false\nblocked_reason: null\n"
+                "resolution: null\nparent_id: WS-A\n---\n",
+                encoding="utf-8",
+            )
+
+            state = core_state.load_core_project_state(root)
+            summary = dashboard.project_summary_from_core_state(state)
+
+        self.assertEqual(summary.active_work_count, 1)
         self.assertEqual(summary.status, dashboard.OperationalStatus.ACTIVE_WORK)
 
     def test_project_summary_counts_blockers_before_active_work(self) -> None:

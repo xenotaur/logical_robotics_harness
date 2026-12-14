@@ -670,11 +670,9 @@ def _work_item_states(
                     item.execution_readiness
                 ),
                 is_current_focus_related=is_current_focus_related,
-                is_active_leaf=(
-                    item.status == "active"
-                    and is_current_focus_related
-                    and not child_ids
-                ),
+                # Focus is informational only: gating on it hid active work
+                # that was not linked to the current focus.
+                is_active_leaf=item.status == "active" and not child_ids,
                 frontmatter_keys=tuple(sorted(item.frontmatter)),
             )
         )

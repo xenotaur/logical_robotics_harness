@@ -2,8 +2,8 @@
 id: WS-LRH-SESSION-DEEP-LINKING
 kind: planning_node
 title: "Deep links to agent sessions"
-status: proposed
-stage: assessed
+status: resolved
+stage: closed
 origin: ad_hoc
 parent_id: null
 children: []
@@ -91,3 +91,10 @@ that displays or records links.
 - Does Antigravity have a conversation route? Its `antigravity://` scheme is registered, but no route was found.
 - Route sharing: resolved. One JSON definition in the Python package (`src/lrh/conversations/session_links.json`) is read by Python at run time and by Rust through `include_str!`; it has to live under `src/` because the sdist excludes `apps/`.
 - Which focus and roadmap entries should this link to?
+
+## Closure
+
+Closed on 2026-12-14 after the owner confirmed the exit criteria. The real
+click checks are recorded in `EV-LRH-CONSOLE-SESSION-LINK-CLICK` (Claude) and
+`EV-LRH-CONSOLE-SESSION-LINK-CLICK-CODEX` (Codex). The Antigravity route remains
+unknown, and no focus or roadmap entry was linked.

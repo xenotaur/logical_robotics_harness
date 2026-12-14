@@ -20,7 +20,7 @@ related_design:
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
   - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
-  - project/workstreams/proposed/WS-LRH-SESSION-DEEP-LINKING.md
+  - project/workstreams/resolved/WS-LRH-SESSION-DEEP-LINKING.md
 depends_on: []
 blocked_by: []
 expected_actions:

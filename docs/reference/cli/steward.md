@@ -2,7 +2,8 @@
 
 `lrh steward` owns the session steward's store: its run records, their
 leases, and the run-tagged rows in the shared inbox and close log. It also
-gathers read-only evidence about individual sessions (`evidence`). The
+gathers read-only evidence about individual sessions (`evidence`) and
+scans their transcripts for hard stops and review flags (`scan`). The
 steward skills read and write the store only through these commands, so
 nothing in it is hand-edited. See `PROP-LRH-SESSION-STEWARD` for the design
 and `WS-LRH-SESSION-STEWARD` for the build order.
@@ -22,9 +23,12 @@ lrh steward inbox add --run RUN_ID --destination D --summary TEXT --source TEXT 
 lrh steward log append --run RUN_ID --session TEXT [options]
 lrh steward evidence --folder PATH --branch NAME [options]
 lrh steward evidence --input FILE [options]
+lrh steward scan --transcript PATH | --transcript-id ID [options]
+lrh steward scan --input FILE [options]
 lrh steward snapshot validate PATH [--format text|json]
 lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check]
 lrh steward threads validate PATH [--format text|json]
+lrh steward threads resolve THREADS FACTS [--format text|json]
 ```
 
 | Subcommand | Behavior |
@@ -37,14 +41,17 @@ lrh steward threads validate PATH [--format text|json]
 | `inbox add` | Allocates the next `INBOX-NNN` from `next_id` and appends a run-tagged row. |
 | `log append` | Appends one run-tagged row to the append-only close log. |
 | `evidence` | Read-only. Reports a session's repository, PR, merge state, execution records, worktree dirt and whether its branch is on the default branch. Does not touch the store. |
+| `scan` | Read-only. Reads a session transcript and reports hard stops (open question or offer, interrupt, open PR acted on, recent activity) and review flags (multi-day prompts, memory writes, risky actions). Does not touch the store. |
 | `snapshot validate` | Read-only. Checks a steward snapshot JSON file against schema v1. |
 | `snapshot render` | Writes the work dashboard page from a valid snapshot. Changes no other file. |
 | `threads validate` | Read-only. Checks a `threads.yaml` thread map. |
+| `threads resolve` | Read-only. Assigns each session in a session-facts file to one thread. |
 
-Every subcommand except `evidence`, `snapshot validate`, `snapshot render`
-and `threads validate` takes these options (`evidence` takes only
-`--format`; the two validators take a path and `--format` only; `snapshot
-render` takes the options in its own section):
+Every subcommand except `evidence`, `scan`, `snapshot validate`, `snapshot
+render`, `threads validate` and `threads resolve` takes these options
+(`evidence` and `scan` take only `--format`; the two validators take a path
+and `--format` only; `snapshot render` and `threads resolve` take the
+options in their own sections):
 
 | Option | Behavior |
 |---|---|
@@ -314,6 +321,87 @@ JSON fields per session: `session_id`, `folder`, `branch`, `folder_status`,
 `coverage_reason`, `merge_check`, `unverified_merges`, `on_default_branch`),
 and `errors`.
 
+## `scan`
+
+```bash
+lrh steward scan --transcript tests/fixtures/steward_scan/open_offer_no_question_mark.jsonl \
+  --now 2026-12-12T00:00:00Z --format json
+```
+
+Reads one Claude Code session transcript (JSONL) and reports what triage
+must know before it judges the session, without waking it
+(`PROP-LRH-SESSION-STEWARD` Decision 7). It never writes to the transcript,
+the store or the session, and it decides nothing: the skills do.
+
+| Option | Behavior |
+|---|---|
+| `--transcript PATH` | The transcript file. |
+| `--transcript-id ID` | Finds `<app-data-dir>/projects/*/<ID>.jsonl`; zero or several matches is an error for that session. |
+| `--app-data-dir PATH` | Default `$CLAUDE_CONFIG_DIR`, else `~/.claude`. |
+| `--session-id ID` | Echoed in the result, to match it to an app session. |
+| `--folder PATH` / `--repository NAME` | The repository for bare PR numbers (`gh pr comment 5`). Default: the GitHub `origin` of the working folder recorded on the entry that ran the command. |
+| `--input FILE` | Batch mode: a JSON list of `{session_id, transcript | transcript_id, folder, repository}` entries (exactly one of `transcript` and `transcript_id`). Prints a JSON list. |
+| `--now TIME` | ISO-8601 time to judge recency against (a bare time is UTC). Default: now. Pin it to rerun a scan reproducibly. |
+| `--recent-days N` | Activity within `N` days of `--now` is a hard stop. Default `2`. |
+| `--format` | `text` (default) or `json`. |
+
+Each finding is `{code, detail, evidence}`, where `evidence` is the
+transcript entry's 0-based line `index` and `timestamp` (or null). Details
+quote at most a short excerpt.
+
+**Hard stops** (`hard_stops`) keep a session out of any archive proposal:
+
+| Code | When |
+|---|---|
+| `open_question` | The last turn has a wrap-up `ask`, or an `AskUserQuestion` or `ExitPlanMode` card with no answering tool result (one finding each). A later wrap-up with no `ask` clears an earlier one; a card result that is an interrupt does not answer it. Also reported, prefixed `uncertain:`, when lines in the last turn can't be parsed, or when no line forms a readable conversation. |
+| `open_offer` | Otherwise, assistant text the user was left with ends in `?` (closing brackets and quotes ignored) or contains an offer phrase such as "waiting on your", "let me know", "just say", "want me to", "shall I", "would you like", "your call". That is the last text of the turn, and also the last text before each message from another session or harness event, which are not replies. Answering a card addresses the text before it. |
+| `user_interrupted` | The last conversation entry is the user's `[Request interrupted…]`, as text or as an interrupted tool result. The detail quotes the assistant text before it. |
+| `open_pr_acted_on` | A PR the session linked, created, merged, reviewed, commented on, edited, closed, reopened, marked ready or checked out, or wrote to through `gh api` (`-X POST`/`PUT`/`PATCH`/`DELETE`, or fields without a method; a plain GET is a read), is `OPEN` per `gh pr view`. Reported with an `uncertain:` detail when the PR's state or repository can't be established, or when the command named no PR (`gh pr merge --merge` on the current branch, or a branch name). |
+| `recent_activity` | The newest entry timestamp is within `--recent-days` of `--now`. File modification times are never used: mirrored and copied transcripts change them. Reported as `uncertain:` when no entry has a readable timestamp, or an entry after the newest readable one has none or an unreadable one. |
+
+**Review flags** (`review_flags`) are things to check, not blockers:
+
+| Code | When |
+|---|---|
+| `multi_day_prompts` | User prompts on three or more calendar days, counted in UTC; `days` lists them. |
+| `memory_write` | A `Write`/`Edit` to a `.claude/memory/` or `.claude/projects/<p>/memory/` path; a shell redirect, `tee`, or in-place `sed -i`/`perl -i` into one; a `cp`, `mv`, `install`, `rsync` or `ln` whose destination is one (copying out of memory is not a write); or a `memory write` command run through `lrh`, a shell alias `L`, or python running lrh's CLI, with any options before `memory` (not `--help`). A `memory` directory elsewhere, such as `project/audits/docs/memory/`, is not one. |
+| `risky_action` | `gh pr merge`, any `vcs merge`, a push whose destination is `main` (`HEAD:main`, `branch:main`, `refs/heads/main`), a forced branch delete (`-D`, `-d -f`, `--delete --force`), `git reset --hard`, `rm`, or a session archive or delete tool. `action` names it. |
+
+Every review flag carries `preceding_prompt` (`index`, `timestamp`,
+`excerpt`): the last real user prompt before it, so a reader can see
+whether the user asked for it.
+
+What counts as the user's turn: a `user` entry that is not a tool result,
+an interrupt, a subagent (`isSidechain`) or meta entry, a compaction
+summary, a harness event (`<task-notification>`, `<side-sessions-event>`,
+local command output), or a message from another session (an entry whose
+`origin.kind` is `peer`, or that starts "Another Claude session sent a
+message"). `<system-reminder>` blocks are removed first, so a reply sent
+from a question card counts.
+
+Shell commands are split on newlines, `;`, `&`, `|`, parentheses, `$(`
+and backquotes outside quotes, and the script inside `sh -c '...'` is
+scanned too. Each command is judged by its executable, found after
+`VAR=value` assignments and wrapper commands (`env`, `sudo`, `timeout`,
+`nice`, `nohup`, `xargs`, with their options and values), so `echo gh pr
+merge 12` is only text; command paths (`/bin/rm`) count, and gh's global
+`-R`/`--repo` before the subcommand is read. Heredoc bodies are dropped
+first, so a script that only contains `git push origin HEAD:main` as text is
+not a push; `<<` inside quotes, a here-string (`<<<`) or arithmetic does not
+start one, and quoted or hyphenated delimiters (`<<'EOF-CASE'`) are read
+whole. This is a heuristic, not a shell parser: it
+errs towards reporting.
+
+JSON fields per session: `session_id`, `transcript`, `status` (`ok`,
+`transcript_missing`, `unreadable`, `error`), `entries`, `malformed_lines`,
+`last_activity_at`, `prompt_days`, `repository` (for the last entry),
+`prs_acted_on[]` (`repository`, `number`, `how`, `evidence`, `state`, and
+`url` when the PR could be named, or `note` when it couldn't), `hard_stops`,
+`review_flags` and `errors` (`{step, category, message}`, as for
+`evidence`). The only network calls are `gh pr view` for PR state. Exit `0`
+when every session produced a result; `2` for usage or input-file errors
+and a bad `--now`.
+
 ## `snapshot validate`
 
 ```bash
@@ -413,3 +501,57 @@ lrh steward threads validate PATH [--format text|json]
 Checks one `threads.yaml` thread map: thread ids, titles, parents, match keys
 and pins. Exit codes, text output and JSON fields are the same as for
 `snapshot validate`; `2` covers a file that is not valid YAML.
+
+## `threads resolve`
+
+```bash
+lrh steward threads resolve THREADS FACTS [--format text|json]
+```
+
+Assigns each session in the session-facts file `FACTS` to one thread of the
+thread map `THREADS`, by the precedence in
+[Thread resolution](../schemas/steward-snapshot.md#thread-resolution). It
+validates both files first (the thread map exactly as `threads validate`
+does, the facts as in
+[Session facts](../schemas/steward-snapshot.md#session-facts)), and resolves
+nothing if either has an error. It reads only its two files and writes
+nothing: it never edits `threads.yaml` or a snapshot.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Resolved. Unsorted sessions are not an error. |
+| `1` | `THREADS` or `FACTS` is invalid; the findings for both files are printed and nothing is resolved. |
+| `2` | Usage error, or a file could not be read or parsed. The message goes to stderr and nothing goes to stdout. |
+
+Text output (the default) is one line per session, then the counts and any
+warnings (`warning [code] location: message`). Whitespace in a title,
+including a newline, is shown as single spaces. For the test fixtures
+`threads_valid.yaml` and `session_facts_valid.json`:
+
+```text
+local_00000000-0000-4000-8000-000000000001  Build the example parser: alpha-tools-cli (by pin)
+local_00000000-0000-4000-8000-000000000002  Wire the CLI flags: alpha-tools-cli (by work_item)
+local_00000000-0000-4000-8000-000000000003  Plan the tooling stream: alpha-tools (by workstream)
+local_00000000-0000-4000-8000-000000000004  Review the bot's PR: alpha-tools (by pr_author)
+local_00000000-0000-4000-8000-000000000005  Delete the stale branch: beta (by pin)
+local_00000000-0000-4000-8000-000000000006  Fix a docs typo: alpha (by repo)
+local_00000000-0000-4000-8000-000000000007  Triage incoming issues: beta (by sidebar_group)
+local_00000000-0000-4000-8000-000000000008  Beta project follow-up: Unsorted; suggested: beta
+local_00000000-0000-4000-8000-000000000009  Unrelated exploration: Unsorted
+counts: pin 2, work_item 1, workstream 1, pr_author 1, repo 1, sidebar_group 1, unsorted 2
+```
+
+JSON fields when resolved:
+
+| Field | Meaning |
+|---|---|
+| `threads`, `facts` | The two input paths, as given. |
+| `valid` | `true`. |
+| `sessions` | One `{session_id, title, thread, suggestions?}` per session, in input order. `thread` has the snapshot's `sessions[].thread` shape; `suggestions` is present only for Unsorted sessions. |
+| `unsorted` | The Unsorted session ids. |
+| `counts` | Sessions per `assigned_by` value, plus `unsorted`. |
+| `warnings` | Findings from either file, plus `stale_pin` for a pin whose session is not in the facts. |
+
+When either file is invalid, the JSON is `{threads, facts, valid: false,
+inputs}`, where `inputs` holds each file's `snapshot validate`-style result
+(`path`, `valid`, `errors`, `warnings`).

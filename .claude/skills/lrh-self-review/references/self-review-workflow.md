@@ -128,8 +128,19 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug>-selfreview \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url in PR-mode; work-item path or task description in diff-mode>" \
+  --session-transcript pending \
   --project-root .
 ```
+
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
 
 **`rerun_of` — differs by mode:**
 

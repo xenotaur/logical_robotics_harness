@@ -144,6 +144,12 @@ class ValidateStructureTest(unittest.TestCase):
             "status.behind_by must be a non-negative integer or null": lambda d: d[
                 "status"
             ].__setitem__("behind_by", True),
+            "status.conflicts.checked must be a boolean or null": lambda d: d["status"][
+                "conflicts"
+            ].__setitem__("checked", "yes"),
+            "status.conflicts.clean must be a boolean or null": lambda d: d["status"][
+                "conflicts"
+            ].__setitem__("clean", 0),
         }
         for expected, mutate in cases.items():
             with self.subTest(expected=expected):
@@ -201,6 +207,14 @@ class SafetyAndCaveatTest(unittest.TestCase):
         self.assertIn(
             "against the base branch <code>eeeeeee</code>", render.render(data)
         )
+
+    def test_footer_treats_a_null_sha_as_absent(self) -> None:
+        data = sample_data.sample_data()
+        data["pr"]["base_sha"] = None
+        data["pr"]["head_sha"] = None
+        page = render.render(data)
+        self.assertNotIn("None", page.split("<footer>", 1)[1])
+        self.assertIn("against main on", page)
 
 
 class StatusChipsTest(unittest.TestCase):
@@ -262,6 +276,20 @@ class StatusChipsTest(unittest.TestCase):
         chips = render.status_chips(data)
         self.assertIn(("ok", "Merges cleanly"), chips)
         self.assertNotIn(("crit", "Merge conflict"), chips)
+
+    def test_conflict_without_a_file_list_shows_no_count(self) -> None:
+        data = sample_data.sample_data()
+        data["status"]["conflicts"] = {"checked": True, "clean": False, "files": None}
+        chips = render.status_chips(data)
+        self.assertIn(("crit", "Merge conflict"), chips)
+        self.assertFalse(any("0 files" in text for _, text in chips))
+
+    def test_checked_merge_with_unknown_outcome_falls_back_to_mergeable(self) -> None:
+        data = sample_data.sample_data()
+        data["status"]["mergeable"] = "MERGEABLE"
+        data["status"]["conflicts"] = {"checked": True, "clean": None, "files": []}
+        chips = render.status_chips(data)
+        self.assertFalse(any("Merge" in text for _, text in chips))
 
     def test_review_chip_prefers_current_decision(self) -> None:
         data = sample_data.sample_data()

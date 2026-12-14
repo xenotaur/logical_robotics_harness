@@ -19,6 +19,7 @@ from lrh import (
     confirm_fixes_batch,
     gate_staleness,
     memory_workflow,
+    planning_id_check,
     prompt_workflow,
     prompt_workflow_match,
     prompt_workflow_search,
@@ -26,7 +27,9 @@ from lrh import (
     serve,
     sessions_workflow,
     steward_evidence,
+    steward_scan,
     steward_snapshot,
+    steward_threads,
     steward_workflow,
 )
 from lrh import version as lrh_version
@@ -66,6 +69,57 @@ from lrh.work_items import organize as work_items_organize
 from lrh.work_items import readiness as work_items_readiness
 from lrh.work_items import validate as work_items_validate
 from lrh.workstreams import organize as workstreams_organize
+
+
+def _add_check_id_parser(
+    subparsers: argparse._SubParsersAction,
+    kind: planning_id_check.ArtifactKind,
+) -> None:
+    parser = subparsers.add_parser(
+        "check-id",
+        help=(
+            f"Check whether a candidate {kind.name} id is free: locally, on "
+            "origin and in open PRs."
+        ),
+        description=(
+            f"Check whether a candidate {kind.name} id is already used in this "
+            "checkout, on origin's default branch or in any open pull request. "
+            "Exit codes: 0 free, 1 taken, "
+            "2 invalid id, 3 the check could not be completed."
+        ),
+    )
+    parser.add_argument("artifact_id", help=kind.id_hint)
+    parser.add_argument(
+        "--project-root",
+        default=".",
+        help="target repository root (default: current directory)",
+    )
+    parser.add_argument(
+        "--no-remote",
+        action="store_true",
+        help="search only the local checkout, without contacting GitHub",
+    )
+
+
+def _run_check_id(
+    args: argparse.Namespace, kind: planning_id_check.ArtifactKind
+) -> typing.NoReturn:
+    project_root = Path(args.project_root).expanduser().resolve()
+    try:
+        result = planning_id_check.check_id(
+            project_root,
+            kind,
+            args.artifact_id,
+            include_remote=not args.no_remote,
+        )
+    except ValueError as err:
+        print(f"error: {err}", file=sys.stderr)
+        raise SystemExit(2) from err
+    except (planning_id_check.IdCheckError, OSError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        raise SystemExit(3) from err
+    print(planning_id_check.format_text_result(result), end="")
+    raise SystemExit(result.exit_code)
 
 
 def main() -> None:
@@ -523,6 +577,8 @@ def main() -> None:
         help="output format (default: md)",
     )
 
+    _add_check_id_parser(work_items_subparsers, planning_id_check.WORK_ITEM)
+
     agent_skills_parser = subparsers.add_parser(
         "agent-skills",
         help="project/agent_skills.yaml status commands.",
@@ -852,6 +908,57 @@ def main() -> None:
         default="text",
         help="output format (default: text)",
     )
+    steward_scan_parser = steward_subparsers.add_parser(
+        "scan",
+        help=(
+            "Read-only transcript scan: hard stops (open question or offer, "
+            "interrupt, open PR acted on, recent activity) and review flags."
+        ),
+    )
+    steward_scan_parser.add_argument(
+        "--transcript", default=None, help="path to a session transcript (JSONL)"
+    )
+    steward_scan_parser.add_argument(
+        "--transcript-id",
+        default=None,
+        help="transcript id: finds <app-data-dir>/projects/*/<id>.jsonl",
+    )
+    steward_scan_parser.add_argument(
+        "--app-data-dir",
+        default=None,
+        help="Claude Code data directory (default: $CLAUDE_CONFIG_DIR or ~/.claude)",
+    )
+    steward_scan_parser.add_argument("--session-id", default=None)
+    steward_scan_parser.add_argument(
+        "--folder",
+        default=None,
+        help="the session's working folder, for the repository of bare PR numbers",
+    )
+    steward_scan_parser.add_argument(
+        "--repository", default=None, help="owner/name for bare PR numbers"
+    )
+    steward_scan_parser.add_argument(
+        "--input",
+        default=None,
+        help="JSON file listing {session_id, transcript | transcript_id} entries",
+    )
+    steward_scan_parser.add_argument(
+        "--now",
+        default=None,
+        help="ISO-8601 time to judge recency against (default: now)",
+    )
+    steward_scan_parser.add_argument(
+        "--recent-days",
+        type=float,
+        default=steward_scan.DEFAULT_RECENT_DAYS,
+        help="activity within this many days is a hard stop (default: 2)",
+    )
+    steward_scan_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
     steward_validate_common = argparse.ArgumentParser(add_help=False)
     steward_validate_common.add_argument(
         "--format",
@@ -916,6 +1023,17 @@ def main() -> None:
         ),
     )
     steward_threads_validate_parser.add_argument("path", help="threads.yaml file")
+    steward_threads_resolve_parser = steward_threads_subparsers.add_parser(
+        "resolve",
+        parents=[steward_validate_common],
+        help=(
+            "Assign each session in a session-facts file to one thread by "
+            "PROP-LRH-WORK-DASHBOARD Decision 2's precedence (exit 0 resolved, "
+            "1 invalid input, 2 unreadable). Reads only its two files."
+        ),
+    )
+    steward_threads_resolve_parser.add_argument("threads", help="threads.yaml file")
+    steward_threads_resolve_parser.add_argument("facts", help="session-facts JSON file")
 
     dependency_map_parser = subparsers.add_parser(
         "dependency-map",
@@ -1181,6 +1299,15 @@ def main() -> None:
         action="store_true",
         help="apply planned file moves",
     )
+
+    _add_check_id_parser(workstreams_subparsers, planning_id_check.WORKSTREAM)
+
+    proposals_parser = subparsers.add_parser(
+        "proposals",
+        help="Design proposal commands.",
+    )
+    proposals_subparsers = proposals_parser.add_subparsers(dest="proposals_command")
+    _add_check_id_parser(proposals_subparsers, planning_id_check.PROPOSAL)
 
     design_parser = subparsers.add_parser(
         "design",
@@ -1821,6 +1948,10 @@ def main() -> None:
             else:
                 print(work_items_readiness.format_markdown(report))
             raise SystemExit(0)
+        if args.work_items_command == "check-id":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            _run_check_id(args, planning_id_check.WORK_ITEM)
         parser.error("work-items requires a subcommand (try: lrh work-items organize)")
 
     if args.command == "agent-skills":
@@ -2094,9 +2225,20 @@ def main() -> None:
                     raise SystemExit(1) from err
             print(workstreams_organize.build_text_report(plan, applied=args.apply))
             raise SystemExit(0)
+        if args.workstreams_command == "check-id":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            _run_check_id(args, planning_id_check.WORKSTREAM)
         parser.error(
             "workstreams requires a subcommand (try: lrh workstreams organize)"
         )
+
+    if args.command == "proposals":
+        if args.proposals_command == "check-id":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            _run_check_id(args, planning_id_check.PROPOSAL)
+        parser.error("proposals requires a subcommand (try: lrh proposals check-id)")
 
     if args.command == "design":
         if args.design_command == "organize":
@@ -2607,13 +2749,17 @@ def _run_steward(
     ):
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
-            "renew, handover, inbox add, log append, evidence, snapshot validate, "
-            "snapshot render, or threads validate)"
+            "renew, handover, inbox add, log append, evidence, scan, snapshot "
+            "validate, snapshot render, threads validate, or threads resolve)"
         )
     if command == "evidence":
         return _run_steward_evidence(args, steward_parser)
+    if command == "scan":
+        return _run_steward_scan(args, steward_parser)
     if command == "snapshot" and args.steward_snapshot_command == "render":
         return _run_steward_render(args)
+    if command == "threads" and args.steward_threads_command == "resolve":
+        return _run_steward_resolve(args)
     if command in ("snapshot", "threads"):
         return _run_steward_validate(args)
     now = steward_workflow.utc_now()
@@ -2799,6 +2945,66 @@ def _run_steward_evidence(
     return 0
 
 
+def _run_steward_scan(
+    args: argparse.Namespace, steward_parser: argparse.ArgumentParser
+) -> int:
+    """Dispatch ``lrh steward scan``; returns the exit code."""
+
+    single = args.transcript is not None or args.transcript_id is not None
+    if args.input is not None and (single or args.session_id or args.folder):
+        steward_parser.error(
+            "steward scan: use either --input or --transcript/--transcript-id"
+        )
+    if args.transcript is not None and args.transcript_id is not None:
+        steward_parser.error("steward scan: use --transcript or --transcript-id")
+    if args.input is None and not single:
+        steward_parser.error(
+            "steward scan requires --transcript, --transcript-id, or --input"
+        )
+    if args.recent_days < 0:
+        steward_parser.error("steward scan: --recent-days must not be negative")
+    try:
+        now = steward_scan.parse_timestamp(args.now) if args.now else None
+        if args.input is not None:
+            if args.repository is not None:
+                raise steward_scan.ScanError(
+                    "--repository applies to one session; put it in the input entry"
+                )
+            requests = steward_scan.load_requests(args.input)
+            batch = True
+        else:
+            repository = None
+            if args.repository is not None:
+                try:
+                    repository = steward_evidence.normalize_repository(args.repository)
+                except steward_evidence.EvidenceError as err:
+                    raise steward_scan.ScanError(str(err)) from err
+            requests = [
+                steward_scan.ScanRequest(
+                    transcript=args.transcript,
+                    transcript_id=args.transcript_id,
+                    session_id=args.session_id,
+                    folder=args.folder,
+                    repository=repository,
+                )
+            ]
+            batch = False
+    except steward_scan.ScanError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    results = steward_scan.scan_batch(
+        requests,
+        now=now,
+        recent_days=args.recent_days,
+        app_data_dir=args.app_data_dir,
+    )
+    if args.format == "json":
+        print(steward_scan.format_json(results if batch else results[0]))
+    else:
+        print(steward_scan.format_text(results))
+    return 0
+
+
 def _run_steward_validate(args: argparse.Namespace) -> int:
     """``lrh steward snapshot validate`` / ``threads validate``.
 
@@ -2822,6 +3028,44 @@ def _run_steward_validate(args: argparse.Namespace) -> int:
     else:
         print(steward_snapshot.format_text(args.path, errors, warnings))
     return 1 if errors else 0
+
+
+def _run_steward_resolve(args: argparse.Namespace) -> int:
+    """``lrh steward threads resolve THREADS FACTS``.
+
+    Returns 0 when every session was resolved (Unsorted is not an error), 1
+    when either input is invalid (nothing is resolved), and 2 when a file
+    cannot be read or parsed.
+    """
+    try:
+        threads_data = steward_snapshot.load_threads(Path(args.threads).expanduser())
+        facts_data = steward_threads.load_facts(Path(args.facts).expanduser())
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    threads_findings = steward_snapshot.validate_threads(threads_data)
+    facts_findings = steward_threads.validate_facts(facts_data)
+    as_json = args.format == "json"
+    if threads_findings[0] or facts_findings[0]:
+        if as_json:
+            result = steward_threads.invalid_dict(
+                args.threads, args.facts, threads_findings, facts_findings
+            )
+            print(json.dumps(result, indent=2))
+        else:
+            print(steward_snapshot.format_text(args.threads, *threads_findings))
+            print(steward_snapshot.format_text(args.facts, *facts_findings))
+        return 1
+    resolution = steward_threads.resolve(threads_data, facts_data)
+    input_warnings = threads_findings[1] + facts_findings[1]
+    if as_json:
+        result = steward_threads.result_dict(
+            args.threads, args.facts, resolution, input_warnings
+        )
+        print(json.dumps(result, indent=2))
+    else:
+        print(steward_threads.format_text(resolution, input_warnings))
+    return 0
 
 
 def _same_file(first: Path, second: Path) -> bool:

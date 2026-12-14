@@ -37,7 +37,7 @@ shown as literal text. The only field that takes raw HTML is
 | `status.reviews` | `{decision, count, approvals, changes_requested, comments}`. `decision` is GitHub's current `reviewDecision` (empty when reviews are not required). `approvals` and `changes_requested` count reviewers by their latest effective review; `count` and `comments` count all submissions. |
 | `status.ahead_by`, `status.behind_by` | Commits the head is ahead of, and behind, the base branch. `null` if the compare call failed. |
 | `status.merge_base_sha`, `status.merge_base_date` | Where the PR branched from. |
-| `status.conflicts` | `{checked, clean, files[], error?}` from the trial merge. `checked: false` means no `--repo-dir`, the base branch's current tip could not be resolved (never merged against the stale recorded base), or a fetch failure. |
+| `status.conflicts` | `{checked, clean, files[], error?}` from the trial merge. `checked: false` means no `--repo-dir`, the base branch's current tip could not be resolved (never merged against the stale recorded base), or a fetch failure. `checked` and `clean` are booleans or null; with `checked: true` and `clean: null` the merge chip falls back to `status.mergeable`. |
 | `categories[]` | `{key, label}` in display order. Defaults: `code`, `scripts`, `tests`, `docs`, `config`. |
 | `files[]` | `{path, status, additions, deletions, previous_path, category}`. `status` is GitHub's: `added`, `modified`, `removed`, `renamed`, `copied`. |
 
@@ -47,7 +47,8 @@ and `status.reviews`. A checked trial merge outranks `status.mergeable`, and
 the review chip follows `status.reviews.decision` when GitHub reports one. You
 do not write chips. `render` rejects data whose shape it cannot render (a
 non-object section, a missing `pr.repo` or `pr.number`, a non-integer line
-count, a non-list `status.conflicts.files`, a narrative field of the wrong type such as a number for `summary` or
+count, a non-list `status.conflicts.files`, a non-boolean `status.conflicts.checked` or
+`clean`, a narrative field of the wrong type such as a number for `summary` or
 a list for `severity`) with a field-specific error. A `pr.url` that is not
 http(s) draws a warning and no GitHub link.
 

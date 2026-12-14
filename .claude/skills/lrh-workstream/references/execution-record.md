@@ -92,6 +92,9 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "project/workstreams/proposed/<WS-ID>.md" \
+  --session-transcript pending \
   --project-root .
 ```
 
@@ -103,17 +106,18 @@ the new record links back to it, per `PROMPTS.md:136`.
 This creates a new file at:
 `project/executions/AD_HOC/<timestamp>_<SLUG_UPPER_UNDERSCORE>.md`
 
-Immediately edit the generated file to add the three optional fields, then
-replace the generated `# Summary`/`# Result`/`# Validation`/`# Follow-up`
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
+
+Then replace the generated `# Summary`/`# Result`/`# Validation`/`# Follow-up`
 TODO placeholders with real content — `/lrh-closeout` only edits frontmatter
 when landing, so an un-narrated record ships as `landed` with no evidence
-(see `AGENTS.md`'s evidence policy):
-
-```yaml
-agent: <agent-backend>
-instruction_source: project/workstreams/proposed/<WS-ID>.md
-session_transcript: pending
-```
+(see `AGENTS.md`'s evidence policy).
 
 ### `agent`
 

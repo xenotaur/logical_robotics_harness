@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented in PR #909 (commit 764b9a60): every LRH skill step that creates an execution record now passes --agent, --instruction-source, and --session-transcript; lrh-self-review sets them for the first time; lrh-land gained the closeout-note command and slug rule.'
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-EXECUTION-RECORD-FLAG-MIGRATION
 title: "Migrate LRH skills to pass the execution-record field flags instead of hand-editing"
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

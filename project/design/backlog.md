@@ -2626,3 +2626,30 @@ and the backlog entry "Agents suggesting premature WI/proposal/workstream
 implementation while the filing PR is still unmerged";
 `project/design/proposals/proposed/lrh-session-steward/00_proposal.md`;
 `project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md`.
+
+---
+
+## Deferred: a PreToolUse hook on the closing-question box
+
+**Noted:** 2026-12-13, in the open-prerequisite design
+(`project/design/open_prerequisite_closing_questions.md`, D5).
+
+**Idea:** a `PreToolUse` command hook matched on `mcp__ccd_turn__wrap_up` (and
+`AskUserQuestion`) that denies an offer to run `/lrh-execute <WI>` while that
+work item is blocked, with the reason shown to Claude.
+
+**Evidence:** a logging-only hook in a scratch folder fired on
+`mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up`; its input carried
+`tool_input.ask`, `tool_input.actions[].label` and `mcp_server.source: sdk`.
+Deny behavior is untested.
+
+**Deferred because:** it needs the blocked flag first
+(`WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`, `WI-EXECUTE-BLOCKED-WI-STOP`);
+a deny leaves the app's request to call `wrap_up` unmet; it is Claude-only,
+needs `lrh` on `PATH`, and checked-in project settings would affect every
+contributor.
+
+**Next step:** after those items and `WI-SKILLS-LRH-NEXT-STEP-REPORTING` land,
+run a deny test, then decide whether to file a work item.
+
+**Status:** Open.

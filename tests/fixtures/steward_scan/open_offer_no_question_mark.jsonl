@@ -1,0 +1,3 @@
+{"type": "custom-title", "title": "Example session"}
+{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "cwd": "/nonexistent/example/project", "message": {"role": "user", "content": "Please review the example design."}}
+{"type": "assistant", "timestamp": "2026-12-01T10:05:00Z", "cwd": "/nonexistent/example/project", "message": {"role": "assistant", "content": [{"type": "text", "text": "Review complete. Three options are laid out above.\n\nStill waiting on your read on the three options before I start."}]}}

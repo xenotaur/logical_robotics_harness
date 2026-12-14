@@ -10,13 +10,29 @@ const form = $("settings-form");
 const SOURCES = {
   file: "Using the saved configuration.",
   environment:
-    "Using the developer LRH_CONSOLE_* environment settings for this session. " +
-    "Saving here writes the configuration file and applies the browser choice " +
-    "and appearance now; the saved program and workspace take effect in a " +
-    "later session " +
-    "started without those variables.",
+    "Using the developer LRH_CONSOLE_* environment settings for this session.",
   none: "No configuration yet. Choose a program and workspace, then Save.",
 };
+
+// What the form holds, and what Save does, under a developer override.
+function overrideWarning(view) {
+  const values = view.config
+    ? "The values below come from your saved configuration file."
+    : view.saved_problem
+      ? "Your saved configuration file cannot be read, so it is not shown below. " +
+        "Save replaces it."
+      : "There is no saved configuration file yet.";
+  const unapplied = view.config
+    ? " A session started under an override does not apply your saved browser " +
+      "choice and appearance until you Save."
+    : "";
+  return (
+    `${values} The LRH_CONSOLE_* settings still control this session's program ` +
+    "and workspace. Save updates the saved file, which a later session uses " +
+    "when started without those variables; the browser choice and appearance " +
+    `also apply immediately.${unapplied}`
+  );
+}
 
 function kind() {
   return form.querySelector('input[name="kind"]:checked').value;
@@ -79,6 +95,11 @@ async function loadSettings() {
       ? `${view.problem}. Saving here cannot fix this: correct or unset the ` +
         "LRH_CONSOLE_* variables, then reopen LRH Console."
       : view.problem || "";
+  const overridden = view.source === "environment";
+  $("override-warning").hidden = !overridden;
+  $("override-warning-detail").textContent = overridden ? overrideWarning(view) : "";
+  $("saved-problem").hidden = !view.saved_problem;
+  $("saved-problem-detail").textContent = view.saved_problem || "";
   fill(view.config);
 }
 

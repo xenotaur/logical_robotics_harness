@@ -1421,32 +1421,38 @@ fn startup_config(store: Option<&ConfigStore>) -> StartupConfig {
             "the app configuration directory is unavailable".into(),
         ));
     };
+    match load_saved(store) {
+        (Some(config), None) => StartupConfig {
+            launch: Some(settings::launch_config(&config)),
+            config: Some(config),
+            source: ConfigSource::File,
+            problem: None,
+        },
+        (config, problem) => StartupConfig {
+            config,
+            ..none(problem)
+        },
+    }
+}
+
+/// The saved file's configuration, and why it cannot be used if it cannot.
+/// A file that parses but no longer validates returns both, so Settings can
+/// show its values for repair.
+fn load_saved(store: &ConfigStore) -> (Option<Config>, Option<String>) {
     match store.load() {
-        Ok(None) => none(None),
-        Err(problem) => none(Some(problem)),
-        Ok(Some(config)) => match settings::validate(&config) {
-            Ok(()) => StartupConfig {
-                launch: Some(settings::launch_config(&config)),
-                config: Some(config),
-                source: ConfigSource::File,
-                problem: None,
-            },
-            Err(errors) => {
+        Ok(None) => (None, None),
+        Err(problem) => (None, Some(problem)),
+        Ok(Some(config)) => {
+            let problem = settings::validate(&config).err().map(|errors| {
                 let detail = errors
                     .iter()
                     .map(|error| format!("{}: {}", error.field, error.message))
                     .collect::<Vec<_>>()
                     .join("; ");
-                StartupConfig {
-                    launch: None,
-                    config: Some(config),
-                    source: ConfigSource::None,
-                    problem: Some(format!(
-                        "the saved configuration is no longer valid ({detail})"
-                    )),
-                }
-            }
-        },
+                format!("the saved configuration is no longer valid ({detail})")
+            });
+            (Some(config), problem)
+        }
     }
 }
 
@@ -2067,6 +2073,9 @@ pub struct SettingsView {
     pub config: Option<Config>,
     pub source: ConfigSource,
     pub problem: Option<String>,
+    /// Under the developer override only: why the saved file cannot be used.
+    /// Kept apart from `problem`, which then describes the override.
+    pub saved_problem: Option<String>,
     pub config_path: Option<String>,
 }
 
@@ -2104,12 +2113,22 @@ pub struct ServerDetails {
 }
 
 /// Returns the saved configuration and where the running one came from.
+///
+/// Under the developer override the running session does not use the saved
+/// file, so it is read here, for display only: the form then edits what is
+/// saved instead of starting empty. Nothing about the session changes.
 #[tauri::command]
 pub fn get_settings(state: tauri::State<'_, ShellState>) -> SettingsView {
+    let source = *lock(&state.source);
+    let (config, saved_problem) = match (source, &state.store) {
+        (ConfigSource::Environment, Some(store)) => load_saved(store),
+        _ => (lock(&state.config).clone(), None),
+    };
     SettingsView {
-        config: lock(&state.config).clone(),
-        source: *lock(&state.source),
+        config,
+        source,
         problem: lock(&state.problem).clone(),
+        saved_problem,
         config_path: state
             .store
             .as_ref()
@@ -2125,6 +2144,15 @@ pub fn save_settings<R: Runtime>(
     state: tauri::State<'_, ShellState>,
     config: Config,
 ) -> Result<SaveOutcome, Vec<FieldError>> {
+    let appearance = config.appearance;
+    let outcome = save_config(&state, config)?;
+    apply_appearance(&app, appearance);
+    Ok(outcome)
+}
+
+/// Everything Save does apart from the native theme: writes the file and,
+/// without a developer override, reconfigures the backend.
+fn save_config(state: &ShellState, config: Config) -> Result<SaveOutcome, Vec<FieldError>> {
     let store = state.store.as_ref().ok_or_else(|| {
         vec![FieldError {
             field: "file",
@@ -2134,7 +2162,6 @@ pub fn save_settings<R: Runtime>(
     store.save(&config)?;
     let previous = lock(&state.config).replace(config.clone());
     state.links.set_browser(config.browser);
-    apply_appearance(&app, config.appearance);
     if *lock(&state.source) == ConfigSource::Environment {
         // The developer override stays in charge for this session.
         return Ok(SaveOutcome {
@@ -2970,6 +2997,208 @@ mod tests {
         assert_eq!(native_theme(Appearance::Light), Some(Theme::Light));
         assert_eq!(native_theme(Appearance::Dark), Some(Theme::Dark));
         assert_eq!(native_theme(Appearance::System), None);
+    }
+
+    /// A temporary directory holding a saved-config store and the program and
+    /// workspace a valid configuration names.
+    #[cfg(unix)]
+    struct SettingsFixture {
+        root: PathBuf,
+        store: ConfigStore,
+    }
+
+    #[cfg(unix)]
+    impl SettingsFixture {
+        fn new(name: &str) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            let root = std::env::temp_dir().join(format!(
+                "lrh-console-override-{name}-{}-{:?}",
+                std::process::id(),
+                std::thread::current().id()
+            ));
+            // A run that panicked may have left this behind.
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(root.join("workspace/project/focus")).unwrap();
+            std::fs::create_dir_all(root.join("workspace/project/work_items")).unwrap();
+            let program = root.join("lrh");
+            std::fs::write(&program, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let store = ConfigStore::in_dir(&root.join("config"));
+            SettingsFixture { root, store }
+        }
+
+        fn config(&self, browser: BrowserChoice) -> Config {
+            Config {
+                launch: settings::LaunchSpec::Executable {
+                    path: self.root.join("lrh"),
+                },
+                workspace: self.root.join("workspace"),
+                browser,
+                start_on_open: false,
+                appearance: Appearance::System,
+            }
+        }
+
+        /// A mock app whose shell state uses this store and came from `source`.
+        fn app(
+            &self,
+            source: ConfigSource,
+            config: Option<Config>,
+            problem: Option<&str>,
+        ) -> tauri::App<tauri::test::MockRuntime> {
+            let app = tauri::test::mock_app();
+            let (sender, _receiver) = mpsc::channel();
+            app.manage(ShellState {
+                supervisor: Arc::new(Supervisor::unconfigured()),
+                policy: NavigationPolicy::default(),
+                links: Arc::default(),
+                history: Arc::default(),
+                store: Some(self.store.clone()),
+                config: Mutex::new(config),
+                source: Mutex::new(source),
+                problem: Mutex::new(problem.map(String::from)),
+                chrome_available: false,
+                actions: Mutex::new(sender),
+                exiting: AtomicBool::new(false),
+                zoom: Mutex::new(1.0),
+                zoom_store: None,
+                confirming: RestartGuard::default(),
+                cue: Arc::default(),
+                window_state: None,
+                window_saver: Arc::default(),
+            });
+            app
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for SettingsFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn under_an_override_settings_shows_the_saved_file() {
+        let fixture = SettingsFixture::new("shows");
+        let saved = fixture.config(BrowserChoice::DefaultBrowser);
+        fixture.store.save(&saved).unwrap();
+        let app = fixture.app(ConfigSource::Environment, None, None);
+
+        let view = get_settings(app.state());
+
+        assert_eq!(view.config, Some(saved));
+        assert_eq!(view.source, ConfigSource::Environment);
+        assert_eq!(view.saved_problem, None);
+        assert_eq!(view.problem, None);
+        // Reading for display does not hand the file to the session.
+        let state = app.state::<ShellState>();
+        assert_eq!(*lock(&state.config), None);
+        assert_eq!(*lock(&state.source), ConfigSource::Environment);
+        assert!(!state.supervisor.is_configured());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn under_an_override_a_missing_saved_file_is_not_a_problem() {
+        let fixture = SettingsFixture::new("missing");
+        let app = fixture.app(ConfigSource::Environment, None, None);
+
+        let view = get_settings(app.state());
+
+        assert_eq!(view.config, None);
+        assert_eq!(view.saved_problem, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_bad_saved_file_is_reported_apart_from_a_bad_override() {
+        let fixture = SettingsFixture::new("both-bad");
+        std::fs::create_dir_all(fixture.store.path().parent().unwrap()).unwrap();
+        std::fs::write(fixture.store.path(), "not json").unwrap();
+        let app = fixture.app(
+            ConfigSource::Environment,
+            None,
+            Some("developer settings: bad override"),
+        );
+
+        let view = get_settings(app.state());
+
+        assert_eq!(
+            view.problem.as_deref(),
+            Some("developer settings: bad override")
+        );
+        assert_eq!(view.config, None);
+        let saved_problem = view.saved_problem.unwrap();
+        assert!(
+            saved_problem.contains("is not valid configuration"),
+            "{saved_problem}"
+        );
+
+        // Save is still possible and replaces the unreadable file.
+        let replacement = fixture.config(BrowserChoice::Chrome);
+        save_config(&app.state(), replacement.clone()).unwrap();
+        assert_eq!(fixture.store.load(), Ok(Some(replacement)));
+        assert_eq!(get_settings(app.state()).saved_problem, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn under_an_override_an_outdated_saved_file_keeps_its_values() {
+        let fixture = SettingsFixture::new("outdated");
+        let saved = fixture.config(BrowserChoice::Chrome);
+        fixture.store.save(&saved).unwrap();
+        std::fs::remove_file(fixture.root.join("lrh")).unwrap();
+        let app = fixture.app(ConfigSource::Environment, None, None);
+
+        let view = get_settings(app.state());
+
+        assert_eq!(view.config, Some(saved));
+        let saved_problem = view.saved_problem.unwrap();
+        assert!(saved_problem.contains("launch.path"), "{saved_problem}");
+        assert_eq!(view.problem, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_under_an_override_writes_the_file_and_leaves_the_session() {
+        let fixture = SettingsFixture::new("save-override");
+        let app = fixture.app(ConfigSource::Environment, None, None);
+        let config = fixture.config(BrowserChoice::DefaultBrowser);
+
+        let outcome = save_config(&app.state(), config.clone()).unwrap();
+
+        assert!(outcome.env_override_active);
+        assert!(!outcome.started && !outcome.restart_required);
+        assert_eq!(fixture.store.load(), Ok(Some(config.clone())));
+        let state = app.state::<ShellState>();
+        assert_eq!(*lock(&state.links.browser), BrowserChoice::DefaultBrowser);
+        assert_eq!(*lock(&state.source), ConfigSource::Environment);
+        assert!(!state.supervisor.is_configured());
+        assert_eq!(get_settings(app.state()).config, Some(config));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn without_an_override_settings_come_from_the_running_configuration() {
+        let fixture = SettingsFixture::new("file-mode");
+        let running = fixture.config(BrowserChoice::Chrome);
+        // A file changed behind the app's back is not what is shown.
+        fixture
+            .store
+            .save(&fixture.config(BrowserChoice::DefaultBrowser))
+            .unwrap();
+        let app = fixture.app(ConfigSource::File, Some(running.clone()), None);
+
+        let view = get_settings(app.state());
+        assert_eq!(view.config, Some(running.clone()));
+        assert_eq!(view.saved_problem, None);
+
+        let outcome = save_config(&app.state(), running.clone()).unwrap();
+        assert!(!outcome.env_override_active);
+        assert_eq!(fixture.store.load(), Ok(Some(running)));
+        assert!(app.state::<ShellState>().supervisor.is_configured());
     }
 
     #[test]

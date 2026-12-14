@@ -4,7 +4,7 @@ type: design_proposal
 title: "Conversation Export Manifest Taxonomy"
 status: proposed
 created_on: 2026-09-25
-updated_on: 2026-12-12
+updated_on: 2026-12-14
 implementation_status: not_started
 parent: "PROP-LRH-CONVERSATIONS-STORAGE-INTEROP"
 related_design:
@@ -145,7 +145,8 @@ three directories away.
 
 ### Decision 3: Family 2's minimal contract shape
 
-Proposed shape (not yet implemented — see Open Questions for timing):
+Proposed shape (not yet implemented; deferred until Jules's zip format is
+known):
 `kind` (discriminated per source, e.g. `lrh_codex_export_attempt`, future
 `lrh_jules_export_attempt`), `source_tool`, an attempt/dedup key,
 `imported_at`, plus the same baseline `privacy`/`authority` fields that the
@@ -177,6 +178,11 @@ an adapter author will see it. Until that comment lands, this note is the
 only record of the trigger; this design-only change does not touch
 `export_manifest.py`.
 
+While the Family 2 contract is deferred, Jules ingestion shipping without it
+does not trip this trigger: that work is what supplies the requirements to
+design the contract from. Once the contract lands, the trigger applies to any
+Family-2 adapter that does not use it, including Jules.
+
 ## Non-Goals
 
 - Does not reverse `WI-SESSION-SYNC-JULES-INGESTION`'s rejection of a
@@ -204,18 +210,22 @@ Small-to-medium scope, no single novel architectural build:
 3. Done in the change that introduced this note:
    `WI-SESSION-SYNC-JULES-INGESTION` was revised per Decision 4 (direct edit
    to the existing, unimplemented WI). No further edit to it is owed here.
-4. Family 2 contract implementation — timing depends on the Open Question
-   below; if built now, a standalone work item; if deferred, tracked as a
-   follow-on once Jules's zip format is reverse-engineered.
+4. Family 2 contract implementation — deferred until Jules's zip format is
+   reverse-engineered, then tracked as a standalone work item, which
+   `WI-SESSION-SYNC-JULES-INGESTION` is responsible for creating.
 
 ## Open Questions
 
-- **Build Family 2's contract now, or defer until Jules's zip format is
-  reverse-engineered?** Building now gives Jules a real target from day
-  one and fixes `codex_archive.py`'s existing validation gap immediately.
-  Deferring avoids designing a two-member abstraction (one real member,
-  one planned) before Jules's actual requirements are known, per "prefer
-  duplication over the wrong abstraction." Left to the user to decide.
+None open.
+
+**Resolved 2026-12-13 — Family 2 timing: deferred until the Jules format is
+known.** Building it now would design a two-member abstraction with one real
+member before Jules's requirements are known. Until then, `codex_archive.py`'s
+`attempt.json` stays unvalidated. When the contract is built, reconcile the
+Decision 3 shape with `attempt.json`, which uses `started_at`/`updated_at`
+rather than `imported_at`, carries `schema_version`, also records live
+exports, and has no `privacy`, `authority`, or explicit attempt/dedup key
+field.
 
 ## Cross-References
 

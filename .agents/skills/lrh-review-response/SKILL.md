@@ -344,16 +344,19 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript pending \
   --project-root .
 ```
 
-Edit the generated file to populate the optional fields:
-
-```yaml
-agent: <agent-backend>
-instruction_source: <pr-url>
-session_transcript: pending
-```
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
 
 Populate `rerun_of` — it is a single scalar, so there are two candidate
 targets and a fixed precedence between them:

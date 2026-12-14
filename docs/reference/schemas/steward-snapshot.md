@@ -14,6 +14,7 @@ Check a file with:
 ```bash
 lrh steward snapshot validate snapshots/latest.json
 lrh steward threads validate threads.yaml
+lrh steward threads resolve threads.yaml facts.json
 ```
 
 See [`lrh steward`](../cli/steward.md#snapshot-validate) for options and exit
@@ -291,6 +292,77 @@ pins:
 | `pr_authors` | PR author logins. |
 | `sidebar_groups` | Sidebar group names. |
 
+## Session facts
+
+`lrh steward threads resolve` reads the facts it needs about each session
+from a JSON file. The steward gathers them from the app's session list and
+`lrh steward evidence`; the resolver never looks anything up itself.
+
+```json
+{
+  "sessions": [
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000002",
+      "title": "Wire the CLI flags",
+      "repo": "example-org/alpha",
+      "branch": "feat/cli-flags",
+      "work_items": ["WI-EXAMPLE-CLI"],
+      "workstreams": ["WS-EXAMPLE-TOOLS"]
+    }
+  ]
+}
+```
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `sessions` | yes | list | One entry per session to resolve. |
+| `sessions[].session_id` | yes | session id | Unique `local_` id. |
+| `sessions[].title` | yes | string | The exact sidebar title; also used for suggestions. |
+| `sessions[].repo` | no | string | `owner/repo` of the session's worktree and branch. |
+| `sessions[].branch` | no | string | The branch; recorded only, no rule reads it. |
+| `sessions[].sidebar_group` | no | string | The sidebar group name. |
+| `sessions[].work_items` | no | list of strings | `WI-*` ids from the session's PR or branch. |
+| `sessions[].workstreams` | no | list of strings | `WS-*` ids from the session's PR or branch. |
+| `sessions[].pr_authors` | no | list of strings | Logins of the session's PR authors. |
+
+Unknown fields are ignored, so the `sessions` of a snapshot can usually be
+passed as facts. The facts check is stricter, though: `repo`, `branch` and
+`sidebar_group` must be strings, and `work_items` a list of strings, even
+where `lrh steward snapshot validate` accepts other types.
+
+## Thread resolution
+
+Each session gets one primary thread by Decision 2's precedence. The rules are
+tried in order, and the **first rule that yields any candidate decides**:
+
+| Rule | `assigned_by` | Candidates | Comparison |
+|---|---|---|---|
+| 1 | `pin` | `pins[session_id]` | exact |
+| 2 | `work_item` | threads whose `match.work_items` lists one of the session's `work_items` | exact |
+| 2 | `workstream` | threads whose `match.workstreams` lists one of its `workstreams` (tried after work items, which are more specific) | exact |
+| 3 | `pr_author` | threads whose `match.pr_authors` lists one of its `pr_authors` | case-insensitive |
+| 4 | `repo` | threads whose `match.repos` lists its `repo`, each replaced by its **root** thread | case-insensitive |
+| 5 | `sidebar_group` | threads whose `match.sidebar_groups` lists its `sidebar_group` | exact |
+
+- **One candidate** assigns the session: `thread` is `{id, assigned_by,
+  candidates: []}`.
+- **More than one** is a tie. The session is **Unsorted**: `{id: null,
+  assigned_by: null, candidates: [...]}`, listed in the thread map's
+  declared order. Later rules are
+  not tried, so a tie is never broken by a weaker rule; pinning breaks it.
+- **No candidate at any rule** is Unsorted with `candidates: []`.
+- **Rule 4 assigns only roots.** A repository listed on a child thread maps
+  to that child's root, so a repository alone never places a session below
+  its workflow. Two matching threads under one root are one candidate.
+- **Rule 6, suggestions:** for Unsorted sessions only, the threads whose
+  `title` or `id` appears in the session title as whole words. Case is
+  ignored the same way as in rules 3 and 4, and spaces and hyphens count as
+  the same separator, so `alpha-tools` matches "Alpha Tools" and
+  "alpha-tools". Suggestions never assign.
+
+The resolved `thread` object has exactly the snapshot's `sessions[].thread`
+shape, so it can be copied into a snapshot as is.
+
 ## Validation rules
 
 Each finding has a stable `code`.
@@ -341,6 +413,17 @@ Each finding has a stable `code`.
 | `unknown_pin_thread` | error | A pin names no declared thread. |
 | `pin_session_id` | error | A pin's key does not start with `local_`. |
 | `deep_nesting` | warning | A thread is nested more than three deep. |
+
+### Session-facts errors and resolve warnings
+
+| Code | Kind | Rule |
+|---|---|---|
+| `facts_not_object` | error | The facts file is not a JSON object. |
+| `missing_field` | error | `sessions`, or a session's `session_id` or non-empty `title`, is missing. |
+| `wrong_type` | error | `sessions` is not a list, an entry is not an object, a text field is not a string, or a list field is not a list of strings. |
+| `session_id` | error | A `session_id` does not start with `local_`. |
+| `duplicate_session` | error | Two entries share a `session_id`. |
+| `stale_pin` | warning | `threads.yaml` pins a session that is not in the facts (`threads resolve` only). |
 
 Freshness and a missing PR entry are warnings because the hand-run steward
 must be able to write snapshots in Phase 1. A thread or lock that names

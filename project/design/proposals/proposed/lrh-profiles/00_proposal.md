@@ -4,7 +4,7 @@ type: "design_proposal"
 title: "LRH Profiles: Named, Isolated Meta and Console Configuration"
 status: "proposed"
 created_on: "2026-10-09"
-updated_on: "2026-10-09"
+updated_on: "2026-12-14"
 implementation_status: "not_started"
 implemented_by: []
 evidence: []
@@ -101,9 +101,15 @@ Other profiles are one self-contained, relocatable directory:
   state/  cache/  templates/  projects/
 ```
 
-`<profiles root>` is `$XDG_DATA_HOME/lrh/profiles` (default
-`~/.local/share/lrh/profiles`). This is a low-stakes choice made in the
-proposal and easy to change before implementation.
+`<profiles root>` is `$XDG_CONFIG_HOME/lrh/profiles` (default
+`~/.config/lrh/profiles`), chosen by the owner on 2026-12-13 over the XDG data
+root. Chromium (on Linux) and gcloud keep profile-like directories under the
+config root, and LRH already honors `XDG_CONFIG_HOME` while it has no
+`XDG_DATA_HOME` handling. A relative `XDG_CONFIG_HOME` is ignored when locating
+named profiles, as the XDG specification requires. The costs: state, logs and
+cache sit under `~/.config` (revisit if `~/.config` is ever synced to a
+dotfiles repository), and `profiles/` sits inside the `default` profile's
+config directory.
 
 Options considered: three XDG roots (config/state/cache) per profile, or one
 self-contained directory. **Chosen: the self-contained directory.**
@@ -168,7 +174,8 @@ Inheriting would silently copy a project registry pointing at real checkouts.
 `--from <profile>` and save/load (export/import) commands are out of v1: the
 relocatable layout (Decision 3) makes a directory copy a safe interim clone,
 and the commands become a thin later wrapper that must exclude `state/`
-(logs, chats, secrets) and `cache/` by default. Console `config.json` holds
+(logs, chats, secrets) and `cache/` by default, and must skip `profiles/` when
+copying the `default` profile's config directory. Console `config.json` holds
 absolute program and workspace paths, so it is not part of a profile copy.
 
 ### Decision 7: Assist templates are per-profile
@@ -228,7 +235,6 @@ Resolved with the owner after the first draft:
 
 - Does WKWebView actually isolate stores by `data_store_identifier`, and does
   `open -n` behave as expected? Both untested (resolved by the spike).
-- Is `$XDG_DATA_HOME/lrh/profiles` the right root for the profiles directory?
 
 ## Cross-References
 

@@ -26,7 +26,7 @@ CHAIN-NOTE: `cycles=1; stops=1; gates=[execute-chain, land-chain, stop-work-amen
 
 - Merge verified `MERGED`, merge commit `c4fedcf4a6890100de47a9c4c1484539c84b5152`.
 - Real closeout assessment matched the Step 6 preview: the same four records, the same transcript pointer, the work item resolved, the workstream left open.
-- `lrh validate` after the control-plane edits: the result is stated in the closeout commit message.
+- `lrh validate` after the control-plane edits, and again after rebasing the closeout commit: 0 errors, 1 warning (`OWNER_NOT_IN_CONTRIBUTORS` on the unrelated `WI-LRH-DURABLE-MANUAL-RUN-STATE`).
 
 # Follow-up
 

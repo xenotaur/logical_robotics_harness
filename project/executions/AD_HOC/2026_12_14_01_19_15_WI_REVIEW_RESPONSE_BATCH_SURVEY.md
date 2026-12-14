@@ -2,13 +2,13 @@
 execution_id: 2026_12_14_01_19_15_WI_REVIEW_RESPONSE_BATCH_SURVEY
 prompt_id: PROMPT(AD_HOC:WI_REVIEW_RESPONSE_BATCH_SURVEY)[2026-12-13T19:28:30+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/921
-commit:
+commit: e99068fa39e23caa7bf08b844a20dc300ff08151
 agent: claude-code (claude-opus-5-5)
 instruction_source: project/work_items/proposed/WI-REVIEW-RESPONSE-BATCH-SURVEY.md
-session_transcript: pending
+session_transcript: claude-app:395ffdb3-e99b-45fa-95f9-2d0561a77a34
 created_at: 2026-12-14T01:19:15+00:00
 ---
 

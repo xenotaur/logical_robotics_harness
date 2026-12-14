@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_18_50_29_LRH_SIGNED_GATE_ANSWERS_REVIEW
 prompt_id: PROMPT(AD_HOC:LRH_SIGNED_GATE_ANSWERS_REVIEW)[2026-12-14T18:48:38+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_14_01_19_15_LRH_SIGNED_GATE_ANSWERS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/921
-commit: 5e6e7e09
+commit: e99068fa39e23caa7bf08b844a20dc300ff08151
 agent: claude-code (claude-opus-5-5)
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/921
 session_transcript: claude-app:395ffdb3-e99b-45fa-95f9-2d0561a77a34

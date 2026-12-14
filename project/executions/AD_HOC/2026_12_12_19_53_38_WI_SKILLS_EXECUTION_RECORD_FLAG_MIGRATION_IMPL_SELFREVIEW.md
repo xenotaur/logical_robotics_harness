@@ -2,10 +2,10 @@
 execution_id: 2026_12_12_19_53_38_WI_SKILLS_EXECUTION_RECORD_FLAG_MIGRATION_IMPL_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_EXECUTION_RECORD_FLAG_MIGRATION_IMPL_SELFREVIEW)[2026-12-12T19:53:38+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_12_19_54_07_WI_SKILLS_EXECUTION_RECORD_FLAG_MIGRATION_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/909
-commit:
+commit: 764b9a602a806abbb0ab3e2de66a8ba414aa11c6
 created_at: 2026-12-12T19:53:38+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-SKILLS-EXECUTION-RECORD-FLAG-MIGRATION.md

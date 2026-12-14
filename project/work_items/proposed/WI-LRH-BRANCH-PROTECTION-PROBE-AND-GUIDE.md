@@ -28,7 +28,7 @@ forbidden_actions:
   - weaken_human_gate
 acceptance:
   - A new how-to at docs/how-to/project-setup/branch-protection.md covers ruleset setup, required status checks, solo-maintainer settings (zero required approvals or a bypass list), and the auto-merge opt-in
-  - The how-to explains how /lrh-land closeout behaves with and without a pull_request rule on the base branch, as implemented by WI-LRH-CLOSEOUT-PRIVATE-WORKTREE (direct push by SHA without the rule; a closeout PR and a human merge reply with it), and why a bypass permission does not make a direct push appropriate
+  - The how-to explains how /lrh-land closeout behaves with and without a pull-request requirement on the base branch (a ruleset rule or classic protection), as implemented by WI-LRH-CLOSEOUT-PRIVATE-WORKTREE (direct push by SHA without one; a closeout PR and a human merge reply with one), and why a bypass permission does not make a direct push appropriate
   - Every external claim in the how-to (GitHub plan limits for private repos, gh pr merge --auto behavior, required-check renaming gotcha) is verified against GitHub's documentation and cited before it is written
   - The how-to states plainly that most client repos are unprotected and that the skills work there; protection is a recommendation, not a requirement
   - docs/how-to/project-setup/README.md links the new page

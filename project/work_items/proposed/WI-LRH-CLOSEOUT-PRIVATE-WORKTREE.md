@@ -25,16 +25,20 @@ forbidden_actions:
   - merge_pr
   - weaken_human_gate
 acceptance:
-  - /lrh-closeout and /lrh-land Step 7 make the closeout commit in a private detached worktree created from origin/main (git worktree add --detach <path> origin/main), never in the session's own checkout, whether or not another worktree holds main
-  - Before pushing, the procedure records the closeout commit's SHA and checks that origin/main..<sha> contains only closeout commits and that they touch only control-plane paths; any other content stops the run and reports
+  - /lrh-closeout and /lrh-land Step 7 make the closeout commit in a private detached worktree created from a freshly fetched origin/main (git fetch, then git worktree add --detach <path> origin/main), never in the session's own checkout, whether or not another worktree holds main
+  - Every closeout edit, including a backfill execution record, is made inside the private worktree; before using it, the procedure looks in the session checkout for uncommitted execution records for the PR and for a pending chain-defaults re-stamp, and either carries them into the private worktree or stops and reports them
+  - The /lrh-land Step 2 text says where a chain-defaults re-stamp is committed (with the closeout commit, never on the PR branch)
+  - Before pushing, the procedure records the closeout commit's SHA and checks that origin/main..<sha> contains only closeout commits and that they touch only the closeout paths, which are project/executions/**, project/work_items/**, project/workstreams/**, project/design/proposals/**, project/sessions/index.jsonl, and project/config/chain-defaults.yaml limited to a re-stamp or a condition change the human accepted in this run; any other content stops the run and reports
   - The default route is `git push origin <sha>:refs/heads/main`, a push of an explicit SHA and never of HEAD, so a checkout that moved between commit and push cannot change what is pushed
-  - Before the default push, the base branch's rules are read (rules/branches/<base>); when a pull_request rule applies, the closeout goes by the PR route instead of a direct push, so a bypass permission cannot silently skip the rule; when the rules cannot be read, the run stops and reports, with the PR route offered and no direct push
+  - Before the default push, both kinds of base-branch protection are read, rulesets (rules/branches/<base>, which does not report classic protection) and classic protection (branches/<base> protection.enabled, then branches/<base>/protection for required_pull_request_reviews); when either requires a pull request, the closeout goes by the PR route instead of a direct push, so a bypass permission cannot silently skip the requirement
+  - When protection cannot be determined (the rules cannot be read, or classic protection is enabled and its details cannot be read), the run stops and reports, with the PR route offered and no direct push
   - The PR route pushes the SHA to refs/heads/closeout-<slug>, opens a PR, and asks the human for a merge reply before running the SHA-locked `lrh vcs merge`; it does not add a verifier, a pre-authorization decision, or any new merge-gate semantics, and a records-only closeout PR gets no execution records of its own
-  - A server rejection for protection (GH006 or GH013) takes the PR route; a harness or classifier denial stops the run and reports to the human with the PR route offered, with no retry under another spelling; a plain non-fast-forward rejection is handled by fetching, rebasing the commit in the private worktree and re-running the check, not by a PR
+  - The PR route checks the closeout PR's required checks and review threads and reports a failure or open finding instead of merging; a queued merge (exit 1) is waited on until MERGED; a declined or ambiguous reply leaves the PR open and the worktree in place and reports both; an existing closeout-<slug> branch is never rebased onto or overwritten, the run stops and reports
+  - A server rejection for protection (GH006 or GH013) takes the PR route; a harness or classifier denial stops the run and reports to the human with the PR route offered, with no retry under another spelling; a plain non-fast-forward rejection of the direct push to main is handled by fetching, rebasing the commit in the private worktree and re-running the check, not by a PR
   - The private worktree is removed (without --force) only after the push is confirmed; if the push never succeeds it is left in place and its path is reported
   - No local branch is created or deleted, so nothing in the procedure touches the project's permissions.deny list (git branch -D, -d, force push)
-  - The Step 7 anti-pattern paragraph and the Main-worktree-lock rows in land-workflow.md and the lrh-land Decision 3 table in PROP-LRH-LAND-EXECUTE (still describing the tmp-branch flow) are updated to match; the proposal gets a dated amendment note rather than a rewrite
-  - The lrh-closeout line stating that closeout commits go directly to main is amended to describe the two routes
+  - The Step 7 anti-pattern paragraph and the Main-worktree-lock rows in land-workflow.md are updated to match, and PROP-LRH-LAND-EXECUTE gets a dated amendment note rather than a rewrite, covering both places that still describe the tmp-branch flow (the numbered list in its Context and the Decision 3 table)
+  - Every lrh-closeout statement that closeout commits are made on or pushed to main directly (the Step 8 commit instruction and reported SHA, the quality-checklist item about committing to main, and the line saying it opens no branch or PR) is amended to describe the two routes, and the skill gains the push step it does not have today
   - A premature merge reply (one that arrives before the Step 6 summary is presented) is non-authorizing, and the mergeable/mergeStateStatus check precedes any reading of "no checks reported" as CI silence in confirm-fixes-workflow.md and land Steps 5 and 6, with a CONFLICTING PR as stop-and-report (carried over from the abandoned WI-LRH-LAND-WORDING-AND-CLOSEOUT-PR; verify each is still absent from origin/main before editing)
   - The location chosen for the private worktree is tested for permission prompts and stray untracked files in this repo and in a consumer-style repo, and the choice is recorded in the skill text
   - .claude/skills mirrors are byte-identical to src/lrh/skills; .agents/skills and .gemini/plugins/lrh/skills are regenerated via lrh skills install without --force clobbering other locally modified skills (check with --dry-run first)
@@ -85,10 +89,12 @@ it needs `git branch -D`, which this repo's `permissions.deny` blocks. Both
 hazards disappear if the commit is made in a worktree the session never
 switches, and pushed by SHA.
 
-**The case for closeout-PR-by-default has weakened.** Closeouts first went by
-PR from 2026-09-22 to 2026-10-08 (PRs #699 through #789) because direct pushes
-to `main` were blocked in that environment. Since then about 150 closeout
-commits went direct. Claude Code's current permission documentation lists
+**The case for closeout-PR-by-default has weakened.** Closeout PRs appear from
+2026-09-20 (#675, #679) through 2026-10-08 (#789), because some sessions had
+direct pushes to `main` denied. The denials were intermittent, not total: 66
+closeout commits still went direct between the merges of #699 and #789, and
+about 100 have gone direct since. A denial can still happen, which is why one
+stops the run with the PR route offered. Claude Code's current permission documentation lists
 pushing to any branch of the working repository, the default branch included,
 as allowed in auto mode, while `permissions.deny` and the remote's own
 protection still apply
@@ -98,10 +104,13 @@ rules and no `pull_request` rule; classic branch protection is off on both.
 Closeout PRs also drew bot review threads and follow-on records (#706, #729,
 #740).
 
-**Protected repos still need an answer.** With a `pull_request` rule, a direct
-push either fails or, for a bypass actor, silently skips the rule. So the
-procedure reads the rules first and routes to a PR, and stops when the rules
-cannot be read, because a bypass push would succeed without any server
+**Protected repos still need an answer.** With a pull-request requirement,
+whether a `pull_request` ruleset rule or classic branch protection, a direct
+push either fails or, for a bypass actor, silently skips it. The ruleset
+endpoint does not report classic protection (on 2026-12-12 `python/cpython` and
+`psf/requests` had classic protection enabled and returned no rules). So the
+procedure reads both first and routes to a PR, and stops when protection cannot
+be determined, because a bypass push would succeed without any server
 rejection to react to. Because the PR route is the exception, it keeps the existing per-PR human merge reply and needs no
 verifier and no new decision. If a repo with a PR rule and zero required
 approvals makes the extra reply costly, the abandoned verifier work
@@ -127,16 +136,17 @@ Prior art check:
 
 - Step 7 of `/lrh-land`, the Main-worktree-lock rows of `land-workflow.md`,
   and the matching text in `/lrh-closeout`.
-- The base-rules read that picks the route.
-- The two carried-over wording fixes.
+- The base-protection read that picks the route.
+- The two carried-over wording fixes and the re-stamp placement note.
 - A dated amendment note on `PROP-LRH-LAND-EXECUTE` Decision 3.
 - Mirror sync and installer regeneration.
 
 ## Required Changes
 
 - Rewrite the Step 7 procedure and the Main-worktree-lock rule as the
-  five-step sequence in the acceptance criteria, placing the shared
-  procedure in one skill reference and pointing to it from the other skill.
+  sequence the acceptance criteria describe (fetch and create the worktree,
+  make the closeout there, check the commit, read protection and choose the
+  route, push, remove the worktree), placing the shared procedure in one skill reference and pointing to it from the other skill.
 - Mark every touch of a `GATE-DEFINITION` region and treat it as a
   gate-semantics change; the Step 7 anti-pattern paragraph is inside one.
   Editing marked regions invalidates stored skip-consent (one re-grant).

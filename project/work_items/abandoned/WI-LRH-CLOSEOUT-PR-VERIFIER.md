@@ -1,5 +1,5 @@
 ---
-resolution: "Superseded by WI-LRH-CLOSEOUT-PRIVATE-WORKTREE (2026-12-11 /lrh-design pass). The verifier existed to gate merging a closeout PR under a pre-authorization; with direct push as the default and the PR route as the exception (kept on the existing per-PR merge reply), nothing needs it. Its implementation PR #710 was closed unmerged with 19 unresolved review threads; the branch xenotaur/feat/wi-lrh-closeout-pr-verifier is kept and the item can be revived if a repo with a PR rule and no required approvals makes the extra reply costly."
+resolution: "Superseded by WI-LRH-CLOSEOUT-PRIVATE-WORKTREE (2026-12-11 /lrh-design pass). The verifier existed to gate merging a closeout PR under a pre-authorization; with direct push as the default and the PR route as the exception (kept on the existing per-PR merge reply), nothing needs it. Its implementation PR #710, with 19 unresolved review threads, is to be closed without merging once this change lands; the branch xenotaur/feat/wi-lrh-closeout-pr-verifier is kept and the item can be revived if a repo with a PR rule and no required approvals makes the extra reply costly."
 blocked_reason: null
 blocked: false
 id: WI-LRH-CLOSEOUT-PR-VERIFIER
@@ -48,7 +48,8 @@ artifacts_expected:
 
 Superseded by [`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`](../proposed/WI-LRH-CLOSEOUT-PRIVATE-WORKTREE.md).
 The verifier is not being built; the body that follows is kept as the record
-of that design. Its implementation PR (#710) was closed unmerged.
+of that design. Its implementation PR (#710) is to be closed without merging
+once this change lands.
 
 ## Summary
 

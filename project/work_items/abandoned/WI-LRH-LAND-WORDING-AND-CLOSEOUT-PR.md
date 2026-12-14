@@ -1,5 +1,5 @@
 ---
-resolution: "Superseded by WI-LRH-CLOSEOUT-PRIVATE-WORKTREE (2026-12-11 /lrh-design pass). Closeout-PR-by-default is dropped: direct pushes to main work again in this environment and in the downstream repo, and the closeout PR needed a verifier and a new merge-authorization decision that a PR-only-when-required route does not. The premature-merge-reply and mergeable-check wording fixes carry over to the new item; the other clarification and stale-text items were not carried over and can be re-filed if still wanted."
+resolution: "Superseded by WI-LRH-CLOSEOUT-PRIVATE-WORKTREE (2026-12-11 /lrh-design pass). Closeout-PR-by-default is dropped: direct pushes to main have mostly succeeded since 2026-10-09, and the closeout PR needed a verifier and a new merge-authorization decision that a PR-only-when-required route does not. The premature-merge-reply and mergeable-check wording fixes and the re-stamp placement note carry over to the new item; the other clarification and stale-text items were not carried over and can be re-filed if still wanted."
 blocked_reason: null
 blocked: false
 id: WI-LRH-LAND-WORDING-AND-CLOSEOUT-PR

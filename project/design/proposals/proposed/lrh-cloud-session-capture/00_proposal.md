@@ -4,7 +4,7 @@ type: design_proposal
 title: "Transcript capture from Claude Code cloud sessions"
 status: proposed
 created_on: 2026-11-06
-updated_on: 2026-11-13
+updated_on: 2026-12-14
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -190,8 +190,9 @@ keep a setup-script install as the other documented route.**
 - **Gating.** It waits on a cloud probe (`WI-CLOUD-SESSION-PROBE`), because
   path substitution for a synced plugin's skills has been seen once and
   isn't documented for cloud sessions.
-- **Setup script.** Its docs will pin a ref and state the snapshot-cache
-  drift.
+- **Setup script.** Its docs will state the drift. An unpinned `@main`
+  install lags by up to roughly two days, the snapshot-cache expiry. A
+  pinned tag or SHA lags until someone bumps the pin.
 
 ### Decision 2: What the skill does when it can't find `lrh`
 
@@ -260,6 +261,10 @@ Facts this decision rests on (sources in the audit, §1.2):
   cloud session isn't stated, so the probe tests it.
 - Hosted cloud sessions in auto mode use server-side classifier review,
   which also reviews read-only commands; rule matches still resolve first.
+- An organization's server-managed settings do reach cloud sessions and
+  can set `permissions` rules (`cloud-environments.md`,
+  `server-managed-settings.md`). On Team and Enterprise plans that is a
+  second cloud channel, which LRH can document but not configure.
 - A plugin's `settings.json` can't declare permissions, but a skill's
   `allowed-tools` frontmatter can. It pre-approves the listed tools
   without a prompt, and the grant clears when the user sends a message
@@ -336,7 +341,8 @@ Options considered:
       re-invocation must never count as its own confirmation.
     - The rules would also match `--force`, but a `--force` run always
       follows a confirmation, so the grant has normally cleared by then.
-      A repository ask rule still prompts where one exists.
+      A repository ask rule still prompts, if it is written to match the
+      launcher form too (see the setup-script route below).
   - `WI-PLUGIN-BUNDLED-CLI` adds the rules once `WI-CLOUD-SESSION-PROBE`
     confirms that a rule of this shape matches and survives cloud auto
     mode. The shape is an interpreter, an absolute path and a trailing
@@ -355,11 +361,15 @@ Options considered:
     `/lrh-config-skills`, or a sibling command, may offer to write it, with
     confirmation.
   - The `ask` rule for `--force` applies in hosted cloud sessions too,
-    since `ask` rules don't need workspace trust.
+    since `ask` rules don't need workspace trust. It must match both the
+    `lrh conversation …` form and the launcher form, so it starts with a
+    wildcard, for example `Bash(*export-claude-session*--force*)`. Auto
+    mode drops wildcard-led allow rules, not ask rules.
 - **Docs:** state the snippet's limits:
   - Its allow rules apply only in a trusted repository. A hosted cloud
     session doesn't apply them, so there the skill's own grant is the
-    only pre-approval.
+    only pre-approval on a personal account. An organization can add
+    server-managed allow rules.
   - Multi-repo sessions, and cloud threads in a project, apply none of
     its rules.
   - It covers only the `lrh conversation …` form, which is the
@@ -438,7 +448,9 @@ does not improvise a delivery route.
 Options considered:
 
 - **A SessionEnd hook that auto-exports.** Rejected. The hook budget is 1.5
-  seconds by default and 60 at most. Whether a hook can finish before the
+  seconds by default. Per-hook timeouts raise it to 60 seconds, and an
+  environment variable overrides it with no stated cap, so the budget
+  isn't the deciding problem. Whether a hook can finish before the
   VM is torn down is undocumented. And its output would land in the
   container, which is discarded.
 - **Keep `--force` for every re-export.** Rejected: it asks every time, even
@@ -551,6 +563,9 @@ The precedent is `lrh conversation import-codex-exports`
   reads still go through `lrh conversation export-claude-session`.
 - Does not solve permissions for multi-repo cloud sessions, which don't
   read project settings.
+- Does not cover cloud threads inside a Claude Project. That is
+  `WI-CLAUDE-PROJECTS-SESSION-EXPORT-DESIGN`, which checks whether this
+  design holds there.
 - Does not rename skills or add dispatchers. That is
   `PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`.
 - Does not decide whether `remote_session_id` becomes a new
@@ -643,7 +658,9 @@ follow-up once it exists.
 - Claude Code docs relied on for skill substitution and grants: `skills`
   (Available string substitutions, Pre-approve tools for a skill),
   `permissions` and `settings` at code.claude.com/docs (fetched
-  2026-11-13).
+  2026-11-13; re-read 2026-12-10 to 2026-12-14 with `permission-modes`,
+  `cloud-environments`, `server-managed-settings`, `plugins/install` and
+  `hooks`).
 - claude.ai docs relied on for the plugin layout: `plugins/org-sync`,
   `plugins/platform-support`, `plugins/build` and `skills/how-to` at
   claude.com/docs, plus `plugins/components` and `plugins/security` at
@@ -658,7 +675,8 @@ follow-up once it exists.
   for the plugin launcher and, in a project-installed or plugin copy, for
   the `lrh conversation …` form, and does the server-side classifier still
   review the command? The repository's allow rules don't apply there, so
-  this is the only cloud pre-approval channel. (The probe
+  on a personal account this is the only cloud pre-approval channel;
+  organizations can also use server-managed allow rules. (The probe
   answers this; Decision 3's cloud channels depend on it. The docs say the
   classifier can block a command `allowed-tools` lists, and list only
   local sessions for skills synced from the account.)

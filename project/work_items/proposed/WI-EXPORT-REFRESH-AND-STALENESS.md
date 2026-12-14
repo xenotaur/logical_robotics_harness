@@ -71,8 +71,8 @@ to flag a missing or stale export in a cloud session before it ends.
 An export of a live session is a snapshot. Re-exporting to the same default
 destination needs `--force`, which can overwrite anything, so the skill
 always asks first. A SessionEnd hook can't replace the re-export: its budget
-is 1.5 seconds by default and 60 at most, teardown behavior is
-undocumented, and its output would land in the discarded container (audit
+is 1.5 seconds by default (an environment variable can raise it), teardown
+behavior is undocumented, and its output would land in the discarded container (audit
 §1.5). `inspect-export --source` already distinguishes `match_source_grew`
 from `mismatch`, so the CLI can tell a safe refresh from a real overwrite.
 That comparison covers the source only. An export's content also depends on

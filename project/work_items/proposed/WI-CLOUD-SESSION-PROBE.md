@@ -52,7 +52,7 @@ artifacts_expected:
 
 ## Summary
 
-Run a real Claude Code cloud session and record six facts that
+Run a real Claude Code cloud session and record seven facts that
 `PROP-LRH-CLOUD-SESSION-CAPTURE` relies on but Claude Code's documentation
 doesn't settle:
 

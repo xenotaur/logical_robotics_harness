@@ -38,7 +38,7 @@ acceptance:
   - "The stop path prints the exact setup-script install line and the docs anchor, and never discovers, clones or installs LRH on its own"
   - "Any one-time bootstrap clone is described only as a separate step the user confirms, named for what it does"
   - "lrh-export-claude, lrh-export-codex and lrh-export-antigravity (the renamed skills, not the deprecated lrh-codex-export and lrh-antigravity-export stubs, which have no such section) replace their inline 'Running lrh' sections with a pointer to the shared reference, plus one line in the SKILL.md body naming the bundled launcher path ${CLAUDE_PLUGIN_ROOT}/scripts/lrh_cli.py, which the reference's launcher step uses; outside the plugin, or before WI-PLUGIN-BUNDLED-CLI ships, that path doesn't exist and the step falls through"
-  - "docs/how-to/use-lrh-with-agent-assistants.md states a pinned-ref setup-script install, and that the cloud environment's setup snapshot can lag the auto-synced plugin by up to about two days, the documented cache expiry"
+  - "docs/how-to/use-lrh-with-agent-assistants.md states a setup-script install and its drift: an unpinned @main install lags the auto-synced plugin by up to about two days, the documented cache expiry, while a pinned tag or SHA lags until someone bumps the pin"
   - "Rendered copies (.claude/skills, .agents/skills, .gemini/plugins/lrh/skills, plugins/lrh/skills) are regenerated without --force; the plugin sync test, lrh validate, scripts/test, scripts/lint and scripts/format --check --diff pass"
 required_evidence:
   - manual_review
@@ -114,7 +114,9 @@ snapshot-cache drift (audit §1.1).
    Keep the existing editable-install caveat (`pip show lrh`) in the shared
    copy.
 3. Update `docs/how-to/use-lrh-with-agent-assistants.md` §5's setup-script
-   section: pin a ref, and state the snapshot lag, up to roughly two days.
+   section: state the drift for both forms. An unpinned `@main` install
+   lags by up to roughly two days; a pinned tag or SHA lags until the pin
+   is bumped, which is safer to review but unbounded.
 4. Regenerate the rendered skill copies and the plugin tree.
 
 ## Non-Goals
@@ -133,7 +135,8 @@ snapshot-cache drift (audit §1.1).
 - The shared reference exists, defines the order, and its stop path never
   installs or clones.
 - The three export skills point to it, and none has an inline fallback left.
-- The docs state the pinned install and the snapshot lag.
+- The docs state the setup-script install and its drift, for both the
+  unpinned and the pinned form.
 - Rendered copies are in sync; `lrh validate`, `scripts/test`, `scripts/lint`
   and `scripts/format --check --diff` pass.
 

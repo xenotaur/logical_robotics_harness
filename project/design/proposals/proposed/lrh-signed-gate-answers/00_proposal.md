@@ -95,10 +95,16 @@ approval under "merge it regardless" pressure and a byte-identical replay.
 ### Decision 1: Gates publish a question record
 
 A gate that may accept a signed answer writes a question record — schema
-version, repository, PR, head SHA, gate, a hash of the plan it presented,
-the list of valid answers, a nonce, an expiry, and the session id — to a
-user-level state directory (`~/.local/state/lrh/gates/`), and shows the
-question in chat as today.
+version, repository, PR, head SHA, gate, the question text, the **full plan
+it presented**, a hash of that plan's canonical serialization, the list of
+valid answers, a nonce, an expiry, and the session id — to a user-level state
+directory (`~/.local/state/lrh/gates/`), and shows the question in chat as
+today. For `/lrh-land` Step 6 the plan is everything Step 6 presents
+(`src/lrh/skills/lrh-land/SKILL.md:445-459`): the SHA-locked merge command and
+the closeout plan table, including each execution record and its session
+transcript value, the work item's resolution text, and any workstream's full
+exit criteria. A hash alone cannot stand in for that preview; it only lets
+the verifier confirm the answer covers exactly the plan that was shown.
 
 Options: user-level directory; the session's checkout; transcript only.
 **Chosen: user-level directory** — one place to scan across worktrees. The
@@ -129,8 +135,8 @@ user-owned anchor could be swapped for an agent's own key.
 ### Decision 4: Verification fails closed to the live ask
 
 `lrh approval verify <answer>` checks the signature and namespace against the
-anchor; the repository, PR and gate; the live head SHA; the plan hash against
-the plan the session presented; the expiry; and a single-use nonce. Any
+anchor; the repository, PR and gate; the live head SHA; the plan hash, recomputed from
+the plan text in the record, against the plan the session presented; the expiry; and a single-use nonce. Any
 failure means the session asks live, as today. The nonce store is
 user-local and could be cleared by an agent; replay is still bounded because
 an answer binds one head SHA and one plan hash (a replay can only repeat the
@@ -155,8 +161,15 @@ Later candidates, each by amendment: `/lrh-closeout` Step 4 on divergence,
 
 ### Decision 7: The session merges; delivery is a file plus a nudge
 
-After verifying, the session runs the SHA-locked merge and the previewed
-closeout, so one answer covers both. The existing "Agent waits" path
+After verifying, the session treats the signed answer exactly as Step 6
+treats a typed reply: it applies Step 6's reply classification
+(`src/lrh/skills/lrh-land/SKILL.md:468-510`) and runs only what that answer
+authorizes. "Merge, criteria met" runs the merge and the full previewed
+closeout; "Merge only" runs the merge and the closeout's non-branching parts
+but never closes a workstream or adopts a dependent proposal. Step 7's rule
+stays: any material divergence between the preview and the real closeout
+assessment still fires a fresh live ask (`lrh-land/SKILL.md:621-636`). The
+existing "Agent waits" path
 (`AGENTS.md`, merge authority) stays. Answers are written next to their
 question record; the steward sends a plain nudge ("an answer for gate
 question <id> is ready"). Plain nudges already relay; the test's file case
@@ -164,8 +177,9 @@ question <id> is ready"). Plain nudges already relay; the test's file case
 
 ### Decision 8: Terminal signer first, Console window later
 
-`lrh approve` lists pending questions, shows each record itself, and signs
-the chosen answer. A later LRH Console stage adds a native approval window
+`lrh approve` lists pending questions and, for each, shows the question
+and the full presented plan from the record — not just its hash — and signs
+the chosen answer only after that plan has been shown. A later LRH Console stage adds a native approval window
 with its own capability — never the served pages, which stay read-only
 (`docs/reference/desktop-server-protocol.md:330-342`,
 `apps/desktop/src-tauri/capabilities/main-window.json`) — built from a

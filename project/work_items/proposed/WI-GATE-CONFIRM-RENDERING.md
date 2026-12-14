@@ -16,8 +16,10 @@ related_roadmap:
   - ROADMAP-PHASE-03
 related_workstreams:
   - WS-INVOCATION-AND-GATE-RESET
+  - WS-LRH-SIGNED-GATE-ANSWERS
 related_design:
   - project/design/proposals/proposed/invocation-and-gate-reset/00_proposal.md
+  - project/design/proposals/proposed/lrh-signed-gate-answers/00_proposal.md
 depends_on:
   - WI-GATE-POLICY-CASCADE-STAGE3
 blocked_by: []
@@ -35,6 +37,7 @@ acceptance:
   - If the spike finds a viable primitive, a follow-up work item is drafted (not implemented) proposing the adapter extension; if not, the spike note says so explicitly and no follow-up is drafted
   - lrh validate reports 0 errors
   - Claude and Codex rendered installs are up to date with the edited skills
+  - "Each gate-bearing SKILL.md declares the gate's valid replies as a short list next to the gate; in the Claude desktop app the gate's closing question box (mcp__ccd_turn__wrap_up) asks the gate question and its buttons are exactly those replies -- for example /lrh-land Step 6 offers \"Merge, criteria met\" and \"Merge only\" when a workstream closeout is offered (PROP-LRH-SIGNED-GATE-ANSWERS Decision 9)"
 required_evidence:
   - manual_review
   - lrh_validate
@@ -47,6 +50,7 @@ artifacts_expected:
   - src/lrh/skills/lrh-confirm-fixes/SKILL.md
   - src/lrh/skills/lrh-readiness/SKILL.md
   - src/lrh/skills/lrh-execute/SKILL.md
+  - src/lrh/skills/lrh-land/SKILL.md
   - .claude/skills/ mirrors of the above
   - .agents/skills/ mirrors of the above
   - project/design/ (spike note)
@@ -187,6 +191,24 @@ Consult the `acceptance:` frontmatter field, which is the authoritative list.
 - **Spike scope creep.** The Codex/Antigravity investigation is bounded to
   answering the question and, if warranted, drafting a follow-up work
   item -- not implementing anything found.
+
+## Amendment (2026-12-13): declared valid replies and the desktop box
+
+Added by `PROP-LRH-SIGNED-GATE-ANSWERS` Decision 9 as step 1 of
+`WS-LRH-SIGNED-GATE-ANSWERS`. Besides the platform-neutral phrasing above,
+each gate declares its valid replies once, as a short list next to the gate.
+In the Claude desktop app the closing question box is that structured
+choice: its question is the gate's ask and its buttons are exactly the
+declared replies, so the maintainer answers with one click instead of
+typing. Where one reply must answer two questions (a merge plus a workstream
+exit-criteria question, `src/lrh/skills/lrh-land/SKILL.md:489-506`), the
+replies say so ("Merge, criteria met" / "Merge only"). The same list later
+becomes the valid answers in a signed-answer question record. `/lrh-land` is
+added to `artifacts_expected` for this reason.
+
+Most gate text sits inside `<!-- GATE-DEFINITION -->` regions; editing it
+invalidates skip consent (`src/lrh/skills/_shared/chain-defaults.md:198-203`).
+Land these edits in one batch and re-stamp once.
 
 ## Open Questions
 

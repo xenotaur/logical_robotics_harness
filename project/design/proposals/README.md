@@ -373,6 +373,13 @@ status, next step, and copyable ready replies first, rendered from a versioned
 steward snapshot that the hand-run steward writes now and `lrh steward` writes
 later. Status: `proposed` / `not_started`.
 
+[`proposed/lrh-signed-gate-answers/`](proposed/lrh-signed-gate-answers/)
+— Proposes signed gate answers: gates publish a question record, the
+maintainer answers from one place with a Touch ID-backed OpenSSH signature,
+and a session acts on an answer only after `lrh approval verify` accepts it
+under the maintainer's opt-in, falling back to the live ask otherwise.
+Status: `proposed` / `not_started`.
+
 [`proposed/meta-operational-triage-semantics/`](proposed/meta-operational-triage-semantics/)
 — Companion semantics proposal for the LRH meta operational triage dashboard,
 defining action-oriented lane meaning, deterministic precedence, evidence-backed

@@ -20,6 +20,7 @@ related_design:
   - "project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md"
 depends_on:
   - WI-LRH-STEWARD-SNAPSHOT-SCHEMA
+  - WI-LRH-STEWARD-DASHBOARD-RENDER
   - WI-LRH-STEWARD-THREADS-RESOLVE
   - WI-LRH-STEWARD-EVIDENCE
   - WI-LRH-STEWARD-SCAN
@@ -35,17 +36,17 @@ forbidden_actions:
   - force_push
   - merge_pr
   - "read or write the live claude/triage store (tests use synthetic fixtures and temporary paths only)"
-  - "call the network, git or gh, or Claude desktop app session tools (build reads the files it is given)"
+  - "make the build command call the network, git, gh or Claude desktop app session tools (build reads only the files it is given)"
   - "infer a lifecycle, ask, parked or done judgment from evidence or scan (judgments come only from the judgments file)"
-  - "modify any input file, threads.yaml or an existing snapshot other than replacing latest.json"
+  - "modify any input file, threads.yaml or an existing snapshot (the only file build replaces is snapshots/latest.json; a timestamped snapshot is created exclusively and never overwritten)"
   - "implement /lrh-steward-digest, or render or publish the dashboard"
   - "add a runtime dependency"
 acceptance:
-  - "lrh steward snapshot build --sessions FILE --threads FILE [--evidence FILE] [--scan FILE] [--inbox FILE] [--judgments FILE] [--now TIME] [--run ID] [--steward-session ID] [--out FILE | --store ARCHIVE_ROOT] assembles a schema v1 snapshot, validates it with the D1 validator before writing anything, and exits 0 when it wrote a valid snapshot, 1 when an input or the assembled snapshot is invalid (nothing written), and 2 for a usage error or an unreadable or unparsable file"
-  - "Thread assignment calls the D3 resolver on session facts derived from the session list and evidence; facts come only from the inputs, and lifecycle, ask, parked, done, next_step, task_done, user_actions and ready_to_start come only from the judgments file; a session with no judgment is written as lifecycle working with triage untriaged, and a judgment that omits triage gets triage untriaged"
-  - "--store writes snapshots/<UTC-timestamp>.json and then atomically replaces snapshots/latest.json in the given store, refusing a store without a snapshots/ directory; --out writes one file atomically; with neither, the snapshot goes to stdout; output never contains NaN or Infinity"
+  - "lrh steward snapshot build --sessions FILE --threads FILE [--evidence FILE] [--scan FILE] [--inbox FILE] [--judgments FILE] [--now TIME] [--run ID] [--steward-session ID] [--out FILE | --archive-root PATH] assembles a schema v1 snapshot, validates it with the D1 validator before writing anything, and exits 0 when it wrote a valid snapshot, 1 when an input or the assembled snapshot is invalid (nothing written), and 2 for a usage error, an unreadable or unparsable file, --out naming an input, an existing timestamped snapshot, or a write failure (nothing written)"
+  - "Thread assignment calls the D3 resolver on session facts derived from the session list and evidence; facts come only from the inputs, and lifecycle, triage, ask, parked, done, close_log_row, next_step, task_done, work_remains, verified, user_actions and ready_to_start come only from the judgments file; a judgment for a session not in the session list is an input error (exit 1); a session with no judgment is written as lifecycle working with triage untriaged, and a judgment that omits triage gets triage untriaged"
+  - "--archive-root PATH writes <archive-root>/claude/triage/snapshots/<YYYYMMDDTHHMMSSZ>.json, named from generated_at and created exclusively, then atomically replaces snapshots/latest.json, refusing a store without a snapshots/ directory; --out writes one file atomically; with neither, the snapshot goes to stdout; output never contains NaN or Infinity"
   - "The session-list and judgments input formats, the field-by-field mapping from each input into the snapshot, and the subcommand are documented in docs/reference/schemas/steward-snapshot.md and docs/reference/cli/steward.md"
-  - "Unit and CLI tests on synthetic fixtures cover every input's mapping, an unjudged session, a judgment for an unknown session, a judgment without triage, merged work_items, inbox IDs, every exit code, the --store and --out writes, and a build whose output lrh steward snapshot render writes to a temporary page (not --check, which stops after validation); scripts/test passes; lrh validate reports 0 errors"
+  - "Unit and CLI tests on synthetic fixtures cover every input's mapping, an unjudged session, a judgment for an unknown session (its own fixture file), a judgment without triage, merged work_items with AD_HOC records ignored, inbox IDs, every exit code, the --archive-root and --out writes, and a build whose output lrh steward snapshot render writes to a temporary page (not --check, which stops after validation); scripts/test passes; lrh validate reports 0 errors"
 ---
 
 ## Summary
@@ -135,19 +136,26 @@ sessions, rendering, publishing, and the digest skill.
      fields are ignored.
    - `--threads FILE` (required) is `threads.yaml`.
    - `--evidence FILE` and `--scan FILE` are the JSON lists that `evidence
-     --input` and `scan --input` print. Entries are matched to sessions by
-     `session_id`.
-   - `--inbox FILE` is the steward `inbox.md`. Open rows are read with the
-     same table rules `inbox add` uses (header-matched columns).
+     --input FILE --format json` and `scan --input FILE --format json`
+     print. Both commands print text by default, so the digest skill must
+     pass `--format json`; a text file fails to parse and exits 2. Entries
+     are matched to sessions by `session_id`.
+   - `--inbox FILE` is the steward `inbox.md`. Build reads the first table
+     whose first column is `ID`, matching columns by header name as
+     `inbox add` does. An open row is one whose `Status` is `open`, ignoring
+     case and surrounding spaces; rows with any other status are skipped.
    - `--judgments FILE` is the steward-written judgments:
      - `{sessions: {<session_id>: {lifecycle, triage?, ask?, parked?, done?,
        close_log_row?, next_step?, task_done?, work_remains?, verified?}},
        user_actions?, ready_to_start?}`;
-     - every judged session must appear in the session list.
+     - every judged session must appear in the session list. A judgment for
+       any other session id is an input error (exit 1, nothing written).
 2. **Validation.** Build validates `threads.yaml` with the D1 validator, the
    session list with D3's facts validator, and the judgments for type and
-   vocabulary. Any input error exits 1, with each file's findings in D1's
-   `file: severity [code] location: message` form, and nothing is written.
+   vocabulary. Any input error exits 1, with D1's `format_text` report
+   printed once per file (a `path: invalid (...)` verdict line, then one
+   `severity [code] location: message` line per finding), and nothing is
+   written.
    Then it validates the assembled snapshot with `validate_snapshot`. An
    error there also exits 1 and writes nothing.
 3. **Mapping.** Each source fills its own fields:
@@ -155,11 +163,17 @@ sessions, rendering, publishing, and the digest skill.
      `last_activity_at`, `branch`, `repo`, `work_items`.
    - **Evidence:**
      - `repo`, when the list has none (`repository.name`);
-     - `prs` keys and entries: `state`, `head_sha` from `head_oid`, and
+     - `prs` entries, only for an evidence entry whose `pr.status` is
+       `matched` (`no_pr`, `ambiguous_pr`, `refused`, `not_checked` and
+       `error` add none). The key is `owner/repo#n`, built from the PR's
+       `url`. The entry holds `state`, `head_sha` from `head_oid`, and
        `checked_at` = the build time, since evidence output carries no
-       timestamp of its own (see Risk Notes);
+       timestamp of its own (see Risk Notes). The key is also added to that
+       session's `prs` list;
      - more `work_items`, derived from matched execution-record paths
-       (`project/executions/<WI-ID>/`). They are appended to the session
+       (`project/executions/<segment>/...`). Only a segment that is a work
+       item id (`WI-` followed by upper-case letters, digits and hyphens) is
+       used, so `AD_HOC` and any other bucket are ignored. They are appended to the session
        list's own `work_items`, keeping that list's order first and
        dropping duplicates, so a session the D3 `work_item` rule assigned
        always keeps the IDs that assigned it.
@@ -171,7 +185,8 @@ sessions, rendering, publishing, and the digest skill.
      `sessions[].inbox` defines.
    - **Judgments:**
      - everything in the judgments list of item 1;
-     - `user_actions` and `ready_to_start`, copied through;
+     - `user_actions` and `ready_to_start`, copied through; when
+       `--judgments` is absent or omits either, it is written as `[]`;
      - an unjudged session gets `lifecycle: working` and
        `triage: untriaged`;
      - a judged session whose judgment omits `triage` gets
@@ -191,20 +206,29 @@ sessions, rendering, publishing, and the digest skill.
        `fetched_at`; the others use the build time, because their files
        carry no timestamp. The doc says which is which.
 4. **Output.**
-   - With neither `--out` nor `--store`, the JSON goes to stdout.
+   - With neither `--out` nor `--archive-root`, the JSON goes to stdout.
+   - When `--evidence` is absent, or no session has a matched PR, `prs` is
+     written as `{}`; the schema requires it to be present.
    - `--out FILE` writes atomically: a unique temporary file in the target
      folder, mode from the umask, then replace. It refuses a path that is
      an input file, including on a case-insensitive filesystem (the D2
-     `samefile` rule).
-   - `--store ARCHIVE_ROOT` resolves the store with `steward_workflow` and
-     requires `snapshots/` to exist (it does not run `init`). It writes
-     `snapshots/<UTC-timestamp>.json`, then atomically replaces
+     `samefile` rule) with exit 2.
+   - `--archive-root PATH` resolves the store as the other steward commands
+     do (`<archive-root>/claude/triage/`, via `steward_workflow`), but has
+     no default: build writes to a store only when one is named. It
+     requires `snapshots/` to exist (it does not run `init`). It creates
+     `snapshots/<YYYYMMDDTHHMMSSZ>.json`, named from `generated_at` in the
+     same format as run ids, exclusively: if that file already exists (a
+     rerun with the same `--now`, or two builds in one second), build exits
+     2 and writes nothing. Then it atomically replaces
      `snapshots/latest.json`.
+   - A write failure (an unwritable folder, a full disk) exits 2. A
+     temporary file is removed, and `latest.json` is left as it was.
    - JSON is written with `allow_nan=False`, sorted keys off, and a
      trailing newline.
    - The text report on stderr names what was written, the session count,
      the unjudged count and the input warnings.
-   - `--out` and `--store` are mutually exclusive.
+   - `--out` and `--archive-root` are mutually exclusive.
 5. **Warnings (exit 0).** These are reported but don't stop the build:
    - an evidence or scan entry for a session not in the list;
    - a session whose evidence or scan entry is missing or has
@@ -216,14 +240,18 @@ sessions, rendering, publishing, and the digest skill.
    inbox, judgments and `threads.yaml`. Together they cover each lifecycle
    value, an unjudged session, a judgment that omits `triage`, a session
    whose list `work_items` overlap its execution records, an Unsorted tie, a
-   merged and an open PR, and an inbox row. Include one invalid judgments file, plus a judgment for a
-   session not in the list.
+   merged and an open PR, an AD_HOC execution record, and open and
+   non-open inbox rows. Keep the invalid inputs in their own files, outside
+   the main set: an invalid judgments file, and a judgments file with a
+   judgment for a session not in the list. The main set must build with
+   exit 0, as the Validation command expects.
 7. **Tests.**
    - Unit tests for each mapping rule and each warning.
    - CLI tests for exit codes 0, 1 and 2, including invalid inputs and an
      invalid assembled snapshot.
-   - The stdout, `--out` and `--store` writes, with `latest.json` replaced
-     and the timestamped file kept.
+   - The stdout, `--out` and `--archive-root` writes, with `latest.json`
+     replaced and the timestamped file kept, and a second build with the
+     same `--now` refused with exit 2 and nothing changed.
    - Refusing an input path as `--out`.
    - Byte-for-byte identical output across two runs with the same `--now`.
    - A render test: build the fixture snapshot, then run
@@ -258,21 +286,26 @@ sessions, rendering, publishing, and the digest skill.
   - 0: a valid snapshot was written;
   - 1: an input or the assembled snapshot is invalid, and nothing is
     written;
-  - 2: a usage error, or an unreadable or unparsable file.
+  - 2: a usage error, an unreadable or unparsable file, `--out` naming an
+    input, an existing timestamped snapshot, or a write failure, with
+    nothing written.
 - Thread assignment calls the D3 resolver on facts derived from the session
   list and evidence. Facts come only from the inputs. Judgments come only
-  from the judgments file. An unjudged session is written as `working`,
-  `untriaged`.
-- `--store` writes the timestamped file, then atomically replaces
-  `latest.json`, and refuses a store without `snapshots/`. `--out` writes
+  from the judgments file, and a judgment for a session not in the list is
+  an input error. An unjudged session is written as `working`, `untriaged`,
+  and a judgment without `triage` gets `untriaged`.
+- `--archive-root` creates the timestamped file (named from
+  `generated_at`) exclusively, then atomically replaces `latest.json`, and
+  refuses a store without `snapshots/`. `--out` writes
   one file atomically, and stdout is the default. The output never
   contains NaN or Infinity.
 - The input formats, the mapping and the subcommand are documented in the
   schema and CLI references.
 - Tests on synthetic fixtures cover every mapping, an unjudged session, a
   judgment for an unknown session, a judgment without `triage`, merged
-  `work_items`, inbox IDs, every exit code, both write modes, and a real
-  render to a temporary file. `scripts/test` passes, and `lrh validate` reports 0 errors.
+  `work_items` with AD_HOC records ignored, inbox IDs, every exit code,
+  both write modes, and a real render to a temporary file. `scripts/test`
+  passes, and `lrh validate` reports 0 errors.
 
 ## Validation
 

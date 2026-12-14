@@ -149,8 +149,10 @@ are:
 
 ## Open Questions
 
-- Should item 1 wait for the proposal's adoption, or can it start once the
-  `project/backlog/` location question is settled in review?
+- ~~Should item 1 wait for the proposal's adoption, or can it start once the
+  `project/backlog/` location question is settled in review?~~ Answered: it
+  waits for adoption (`WI-LRH-BACKLOG-SCHEMA-AND-VIEWS` Non-Goals), following
+  the `WS-LRH-MEMORY-COMMAND` precedent.
 - During migration, should the prior-art check search both the legacy file
   and `project/backlog/` until all four repositories have migrated?
 - If no automated writer appears, is recording the write side as deferred

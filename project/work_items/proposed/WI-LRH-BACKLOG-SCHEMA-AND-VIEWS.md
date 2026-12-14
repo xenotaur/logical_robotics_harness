@@ -34,7 +34,7 @@ acceptance:
   - "lrh validate applies every PROP-LRH-PER-FILE-BACKLOG Decision 7 check to files under project/backlog/open/ and project/backlog/closed/, and runs no backlog checks when project/backlog/ is absent"
   - "lrh backlog list filters by --status, --kind and --priority and prints text, table and JSON"
   - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search"
-  - "The schema reference defines related: value shapes that cover URLs, PR references and slash commands as well as paths, planning IDs and backlog entry IDs"
+  - "The schema reference documents the Decision 4 related: shapes, and lrh validate warns on any related: item that matches none of them"
   - "lrh validate reports 0 errors and scripts/test passes"
 required_evidence:
   - manual_review
@@ -71,11 +71,12 @@ create entry files directly, so `lrh validate` must catch schema errors from
 the first phase (Decision 7). Item 2 (migrating LRH's backlogs) depends on
 this item.
 
-The PR #890 substitute self-review found that Decision 4's `related:` shape
-rule misreads values LRH backlogs already cite: PR numbers ("PR #510; PR
-#514", `project/design/backlog.md:109`) would read as backlog entry IDs, and
-slash commands (`/lrh-work-remains`, `:1764`) as repository paths. Defining
-the schema is this item's job, so it settles that rule.
+The PR #890 and PR #908 substitute self-reviews found that the first
+`related:` shape rule misread values LRH backlogs already cite: PR numbers,
+slash commands, and annotated prose. Decision 4 now settles it: one bare
+reference per item, seven shapes read in order, and a validation warning for
+anything unrecognized. This item implements that rule; it does not define
+it.
 
 ### Duplication search
 - In-repo: No existing implementation found. `git grep -i 'lrh backlog' --
@@ -101,8 +102,8 @@ the schema is this item's job, so it settles that rule.
 
 ## Scope
 
-- Document the backlog entry frontmatter schema, including the `related:`
-  value shapes.
+- Document the backlog entry frontmatter schema, including Decision 4's
+  `related:` shapes.
 - Add frontmatter-only backlog checks to `lrh validate`.
 - Implement read-only `lrh backlog list` and `lrh backlog search`.
 
@@ -113,27 +114,22 @@ the schema is this item's job, so it settles that rule.
    `priority`, `kind`, `subject`, `revisit_when`, `promoted_to`, `related`),
    the `open/` and `closed/` bucket rule (Decision 2), and slug IDs
    (Decision 3). Link it from `docs/reference/schemas/README.md`.
-2. Define `related:` value shapes in that reference, extending Decision 4 so
-   every value LRH backlogs cite has exactly one reading. Proposed order,
-   first match wins:
-   - a value with a URL scheme (`https://...`) is a URL;
-   - a value starting with `/` is a slash command (repository paths are
-     repo-relative and never start with `/`);
-   - `PR #<n>` or `<owner>/<repo>#<n>` is a pull-request reference;
-   - a value containing `/` is a repository path, with root-level files
-     written as `./<file>`;
-   - a value starting with `WI-`, `WS-` or `PROP-` is a planning ID;
-   - anything else is a backlog entry ID.
-   Update the proposal's Decision 4 to match. `lrh validate` does not resolve
-   `related:` values, and `list`/`search` treat them as opaque strings.
+2. Document Decision 4's `related:` rule in that reference: one bare
+   reference per item, read by shape with the first match winning (URL,
+   slash command, pull request, repository path with optional `:<line>`
+   suffix, LRH artifact ID, backlog entry ID), and anything else
+   unrecognized. Implement the shape classifier once, for the validator to
+   use. `lrh validate` does not resolve `related:` values, and
+   `list`/`search` treat them as opaque strings.
 3. Add backlog checks to `src/lrh/control/validator.py`, run only when
    `project/backlog/` exists, implementing every Decision 7 rule: `id`
    present, lowercase-kebab and equal to the filename stem; `id` unique across
    `open/` and `closed/`; `title` present and non-empty; `status` in `open |
    promoted | resolved | dropped`; status/bucket agreement as a warning;
    `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
-   `(kind, subject)` unique among open entries when both are set. Bodies are
-   not validated.
+   `(kind, subject)` unique among open entries when both are set; each
+   `related:` item matches a Decision 4 shape (warning). Bodies are not
+   validated.
 4. Implement `src/lrh/backlog_workflow.py` with `list` (filters `--status`,
    `--kind`, `--priority`; `--format text|table|json`) and `search`
    (deterministic, case-folded substring match over frontmatter and body,
@@ -171,9 +167,9 @@ the schema is this item's job, so it settles that rule.
 - `lrh backlog search <query>` returns entries by deterministic substring
   match across frontmatter and body, consistent with `lrh search` and `lrh
   memory search`.
-- `docs/reference/schemas/backlog-entry.md` defines `related:` value shapes
-  covering URLs, PR references and slash commands as well as paths, planning
-  IDs and backlog entry IDs, and the proposal's Decision 4 matches it.
+- `docs/reference/schemas/backlog-entry.md` documents Decision 4's
+  `related:` shapes, and `lrh validate` warns on a `related:` item that
+  matches none of them, with a test for each shape.
 - `lrh validate` reports 0 errors and `scripts/test` passes.
 
 ## Validation
@@ -191,8 +187,9 @@ the schema is this item's job, so it settles that rule.
 - The validator change runs on every `lrh validate`; the absent-directory
   guard keeps repositories without `project/backlog/` unaffected, and needs
   its own test.
-- The `related:` shape rule is easy to under-specify again; check it against
-  every `**Related:**` value in `project/design/backlog.md` before settling.
+- The `related:` classifier is easy to get subtly wrong at the shape
+  boundaries (`PR #<n>` versus `<owner>/<repo>#<n>` versus a path); test each
+  shape and the unrecognized case.
 - Scope creep toward the write side or migration; both are later items.
 
 ## Related Workstream and Designs

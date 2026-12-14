@@ -4,7 +4,7 @@ type: design_proposal
 title: "Per-File Backlog Entries — One Markdown File per Entry with Minimal Frontmatter"
 status: proposed
 created_on: 2026-11-12
-updated_on: 2026-12-04
+updated_on: 2026-12-14
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -199,13 +199,30 @@ Taurworks) and `promoted_to` (which makes promotion explicit). The schema is
 deliberately small so a backlog entry does not become a lightweight work item:
 there are no owners, dependencies, acceptance criteria, or required sections.
 
-Values in `related:` are told apart by shape: a value containing `/` is a
-repository path, with root-level files written with a `./` prefix (for
-example `./README.md`); a value starting with an uppercase planning prefix
-(`WI-`, `WS-`, `PROP-`) is a planning ID; any other value is a backlog entry
-ID (lowercase-kebab, Decision 3). Migration rewrites legacy root-level
-references such as `README.md` (`project/design/backlog.md:46`) to this
-form. `lrh validate` does not check that they resolve.
+Each `related:` item is one bare reference; any note about it belongs in the
+entry's body. Today's `**Related:**` fields mix the two: of 189 values in
+LRH's `project/design/backlog.md` (as of 2026-12-14), 81 are annotated prose
+(for example `` `src/lrh/skills/lrh-land/SKILL.md` (Step 4/Step 5) ``) and
+many PR references carry notes ("harness PR #441 (round 6, Codex)", `:241`),
+so no ordering of shapes can classify them as written. Items are read by
+shape, first match wins:
+
+1. **URL** — has a scheme (`https://...`).
+2. **Slash command** — starts with `/` (repository paths are repo-relative
+   and never start with `/`), for example `/lrh-work-remains`.
+3. **Pull request** — `PR #<n>` for this repository, or
+   `<owner>/<repo>#<n>` for another.
+4. **Repository path** — contains `/`; root-level files are written with a
+   `./` prefix (`./README.md`). A path may end in `:<line>` or
+   `:<start>-<end>`.
+5. **LRH artifact ID** — uppercase segments joined by hyphens, such as
+   `WI-...`, `WS-...`, `PROP-...`, `DEC-...`, `FOCUS-...`, `ROADMAP-...`, or
+   `EV-...`.
+6. **Backlog entry ID** — lowercase-kebab (Decision 3).
+7. **Unrecognized** — anything else; kept, but `lrh validate` warns
+   (Decision 7).
+
+`lrh validate` checks only the shape, not that a reference resolves.
 
 ### Decision 5: One-line items (prosoc's tables)
 
@@ -241,7 +258,9 @@ both `open/` and `closed/`, so an entry's identity stays unambiguous when it
 moves between buckets; `title` present and non-empty; `status` in the
 enumerated set; `status`/bucket agreement (warning, as for proposals);
 `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
-`(kind, subject)` unique among open entries when both are set. These checks
+`(kind, subject)` unique among open entries when both are set; each
+`related:` item matches a Decision 4 shape (warning, not error, so an
+unrecognized value is flagged without blocking). These checks
 apply from the first phase, because agents create entry files directly until
 the write side exists (Decision 8). Bodies are not validated. This makes
 backlog entries a lightly formal LRH artifact, a change from today's
@@ -273,7 +292,11 @@ References to the backlog file as a whole (for example
 `src/lrh/skills/_shared/prior-art-check.md:6` and
 `src/lrh/skills/_shared/lifecycle-chain.md:6`) and the prior-art check's
 backlog step (`src/lrh/skills/_shared/prior-art-check.md:99`) are updated to
-name `project/backlog/`.
+name `project/backlog/`. Migration also rewrites `**Related:**` fields into
+Decision 4 references: multi-reference values are split, notes move into the
+entry body, "harness PR #441" becomes `PR #441`, root-level files gain a
+`./` prefix, and cross-references to other entries by title become their
+backlog entry IDs.
 
 ## Non-Goals
 

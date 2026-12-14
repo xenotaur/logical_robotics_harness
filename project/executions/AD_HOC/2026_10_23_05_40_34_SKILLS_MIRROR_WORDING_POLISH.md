@@ -2,14 +2,14 @@
 execution_id: 2026_10_23_05_40_34_SKILLS_MIRROR_WORDING_POLISH
 prompt_id: PROMPT(AD_HOC:SKILLS_MIRROR_WORDING_POLISH)[2026-10-22T18:02:51+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/854
-commit:
+commit: cb0780b699efe2de051764ecd27bab60a429100d
 created_at: 2026-10-23T05:40:34+00:00
 agent: claude_app
 instruction_source: ad-hoc — wording polish for skill mirror regeneration guidance, the follow-up recorded in the PR 831 closeout note
-session_transcript: pending
+session_transcript: claude-app:a5ff4b4b-5afd-495b-9eee-87ba975572ba
 ---
 
 # Summary

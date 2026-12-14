@@ -364,6 +364,19 @@ def build_session_report(
     )
 
 
+def session_transcript_pointers(
+    frontmatter: dict[str, typing.Any],
+) -> tuple[str, ...]:
+    """Return a record's session pointers: scalar or list, quotes stripped.
+
+    A record with no ``session_transcript`` field gives an empty tuple. A value
+    that is not a non-empty string comes back as a ``<malformed-...>`` marker,
+    which no deep-link route matches.
+    """
+
+    return _session_transcript_values(frontmatter)
+
+
 def _session_transcript_values(frontmatter: dict[str, typing.Any]) -> tuple[str, ...]:
     if "session_transcript" not in frontmatter:
         return ()

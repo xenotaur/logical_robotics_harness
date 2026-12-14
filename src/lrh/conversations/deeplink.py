@@ -14,7 +14,9 @@ so both sides share one set of route shapes and test vectors. They are separate
 implementations and can still differ at the edges: the Rust side compares a
 case-normalized scheme (``CLAUDE://`` is accepted and opened as ``claude://``)
 where this module compares raw text, and it validates the definition more
-strictly. The Claude ``epitaxy`` route is undocumented by Anthropic and may
+strictly. Its URL parser also drops leading and trailing spaces and C0 control
+characters, and any tab, CR or LF inside a link, before checking it, which this
+module does not. The Claude ``epitaxy`` route is undocumented by Anthropic and may
 change; treat every link as best-effort.
 
 Claude host ids and child ids are both bare UUIDs and only the session index

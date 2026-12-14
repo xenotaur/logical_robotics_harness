@@ -22,13 +22,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from lrh import core_state, desktop_protocol, work_item_browser
+from lrh import (
+    core_state,
+    desktop_protocol,
+    prompt_workflow_records,
+    prompt_workflow_sessions,
+    work_item_browser,
+)
 from lrh import version as lrh_version
 from lrh.assist import run_packet, run_report, work_item_prompt_core
 from lrh.control import loader as control_loader
 from lrh.control import models as control_models
 from lrh.control import roadmap as control_roadmap
-from lrh.conversations import export_inspector
+from lrh.conversations import deeplink, export_inspector
 from lrh.dependency_maps import layout as dependency_map_layout
 from lrh.dependency_maps import render as dependency_map_render
 from lrh.dependency_maps import snapshot as dependency_map_snapshot
@@ -2552,6 +2558,7 @@ def render_project_work_item_page(
     cli_command = (
         "lrh request codex-prompt-from-work-item " f"--work-item {html.escape(item.id)}"
     )
+    execution_records = _execution_records_section(state.identity.project_dir, item.id)
     page = f"""<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>{html.escape(item.id)}</title>{_base_styles()}</head>
@@ -2593,8 +2600,88 @@ source markdown.</p>
 </ul>
 <p>Capability gaps: none detected for prompt rendering path; uses shared request
 renderer.</p>
+{execution_records}
 </div></body></html>"""
     return 200, page
+
+
+def _execution_records_section(project_dir: Path, work_item_id: str) -> str:
+    """The work item's execution records as HTML: read-only, escaped."""
+
+    heading = "<h2>Execution records</h2>\n"
+    try:
+        # The control directory is not always named "project".
+        records = prompt_workflow_records.load_work_item_records(
+            project_dir, work_item_id, output_root="executions"
+        )
+    except OSError:
+        return heading + "<p>Execution records could not be read.</p>"
+    if not records:
+        return heading + "<p>No execution records found for this work item.</p>"
+    items = "\n".join(_execution_record_item(record) for record in records)
+    section = f'{heading}<ul style="overflow-wrap: anywhere">\n{items}\n</ul>'
+    # A record can carry a lone surrogate, which cannot be sent as UTF-8 and
+    # would otherwise fail the whole page.
+    return section.encode("utf-8", "replace").decode("utf-8")
+
+
+def _execution_record_item(record: prompt_workflow_records.ExecutionRecord) -> str:
+    pointers = prompt_workflow_sessions.session_transcript_pointers(record.frontmatter)
+    sessions = ", ".join(_session_pointer_html(pointer) for pointer in pointers)
+    return (
+        f"<li><code>{html.escape(record.execution_id or record.path.stem)}</code><br>"
+        f"Status: {html.escape(record.status or 'unknown')}"
+        f" | PR: {_pull_request_html(record.pr)}"
+        f" | Commit: {html.escape(record.commit[:12] or 'none')}<br>"
+        f"Session: {sessions or 'not recorded'}</li>"
+    )
+
+
+def _session_pointer_html(pointer: str) -> str:
+    """A session pointer, linked only when a deep-link route is known for it.
+
+    The link is derived here, at display time, and never stored. In the LRH
+    Console the shell opens it through its own allowlist; in a browser it asks
+    the operating system to open the vendor app.
+    """
+
+    text = html.escape(pointer)
+    link = deeplink.link_for(pointer)
+    if link is None:
+        return f"<code>{text}</code>"
+    return f'<a href="{html.escape(link)}">{text}</a>'
+
+
+def _pull_request_html(value: str) -> str:
+    """A record's ``pr:`` value, linked only when it is a plain web URL.
+
+    Escaping alone does not make an untrusted value safe as an ``href``.
+    """
+
+    if not value:
+        return "none"
+    text = html.escape(value)
+    if not _is_web_url(value):
+        return text
+    return f'<a href="{text}">{text}</a>'
+
+
+def _is_web_url(value: str) -> bool:
+    """True for an ``http(s)`` URL with a host and no credentials."""
+
+    if any(char.isspace() or char < " " or char in "\\\x7f" for char in value):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(value)
+        _ = parts.port  # raises ValueError for a malformed port
+    except ValueError:
+        return False
+    return (
+        parts.scheme in ("http", "https")
+        and bool(parts.hostname)
+        and parts.username is None
+        and parts.password is None
+    )
 
 
 def work_item_browser_payload(

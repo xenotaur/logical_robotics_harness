@@ -70,13 +70,23 @@ lrh prompt record-execution \
   --work-item <WI-ID or AD_HOC> \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<work-item path or ad-hoc description>" \
+  --session-transcript pending \
   --project-root .
 ```
 
 This creates a new file at:
 `project/executions/<WI-ID-OR-AD_HOC>/<timestamp>_<SLUG_UPPER_UNDERSCORE>.md`
 
-Immediately edit the generated file to add the three optional fields (below).
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
+The three fields are described below.
 
 ---
 
@@ -111,8 +121,8 @@ autonomous backends.
 
 ## Execution record optional fields
 
-These three fields are defined by `PROP-LRH-EXECUTION-SESSIONS`. Add them
-immediately after running `lrh prompt record-execution`:
+These three fields are defined by `PROP-LRH-EXECUTION-SESSIONS`. The
+`record-execution` flags write them into the frontmatter like this:
 
 ```yaml
 agent: <agent-backend>

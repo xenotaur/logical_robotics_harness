@@ -401,18 +401,21 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript pending \
   --project-root .
 ```
 
-Edit the generated file to populate:
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
 
-```yaml
-agent: <agent-backend>
-instruction_source: <pr-url>
-session_transcript: pending
-```
-
-and the body: which threads were resolved (author, bucket), which were
+Then fill in the body: which threads were resolved (author, bucket), which were
 surfaced (bucket, rationale), and the Step 6 thread-resolution verdict.
 
 Find the primary execution record for `rerun_of`. Convert the branch slug

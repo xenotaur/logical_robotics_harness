@@ -17,8 +17,7 @@ related_design: []
 depends_on:
   - WI-SKILLS-LRH-WORK-REMAINS
   - WI-CLOSEOUT-EXPORT-SCOPE
-blocked_by:
-  - WI-CLOSEOUT-EXPORT-SCOPE
+blocked_by: []
 expected_actions:
   - edit_file
   - run_tests

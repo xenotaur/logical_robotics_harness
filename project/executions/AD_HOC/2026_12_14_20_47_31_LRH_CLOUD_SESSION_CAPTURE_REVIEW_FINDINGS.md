@@ -4,7 +4,7 @@ prompt_id: PROMPT(AD_HOC:LRH_CLOUD_SESSION_CAPTURE_REVIEW_FINDINGS)[2026-12-14T2
 work_item: AD_HOC
 status: in_progress
 rerun_of:
-pr:
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/930
 commit:
 created_at: 2026-12-14T20:47:31+00:00
 agent: claude-code

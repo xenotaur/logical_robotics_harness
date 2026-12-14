@@ -37,13 +37,14 @@ fits the console's read-only charter and is captured as
 `WI-LRH-CONSOLE-WORK-ITEM-BROWSER`. Parts (b) and (c) need a surface that can
 start model calls, which the console deliberately cannot:
 
-- `lrh serve` is read-only. Mutating methods return 405
-  (`src/lrh/serve.py:4356-4369`), and `_safe_capabilities` reports
-  `agent_dispatch: False` and `external_network_calls: False`
-  (`serve.py:3149-3165`).
+- `lrh serve` is read-only. Its request handler's `do_POST`, `do_PUT`,
+  `do_DELETE`, `do_PATCH` and `do_OPTIONS` all return 405, and
+  `_safe_capabilities` reports `agent_dispatch: False` and
+  `external_network_calls: False` (both in `src/lrh/serve.py`; cited by name
+  because the file changes often).
 - It has no HTTP authentication and does not check the Host header
   (`docs/reference/desktop-server-protocol.md:334-345`), and standalone it uses a
-  fixed port, 8765 (`serve.py:40`).
+  fixed port, 8765 (`DEFAULT_PORT` in `serve.py`).
 - The console proposal requires "a separate authorization/CSRF design" for any
   mutation interface (`lrh-console-local-dogfood/00_proposal.md:222-223`) and
   forbids secret tokens in URLs (`:218`).
@@ -116,11 +117,19 @@ imports `experimental/local_agent/` modules and never edits them. It is named
   headers. `SameSite=Strict` does not isolate loopback ports. The bench
   therefore never uses cookies for authentication.
 - **Secret delivery:** generate a per-launch random secret and print it only on
-  the bench's terminal. The bench page asks for it once and keeps it in
-  `sessionStorage`. Web storage is scoped to the full origin, port included, so
-  no other localhost origin can read it, and it ends with the tab. The secret
-  never appears in a URL, server log, or record. That honors the console rule
-  and rules out Jupyter's `?token=` links.
+  the bench's interactive terminal. The bench page asks for it once and keeps
+  it in `sessionStorage`. Web storage is scoped to the full origin, port
+  included, so no other localhost origin can read it, and it ends with the tab.
+  The secret never appears in a URL, a log file, a record, or an export. That
+  rules out Jupyter's `?token=` links.
+- **Console-rule exception:** the console proposal says no secret tokens in
+  URLs, stdout logs, or exports (`lrh-console-local-dogfood/00_proposal.md:218`).
+  Printing the secret once to the terminal that started the bench is a
+  deliberate exception, so the owner can copy it. The bench does not log it,
+  write it to its records, or print it again. If its stdout is redirected to a
+  file or not attached to a terminal, it does not print the secret at all; it
+  writes it to a user-only (mode 0600) file under its private store and prints
+  that path instead.
 - **Request checks:** the bench's own script sends the secret in a custom
   request header (for example `X-LRH-Bench-Secret`) on every API call, GET and
   POST alike, and every POST needs an `Origin` matching an allowed bench origin.
@@ -128,10 +137,12 @@ imports `experimental/local_agent/` modules and never edits them. It is named
   Fetch Metadata) with any value other than `same-origin` is rejected. A request
   without that header is not rejected for its absence, following OWASP's
   fallback advice; it still needs the secret header and, for a POST, a matching
-  `Origin`. The static page shell is exempt from this check: a typed URL arrives
-  as `none`, and the link from `lrh serve` on another loopback port arrives as
-  `same-site`. The shell holds no repository content. A custom header cannot be added
-  to a cross-origin request without a CORS preflight, and the bench answers
+  `Origin`. The static page shell is exempt from this check, whatever the
+  value: a typed URL arrives as `none`, and the link from `lrh serve` arrives
+  as `same-site`, or as `cross-site` when the two servers use different
+  loopback names (`localhost` vs `127.0.0.1`). The shell holds no repository
+  content. A custom header cannot be added to a cross-origin request without a
+  CORS preflight, and the bench answers
   none, so another loopback port (same-site but cross-origin) cannot call the
   API. These are the layered defenses in OWASP's CSRF Prevention Cheat Sheet.
 - **Threat model limit:** the Host, Origin and Fetch Metadata checks defend
@@ -243,7 +254,7 @@ chosen at that point.
 |---|---|---|
 | 0 | This proposal reviewed. | Owner review of this PR. |
 | 1 | `WI-LRH-CONSOLE-WORK-ITEM-BROWSER` landed (the link anchor). Done: PR #851. | Its own acceptance criteria. |
-| 2 | Bench work item: server, auth, `brief` + follow-up sessions, separate store, tests (Host, Origin and API-route Fetch Metadata rejection; page-shell navigations with `none` or `same-site` still load; missing or wrong secret header on every API route; `/auth/check` sets no state; no cookie set anywhere; no repository content in unauthenticated responses; no secret in URLs or logs; egress checks still run on every call; stale-source detection). | The owner's next proceed decision on `WI-LOCAL-AGENT-001`, and an explicit owner go-ahead for the bench. |
+| 2 | Bench work item: server, auth, `brief` + follow-up sessions, separate store, tests (Host, Origin and API-route Fetch Metadata rejection; page-shell navigations with any `Sec-Fetch-Site` value still load; missing or wrong secret header on every API route; `/auth/check` sets no state; no cookie set anywhere; no repository content in unauthenticated responses; no secret in URLs, log files, records or exports, and none printed when stdout is not a terminal; egress checks still run on every call; stale-source detection). | The owner's next proceed decision on `WI-LOCAL-AGENT-001`, and an explicit owner go-ahead for the bench. |
 | 3 | Config-gated bench pointer on the work-item browser: a link in a browser, copyable text in LRH Console. | Step 2 used on real work items. |
 | Later | Backend registry and cloud adapters; desktop supervision; an allowlisted loopback handoff in the LRH Console shell. | Separate proposals or work items. |
 

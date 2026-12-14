@@ -2558,9 +2558,7 @@ def render_project_work_item_page(
     cli_command = (
         "lrh request codex-prompt-from-work-item " f"--work-item {html.escape(item.id)}"
     )
-    execution_records = _execution_records_section(
-        scoped_config.resolved_project_root(), item.id
-    )
+    execution_records = _execution_records_section(state.identity.project_dir, item.id)
     page = f"""<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>{html.escape(item.id)}</title>{_base_styles()}</head>
@@ -2607,13 +2605,14 @@ renderer.</p>
     return 200, page
 
 
-def _execution_records_section(project_root: Path, work_item_id: str) -> str:
+def _execution_records_section(project_dir: Path, work_item_id: str) -> str:
     """The work item's execution records as HTML: read-only, escaped."""
 
     heading = "<h2>Execution records</h2>\n"
     try:
+        # The control directory is not always named "project".
         records = prompt_workflow_records.load_work_item_records(
-            project_root, work_item_id
+            project_dir, work_item_id, output_root="executions"
         )
     except OSError:
         return heading + "<p>Execution records could not be read.</p>"

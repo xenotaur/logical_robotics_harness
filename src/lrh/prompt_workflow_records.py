@@ -107,6 +107,9 @@ def load_execution_records(
     those strings are parsed (an empty ``contains`` matches nothing). This is a
     cheap pre-filter for callers that want a few records out of thousands:
     parsing dominates the cost, so callers must still check the parsed fields.
+    Unless ``contains`` is empty, a file with a backslash in its frontmatter is
+    parsed as well, because a YAML escape can spell a value that the raw bytes
+    do not show.
 
     ``with_reruns_of`` extends a filtered load by one level: for every parsed
     record it accepts, files that mention that record's ``execution_id`` are
@@ -135,7 +138,7 @@ def load_execution_records(
             continue
         if needles is not None:
             data = _read_bytes(path)
-            if not any(needle in data for needle in needles):
+            if not _may_hold(data, needles):
                 if with_reruns_of is not None:
                     unmatched.append((path, data))
                 continue
@@ -209,6 +212,16 @@ def load_work_item_records(
 def _encoded(texts: collections.abc.Iterable[str]) -> tuple[bytes, ...]:
     # "surrogatepass": YAML can yield a lone surrogate, which must not raise.
     return tuple(text.encode("utf-8", "surrogatepass") for text in texts)
+
+
+def _may_hold(data: bytes, needles: tuple[bytes, ...]) -> bool:
+    """True unless the file cannot decode to a value holding any needle."""
+
+    if not needles:
+        return False
+    if any(needle in data for needle in needles):
+        return True
+    return b"\\" in data.split(b"\n---", 1)[0]
 
 
 def _read_bytes(path: pathlib.Path) -> bytes:

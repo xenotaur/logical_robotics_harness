@@ -195,6 +195,25 @@ class WorkItemRecordsTest(unittest.TestCase):
         self.assertEqual(self._names(load(self.root, contains=("WI-Y",))), ["TWO"])
         self.assertEqual(load(self.root, contains=()), [])
 
+    def test_yaml_escapes_do_not_hide_records(self) -> None:
+        self._record("PRIMARY", work_item="WI-X")
+        directory = self.root / "project" / "executions" / "AD_HOC"
+        (directory / "ESCAPED_ITEM.md").write_text(
+            '---\nexecution_id: ESCAPED_ITEM\nwork_item: "WI-\\u0058"\n---\n',
+            encoding="utf-8",
+        )
+        (directory / "ESCAPED_RERUN.md").write_text(
+            '---\nexecution_id: ESCAPED_RERUN\nrerun_of: "PRIMAR\\u0059"\n---\n',
+            encoding="utf-8",
+        )
+
+        records = prompt_workflow_records.load_work_item_records(self.root, "WI-X")
+
+        self.assertEqual(
+            sorted(self._names(records)),
+            ["ESCAPED_ITEM", "ESCAPED_RERUN", "PRIMARY"],
+        )
+
     def test_with_reruns_of_requires_contains(self) -> None:
         with self.assertRaises(ValueError):
             prompt_workflow_records.load_execution_records(

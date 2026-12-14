@@ -3616,6 +3616,22 @@ class TestServeExecutionRecords(unittest.TestCase):
     def test_no_records_says_so(self) -> None:
         self.assertIn("No execution records found", self._page())
 
+    def test_records_are_read_from_a_control_directory_not_named_project(
+        self,
+    ) -> None:
+        control = self.root / "control"
+        (self.root / "project").rename(control)
+        _write(
+            control / "executions" / "AD_HOC" / "R.md",
+            "---\nexecution_id: IN_CONTROL\nwork_item: WI-A\n---\n",
+        )
+        config = serve.ServeConfig(port=0, project_root=control)
+
+        status, body = serve.render_project_work_item_page(config, "main", "WI-A")
+
+        self.assertEqual(status, 200)
+        self.assertIn("<code>IN_CONTROL</code>", body)
+
     def test_claude_and_codex_pointers_become_links(self) -> None:
         self._record("R_CLAUDE", session_transcript=f"claude-app:{_CLAUDE_UUID}")
         self._record("R_CODEX", session_transcript=[f"codex-app:{_CODEX_UUID}"])

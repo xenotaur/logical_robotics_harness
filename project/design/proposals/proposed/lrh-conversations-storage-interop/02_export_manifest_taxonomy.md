@@ -4,7 +4,7 @@ type: design_proposal
 title: "Conversation Export Manifest Taxonomy"
 status: proposed
 created_on: 2026-09-25
-updated_on: 2026-12-13
+updated_on: 2026-12-14
 implementation_status: not_started
 parent: "PROP-LRH-CONVERSATIONS-STORAGE-INTEROP"
 related_design:
@@ -178,6 +178,11 @@ an adapter author will see it. Until that comment lands, this note is the
 only record of the trigger; this design-only change does not touch
 `export_manifest.py`.
 
+While the Family 2 contract is deferred, Jules ingestion shipping without it
+does not trip this trigger: that work is what supplies the requirements to
+design the contract from. Once the contract lands, the trigger applies to any
+Family-2 adapter that does not use it, including Jules.
+
 ## Non-Goals
 
 - Does not reverse `WI-SESSION-SYNC-JULES-INGESTION`'s rejection of a
@@ -206,7 +211,8 @@ Small-to-medium scope, no single novel architectural build:
    `WI-SESSION-SYNC-JULES-INGESTION` was revised per Decision 4 (direct edit
    to the existing, unimplemented WI). No further edit to it is owed here.
 4. Family 2 contract implementation — deferred until Jules's zip format is
-   reverse-engineered, then tracked as a standalone work item.
+   reverse-engineered, then tracked as a standalone work item, which
+   `WI-SESSION-SYNC-JULES-INGESTION` is responsible for creating.
 
 ## Open Questions
 
@@ -217,8 +223,9 @@ known.** Building it now would design a two-member abstraction with one real
 member before Jules's requirements are known. Until then, `codex_archive.py`'s
 `attempt.json` stays unvalidated. When the contract is built, reconcile the
 Decision 3 shape with `attempt.json`, which uses `started_at`/`updated_at`
-rather than `imported_at`, carries `schema_version`, and also records live
-exports.
+rather than `imported_at`, carries `schema_version`, also records live
+exports, and has no `privacy`, `authority`, or explicit attempt/dedup key
+field.
 
 ## Cross-References
 

@@ -222,10 +222,14 @@ only under Mixed.
 concrete working outcome. No command-catalog or schema content has leaked in.
 The section is small but clean.
 
-**How-to guides are uniform.** The large majority open with an identical
-`## Purpose` heading, indicating a deliberate house template.
-`manage-work-item-lifecycle.md` opens with "Use this guide when…" — a stylistic
-outlier, not a misclassification.
+**How-to guides are largely uniform.** 18 of the 22 content pages open with an
+identical `## Purpose` heading, indicating a deliberate house template. Four do
+not: `manage-work-item-lifecycle.md` (`## End-to-end command sketch`, with the
+prose opening "Use this guide when…"), `lrh-console-local-dogfood.md`
+(`## Build and install`), `project-setup/claude-code-permissions.md`
+(`## Why this exists`), and `project-setup/desktop-toolchain.md`
+(`## How it fits the normal workflow`). All four are stylistic outliers, not
+misclassifications.
 
 **Conversations is a how-to section under a non-Diataxis name.** Six of its seven
 pages are goal-oriented recipes. `session_deep_links.md` is unambiguous: "Use
@@ -432,8 +436,15 @@ The boundary is explicitly stated and respected.
 `docs/README.md` states it up front: the authoritative control plane remains in
 `../project/`, and documentation "should teach, explain, and guide."
 `documentation-structure.md` restates it normatively under "Authority boundary,"
-and every section README carries a "what does not belong here" bullet naming
-duplicated `project/` state as out of bounds.
+and all five quadrant-section READMEs (`tutorials/`, `how-to/`, `reference/`,
+`explanations/`, `conversations/`) carry a "what does not belong here" bullet
+excluding duplicated control-plane state — four of the five link `../../project/`
+explicitly, while `explanations/README.md` phrases it as "Duplicated
+project-control records, evidence, or active status" without naming the path.
+The rule is not universal across every README: `docs/README.md` and
+`docs/how-to/project-setup/README.md` carry no such bullet (7 of the 10 READMEs
+under `docs/` have one), so the boundary is stated at the quadrant level rather
+than in every index.
 
 Observed compliance: `docs/explanations/` pages discuss control-plane *concepts*
 (precedence, evidence-backed status, work-item lifecycle boundaries) without
@@ -641,8 +652,12 @@ mapping stays checkable.
 **R4 — Artifact path diverges from the stated convention.** This artifact is at
 `project/audits/docs/docs-audit-2026-12-13.md`, per the `/lrh-doc-audit` skill.
 [`docs/reference/docs-audit-artifact-convention.md`](../../../docs/reference/docs-audit-artifact-convention.md)
-specifies `<control-root>/audits/YYYY-MM-DD-docs-audit.md`, and the seven older
-audits directly under `project/audits/` use that flat, date-first pattern. The
+specifies `<control-root>/audits/YYYY-MM-DD-docs-audit.md`, and seven of the ten
+older audits directly under `project/audits/` use that flat, date-first pattern.
+The remaining three (`chatgpt_pdf_dataset_conversion_audit.md`,
+`coverage_survey_audit.md`, `planning_tree_implementation_audit.md`) follow
+neither that pattern nor the skill's, which is itself relevant to settling the
+conflict. The
 sibling `docs-audit-2026-08-21.md` follows the skill, not the convention, so the
 skill's pattern now has precedent in this directory. The two still disagree;
 reconciling them is out of scope here but should be settled before the next

@@ -27,6 +27,7 @@ work_items:
   - WI-LRH-STEWARD-DASHBOARD-RENDER
   - WI-LRH-STEWARD-THREADS-RESOLVE
   - WI-LRH-SESSION-TRIAGE
+  - WI-LRH-STEWARD-SCAN-GAPS
   - WI-LRH-STEWARD-SNAPSHOT-BUILD
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"

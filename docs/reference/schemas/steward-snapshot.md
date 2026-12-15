@@ -459,7 +459,7 @@ as a verified "working"; the build report gives the unjudged count.
 | `sessions[].repo` | Otherwise evidence `repository.name`. |
 | `sessions[].last_activity_at` | Otherwise scan `last_activity_at`. |
 | `sessions[].work_items` | The list's `work_items`, then the work item ids from evidence's matched execution-record paths (`project/executions/<WI-id>/...`; `AD_HOC` and other buckets are ignored), without duplicates. |
-| `sessions[].prs`, top-level `prs` | Only an evidence `pr` with `status: matched`. The key is `owner/repo#n` from its `url`; the entry is `{state, head_sha: head_oid, checked_at: generated_at}`. |
+| `sessions[].prs`, top-level `prs` | Only an evidence `pr` with `status: matched`. The key is `owner/repo#n` from its `url`; the entry is `{state, head_sha: head_oid, checked_at: generated_at}`. Sessions that saw one PR differently drop it (`pr_conflict`). |
 | `sessions[].hard_stops`, `review_flags` | Scan findings as `"<code>: <detail>"` (or `<code>` alone when there is no detail), only when the scan's `status` is `ok`. |
 | `sessions[].inbox` | IDs of open inbox rows whose `Source` or `Where` names the session. Only the ID is stored. |
 | `sessions[].thread` | [Thread resolution](#thread-resolution) on facts from the list and evidence (the merged `work_items` and `repo`). |
@@ -482,16 +482,17 @@ rules and `threads.yaml` by its own; these are added:
 |---|---|---|
 | `missing_field` | error | The session list has no `fetched_at`, a judgment has no `lifecycle`, or an evidence or scan entry has no `session_id`. |
 | `timestamp` | error | The session list's `fetched_at` is not a timestamp. |
-| `wrong_type` | error | A session's `folder` or `app_state`, or a judgment field, has the wrong type; an evidence or scan entry is not an object. |
+| `wrong_type` | error | A session's `folder` or `app_state`, or a judgment field, has the wrong type; the judgments file is not an object (`null` included); an evidence or scan entry is not an object. |
 | `vocabulary` | error | A judgment's `lifecycle` or `triage` is outside its vocabulary. |
 | `unknown_session` | error | A judgment names a session that is not in the session list. |
-| `not_a_list` | error | An evidence or scan file is not a JSON list (for example the single object these commands print without `--input`). |
+| `not_a_list` | error | An evidence or scan file is not a JSON list (for example the single object these commands print without `--input`, or `null`). |
 | `duplicate_session` | error | An evidence or scan file has two entries for one session. |
 | `unlisted_session` | warning | An evidence or scan entry names a session not in the list; it is ignored. |
 | `missing_evidence`, `missing_scan` | warning | A listed session has no evidence or scan entry. |
 | `evidence_status`, `scan_status` | warning | The entry's `folder_status` or `status` is not `ok`. |
 | `pr_url` | warning | A matched PR's `url` is not a GitHub pull-request URL; no `prs` entry. |
 | `pr_incomplete` | warning | A matched PR has no `state` or `head_oid`; no `prs` entry. |
+| `pr_conflict` | warning | Two sessions' evidence saw one PR with different `state` or `head_oid`. Neither is kept: the PR gets no `prs` entry and is left out of every session's `prs`. |
 | `inbox_no_table` | warning | The inbox has no table whose first column is `ID`. |
 | `inbox_no_status` | warning | The inbox table has no `Status` column, so no row is read as open. |
 | `inbox_no_id` | warning | An open inbox row has an empty `ID` cell. |

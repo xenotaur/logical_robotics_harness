@@ -319,13 +319,15 @@ def validate_inputs(inputs: Inputs) -> list[InputReport]:
         )
     ]
     session_ids = _listed_ids(inputs.sessions)
+    # A file that was given is validated even when it parsed to JSON null,
+    # so `null` is an invalid input rather than an omitted one.
     for name in ("evidence", "scan"):
         data = getattr(inputs, name)
-        if data is not None:
+        if data is not None or name in inputs.paths:
             reports.append(
                 InputReport(inputs.paths.get(name, name), *validate_entries(data))
             )
-    if inputs.judgments is not None:
+    if inputs.judgments is not None or "judgments" in inputs.paths:
         reports.append(
             InputReport(
                 inputs.paths.get("judgments", "judgments"),
@@ -527,6 +529,7 @@ def build(
     judged = judgments.get("sessions") or {}
 
     prs: dict[str, dict[str, typing.Any]] = {}
+    conflicts: set[str] = set()
     sessions: list[dict[str, typing.Any]] = []
     facts: list[dict[str, typing.Any]] = []
     for index, entry in enumerate(listed):
@@ -541,6 +544,7 @@ def build(
             inbox=inbox.get(session_id, []),
             judgment=judged.get(session_id),
             prs=prs,
+            conflicts=conflicts,
             checked_at=generated_at,
             result=result,
         )
@@ -548,6 +552,7 @@ def build(
         facts.append(fact)
         if session_id not in judged:
             result.unjudged += 1
+    _drop_conflicting_prs(conflicts, prs, sessions)
 
     resolution = steward_threads.resolve(inputs.threads, {"sessions": facts})
     result.warnings.extend(resolution.warnings)
@@ -612,6 +617,7 @@ def _map_session(
     inbox: list[str],
     judgment: dict[str, typing.Any] | None,
     prs: dict[str, dict[str, typing.Any]],
+    conflicts: set[str],
     checked_at: str,
     result: BuildResult,
 ) -> tuple[dict[str, typing.Any], dict[str, typing.Any]]:
@@ -622,7 +628,7 @@ def _map_session(
     for field in LIST_FIELDS:
         if entry.get(field) is not None:
             out[field] = entry[field]
-    work_items = list(entry.get("work_items") or [])
+    work_items = _merge_unique([], list(entry.get("work_items") or []))
     session_prs: list[str] = []
 
     if evidence_given and evidence is None:
@@ -643,7 +649,7 @@ def _map_session(
         name = repository.get("name") if isinstance(repository, dict) else None
         if "repo" not in out and isinstance(name, str) and name:
             out["repo"] = name
-        key = _map_pr(evidence.get("pr"), where, prs, checked_at, result)
+        key = _map_pr(evidence.get("pr"), where, prs, conflicts, checked_at, result)
         if key is not None:
             session_prs.append(key)
         work_items = _merge_unique(work_items, record_work_items(evidence))
@@ -697,6 +703,7 @@ def _map_pr(
     pr: typing.Any,
     where: str,
     prs: dict[str, dict[str, typing.Any]],
+    conflicts: set[str],
     checked_at: str,
     result: BuildResult,
 ) -> str | None:
@@ -720,8 +727,40 @@ def _map_pr(
             )
         )
         return None
-    prs.setdefault(key, {"state": state, "head_sha": head, "checked_at": checked_at})
+    seen = prs.get(key)
+    if seen is None:
+        prs[key] = {"state": state, "head_sha": head, "checked_at": checked_at}
+    elif (seen["state"], seen["head_sha"]) != (state, head) and key not in conflicts:
+        # Two sessions saw this PR differently. Keeping either observation
+        # would publish a head that may be stale as freshly checked, so the
+        # PR gets no entry at all.
+        conflicts.add(key)
+        result.warnings.append(
+            Finding(
+                "pr_conflict",
+                f"{where}.pr",
+                f"{key} was seen with different states or heads; it has no prs "
+                "entry",
+            )
+        )
     return key
+
+
+def _drop_conflicting_prs(
+    conflicts: set[str],
+    prs: dict[str, dict[str, typing.Any]],
+    sessions: list[dict[str, typing.Any]],
+) -> None:
+    """Remove conflicting PRs from ``prs`` and from every session's list."""
+    for key in conflicts:
+        prs.pop(key, None)
+    for out in sessions:
+        if "prs" in out:
+            kept = [key for key in out["prs"] if key not in conflicts]
+            if kept:
+                out["prs"] = kept
+            else:
+                del out["prs"]
 
 
 _SESSION_ORDER = (

@@ -295,6 +295,19 @@ class InputValidationTest(unittest.TestCase):
             _codes(errors), ["missing_field", "wrong_type", "duplicate_session"]
         )
 
+    def test_null_files_are_invalid_not_omitted(self) -> None:
+        for name, code in (
+            ("evidence", "not_a_list"),
+            ("scan", "not_a_list"),
+            ("judgments", "wrong_type"),
+        ):
+            inputs = _inputs(**{name: None})
+            inputs.paths[name] = f"{name}.json"
+            result = steward_build.build(inputs, generated_at=NOW)
+            self.assertTrue(result.inputs_invalid, name)
+            errors = [f for r in result.input_reports for f in r.errors]
+            self.assertEqual(_codes(errors), [code], name)
+
     def test_session_list_needs_fetched_at(self) -> None:
         sessions = _json("sessions.json")
         del sessions["fetched_at"]
@@ -374,6 +387,32 @@ class MappingWarningsTest(unittest.TestCase):
         self.assertIn("pr_url", _codes(result.warnings))
         self.assertIn("pr_incomplete", _codes(result.warnings))
         self.assertEqual(result.snapshot["prs"], {})
+
+    def test_conflicting_pr_observations_drop_the_pr(self) -> None:
+        evidence = _json("evidence.json")
+        evidence[2]["pr"] = copy.deepcopy(evidence[0]["pr"])
+        evidence[2]["pr"]["head_oid"] = "9" * 40
+        result = self.build(evidence=evidence, judgments=None)
+        self.assertEqual(_codes(result.warnings).count("pr_conflict"), 1)
+        self.assertNotIn("example-org/alpha#12", result.snapshot["prs"])
+        sessions = {s["session_id"]: s for s in result.snapshot["sessions"]}
+        self.assertNotIn("prs", sessions[_sid(1)])
+        self.assertNotIn("prs", sessions[_sid(3)])
+
+    def test_matching_pr_observations_are_shared(self) -> None:
+        evidence = _json("evidence.json")
+        evidence[2]["pr"] = copy.deepcopy(evidence[0]["pr"])
+        result = self.build(evidence=evidence, judgments=None)
+        self.assertNotIn("pr_conflict", _codes(result.warnings))
+        sessions = {s["session_id"]: s for s in result.snapshot["sessions"]}
+        self.assertEqual(sessions[_sid(3)]["prs"], ["example-org/alpha#12"])
+
+    def test_duplicate_listed_work_items_are_merged(self) -> None:
+        sessions = _json("sessions.json")
+        sessions["sessions"][0]["work_items"] = ["WI-EXAMPLE-CLI", "WI-EXAMPLE-CLI"]
+        result = self.build(sessions=sessions, evidence=None, judgments=None)
+        first = result.snapshot["sessions"][0]
+        self.assertEqual(first["work_items"], ["WI-EXAMPLE-CLI"])
 
     def test_stale_pin_from_the_resolver(self) -> None:
         threads = yaml.safe_load((FIXTURES / "threads.yaml").read_text("utf-8"))

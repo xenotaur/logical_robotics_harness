@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_07_02_51_LRH_SIGNED_GATE_ANSWERS_DECISIONS
 prompt_id: PROMPT(AD_HOC:LRH_SIGNED_GATE_ANSWERS_DECISIONS)[2026-12-15T07:02:15+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/935
-commit:
+commit: 8529fef7a85ce5123e6f72d1c419345334a9a3ba
 agent: claude-code (claude-opus-5-5)
 instruction_source: project/design/proposals/proposed/lrh-signed-gate-answers/00_proposal.md
 session_transcript: claude-app:395ffdb3-e99b-45fa-95f9-2d0561a77a34

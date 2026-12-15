@@ -2,14 +2,14 @@
 execution_id: 2026_12_14_20_59_23_SKILLS_MIRROR_POLISH_FOLLOWUPS_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:SKILLS_MIRROR_POLISH_FOLLOWUPS_SELFREVIEW)[2026-12-14T20:59:23+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_14_20_59_22_SKILLS_MIRROR_POLISH_FOLLOWUPS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/931
-commit:
+commit: 9992240e186eddae2ea83385bd17f37f9ef842b0
 created_at: 2026-12-14T20:59:23+00:00
 agent: claude_app
 instruction_source: ad-hoc — diff-mode self-review of the PR 854 polish follow-ups
-session_transcript: pending
+session_transcript: claude-app:a5ff4b4b-5afd-495b-9eee-87ba975572ba
 ---
 
 # Summary

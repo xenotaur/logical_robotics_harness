@@ -2,23 +2,30 @@
 
 The report `/lrh-session-triage` presents, and the judgment block that ends
 it. The block uses the steward snapshot schema's vocabulary
-(`docs/reference/schemas/steward-snapshot.md` in the LRH repository): it is
-one session's entry in the judgments file `lrh steward snapshot build`
-reads, keyed by the session id.
+(`docs/reference/schemas/steward-snapshot.md` in the LRH repository). It is
+meant to be one session's entry, keyed by the session id, in the judgments
+file of the planned `lrh steward snapshot build`
+(`WI-LRH-STEWARD-SNAPSHOT-BUILD`); that format is not defined yet, so adapt
+the block if it differs.
 
 ## Report sections, in order
 
 1. **Verdict** — one line: the `lifecycle` value, `task_done` when true,
    and a short reason. Example: "`waiting_on_user` (task done): its last
    turn asks whether to merge PR #12, which has since merged."
-2. **Session** — title, folder, branch, app state, last activity, PRs,
-   and which transcript file was scanned (or why none was identified).
+2. **Session** — title, folder, branch (and the app's branch when it
+   differs), app state, last activity, PRs, and which transcript file was
+   scanned (or why none was identified). For a session that was woken, its
+   last few lines (at most 300 characters).
 3. **Evidence** — what `lrh steward evidence` found: repository, branch PR
    and merge state, execution records on the default branch, worktree dirt,
    branch content on main. Cite fields, not impressions.
 4. **Hard stops and review flags** — each `scan` finding with its code and
-   detail. For each hard stop, what would clear it. For each review flag, a
-   one-line finding: asked for (quote the preceding prompt) or not.
+   detail, plus this skill's own `transcript_unidentified` when it applies.
+   For each hard stop, what would clear it. For each review flag, a
+   one-line finding: asked for (quote the preceding prompt) or not. After a
+   wake, name the stops the wake itself will cause (`recent_activity`, and
+   `open_question` or `open_offer` if the session ended on a question).
 5. **Loose ends** — open PRs, unlanded execution records, a dirty worktree,
    unpushed commits, scratchpad deliverables, unapproved risky actions,
    claims from the woken session that git or GitHub contradicts. "None"
@@ -50,8 +57,10 @@ code or diffs.
 
 `archived` is never this skill's verdict: archiving is someone else's step.
 
-A hard stop rules out `ready_to_archive`. `recent_activity` alone usually
-means `working`; `open_question` usually means `waiting_on_user`;
+Any hard stop rules out `ready_to_archive`. `recent_activity` alone usually
+means `working`; `open_question` and `open_offer` usually mean
+`waiting_on_user`; `user_interrupted` means `waiting_on_user` (the session
+waits to hear what the user wanted);
 `open_pr_acted_on` means `waiting_on_user`, `parked` or `cleanup`, depending
 on who the PR waits on.
 
@@ -63,7 +72,7 @@ on who the PR waits on.
 | `gate` | `merge`, `closeout`, `plan_confirm`, `review_response`, `chain`, `question` or `offer`. |
 | `question` | A quote of the session's question, at most 300 characters. |
 | `ready_reply` | Required for `simple_yes` and `choose`: the exact text to paste, which must never be relayed by a steward. |
-| `locks` | For a merge reply: `{pr, head_sha}`, with the same SHA stated in the reply. |
+| `locks` | For a merge reply: a list of `{pr, head_sha}`, each `pr` a key in the snapshot's `prs`, with the same SHA stated in the reply. |
 | `after_reply` | What the session does next. |
 
 Set `task_done: true` with `kind: moot`, and with a closeout gate whose work
@@ -106,8 +115,11 @@ judgment:
     method: "evidence + scan"
 ```
 
-Facts such as `hard_stops`, `review_flags`, `prs`, `branch` and `repo` are
-not repeated in the block: snapshot build copies them from the `evidence`
-and `scan` output. `references/judgment-example.json` wraps a judgment in a
+Facts such as `review_flags`, `prs`, `branch` and `repo` are not repeated
+in the block: snapshot build is meant to copy them from the `evidence` and
+`scan` output. The scan's `hard_stops` are not repeated either, but a stop
+of this skill's own, `transcript_unidentified`, has no scan output to come
+from: include it as `hard_stops: ["transcript_unidentified: <reason>"]` in
+the block, so it is never lost downstream. `references/judgment-example.json` wraps a judgment in a
 minimal snapshot so it can be checked with
 `lrh steward snapshot validate`.

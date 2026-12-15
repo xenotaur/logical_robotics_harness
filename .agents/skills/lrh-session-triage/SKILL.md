@@ -43,7 +43,7 @@ made separately (for example through `/lrh-steward-triage`'s own gate).
 One session, named by its app session id (`local_...`), its exact sidebar
 title, or its working folder. It must resolve to exactly one session other
 than the current one. Optional: `--no-wake` to stop short of waking (the
-verdict can then be at most `done` or `cleanup`, never `ready_to_archive`).
+verdict is then never `ready_to_archive`).
 
 ---
 
@@ -103,21 +103,32 @@ Record from `get_session`: `sessionId`, `title`, `cwd`, `branch`, `state`,
 `working`, `unread`, `idle`, `failed`) and is reported raw as `app_state`;
 it is evidence, never a verdict by itself.
 
+The app's `branch` and `prNumber` can be stale: a session that switched
+branches keeps reporting its first one. Read the folder's real branch with
+`git -C "<cwd>" branch --show-current` and use that for `evidence`; when it
+differs from the app's `branch`, say so in the report. A folder that no
+longer exists is a loose end, and the session can't be woken.
+
 ### 3. Find the transcript
 
 The app's session id is not the transcript's file name. Transcripts are
 `<app-data-dir>/projects/<slug>/<child-id>.jsonl`, where `<app-data-dir>` is
-`$CLAUDE_CONFIG_DIR` or `~/.claude` and `<slug>` is the session's `cwd` with
-every character that is not a letter or digit replaced by `-`.
+`$CLAUDE_CONFIG_DIR` or `~/.claude`. The `<slug>` is usually the session's
+`cwd` with every character that is not a letter or digit replaced by `-`,
+but not always: some folders keep `_`, and very long paths are cut short
+with a hashed suffix.
 
-- List the `.jsonl` files in that folder. Several sessions can share a
-  folder, and one session can leave several files.
+- Look in the folder named by that rule; if it is missing, try the same
+  rule keeping `_`; if that is missing too, take every folder under
+  `projects/` whose name starts with the first 100 characters of the slug.
+- List the `.jsonl` files there. Several sessions can share a folder, and
+  one session can leave several files.
 - Scan every candidate in batch mode (Step 4) and pick the one whose
   `last_activity_at` is within 5 minutes of the session's `lastActivityAt`.
-- If none or more than one matches, the transcript is **unidentified**:
-  record a hard stop `uncertain: transcript not identified`, continue with
-  `list_events` (most recent turns) for reading, and never recommend
-  archiving.
+- If none or more than one matches, the transcript is **unidentified**.
+  That is a stop of this skill's own, not a scan finding: record it as
+  `transcript_unidentified` in the judgment's `hard_stops` (Step 8), read
+  the session with `list_events` only, and never recommend archiving.
 
 ### 4. Gather the facts
 
@@ -136,8 +147,9 @@ If `evidence` can't resolve a repository (a folder outside git, or no
 `origin`), pass `--repository owner/name` only when the user named it; else
 record the gap. `evidence` searches only the folder's own repository, so a
 session working in one repository can own a PR in another. The app's
-`prNumber` carries no repository; take the full `owner/repo#n` from the
-scan's `open_pr_acted_on` detail. Check each such PR with
+`prNumber` carries no repository; take each PR's repository and number
+from the scan's `prs_acted_on[]` (`url`, or `repository` and `number`),
+which lists merged and closed PRs too. Check each open one with
 `gh pr view <url> --json state,headRefOid,mergeable` (a `CONFLICTING` PR is
 a loose end the session may not know about).
 
@@ -147,10 +159,13 @@ most 300 characters of any one passage, and never code or diffs.
 
 ### 5. Read the flags
 
-- **Hard stops** (`open_question`, `user_interrupted`, `open_pr_acted_on`,
-  `recent_activity`, and any `uncertain:` one) rule out an archive
-  recommendation, whatever the reading. Only the maintainer can override
-  one; this skill never does, and says what would clear each.
+- **Hard stops**: every entry in the scan's `hard_stops`, whatever its
+  code (`open_question`, `open_offer`, `user_interrupted`,
+  `open_pr_acted_on`, `recent_activity`, including those whose detail
+  starts with `uncertain:`), plus this skill's own `transcript_unidentified`,
+  rules out an archive recommendation, whatever the reading. Only the
+  maintainer can override one; this skill never does, and says what would
+  clear each.
 - **Review flags** (`multi_day_prompts`, `memory_write`, `risky_action`):
   read *all* the user's prompts, not just the tail (`list_events`, paging
   back with `before_uuid`). For each flag, state in one line whether the
@@ -190,16 +205,28 @@ Only when Step 6 reached `done` with no hard stop and no loose end, and
    > /lrh-work-remains and report. Do not change files, git state, PRs or
    > sessions, and do not start new work.
 
-2. Wait for that turn to end: re-check `get_session` until `state` is no
-   longer `working`, at most every 30 seconds for up to 10 minutes (use a
-   background wait if the harness blocks a foreground `sleep`). Never send a
-   second message, and never reply to what the session says.
+2. Wait for that turn to end: re-check `get_session` until `isRunning` is
+   false, and confirm with `list_events` that a reply to the request has
+   arrived (`state` alone can lag), at most every 30 seconds for up to 10
+   minutes (use a background wait if the harness blocks a foreground
+   `sleep`). Never send a second message, and never reply to what the
+   session says. No reply in 10 minutes means the session could not be
+   woken (below).
 3. Read its report with `list_events` and check every claim against the
    Step 4 facts and fresh `gh` queries: a session's report is input, not
-   proof. A claim git or GitHub contradicts is a loose end.
+   proof. A claim git or GitHub contradicts is a loose end. Quote the
+   session's last few lines (at most 300 characters) in the report.
 4. If the report shows nothing outstanding and nothing contradicts it, the
    verdict becomes `ready_to_archive`, with `work_remains: {verdict,
-   checked_at}`. Otherwise it stays `done` or becomes `cleanup`.
+   checked_at}`. Otherwise it stays `done` or becomes `cleanup`. A question
+   or offer in the report itself (for example "want me to file these?")
+   means something is outstanding: not `ready_to_archive`.
+
+Hard stops are judged on the Step 4 scan, taken before the wake. The wake
+itself adds a new turn, so a later scan will show `recent_activity`, and
+`open_question` or `open_offer` if `/lrh-work-remains` ended with a
+question; the report names these wake-caused stops so a caller does not
+count them against the session.
 
 If the session can't be woken (its folder or transcript is gone, or the
 message is refused), say so. The recommendation may then only be "archive
@@ -247,6 +274,8 @@ End there. Do not offer to archive or act: the caller or the user decides.
 - Does not override a hard stop; only the maintainer can.
 - Does not sweep several sessions or build a batch table — that is
   `/lrh-steward-triage`.
-- Does not assemble a snapshot — `lrh steward snapshot build` reads the
-  judgment block as one entry of its judgments file.
+- Does not assemble a snapshot. The planned `lrh steward snapshot build`
+  (`WI-LRH-STEWARD-SNAPSHOT-BUILD`) is meant to read the judgment block as
+  one entry of its judgments file; adapt the block if that format, once
+  defined, differs.
 - Does not triage the current session.

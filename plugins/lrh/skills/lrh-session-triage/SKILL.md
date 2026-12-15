@@ -130,9 +130,15 @@ with a hashed suffix.
   `projects/` whose name starts with the first 100 characters of the slug.
 - List the `.jsonl` files there. Several sessions can share a folder, and
   one session can leave several files.
-- Scan every candidate in batch mode (Step 4) and pick the one whose
+- Scan every candidate in batch mode (Step 4) and keep those whose
   `last_activity_at` is within 5 minutes of the session's `lastActivityAt`.
-- If none or more than one matches, the transcript is **unidentified**.
+- A time match alone does not prove identity: another session in the same
+  folder can end at nearly the same time while the target's own transcript
+  is missing. Confirm the single match by content: the last assistant text
+  in the candidate file must be the same message `list_events` shows as the
+  session's last assistant turn (compare its first 200 characters).
+- If no candidate matches, more than one does, or the content check fails,
+  the transcript is **unidentified**.
   That is a stop of this skill's own, not a scan finding: record it as
   `transcript_unidentified` in the judgment's `hard_stops` (Step 8), read
   the session with `list_events` only, and never recommend archiving.
@@ -144,12 +150,17 @@ Run both, keeping the JSON:
 ```bash
 lrh steward evidence --folder "<cwd>" --branch "<branch>" \
   --session-id "<sessionId>" --format json
-lrh steward scan --transcript "<transcript path>" --folder "<cwd>" \
+lrh steward scan --transcript "<transcript path>" \
   --session-id "<sessionId>" --format json
 ```
 
-For several candidate transcripts, write a scan `--input` list of
-`{session_id, transcript, folder}` entries to the scratchpad and run once.
+Do not pass `--folder` to `scan`: it would override the working folder
+recorded on each transcript entry, so bare PR numbers from a session that
+worked in more than one checkout would be checked in the wrong repository.
+Without it, each entry's own folder decides, and a PR whose repository
+can't be resolved stays an `uncertain:` hard stop. For several candidate
+transcripts, write a scan `--input` list of `{session_id, transcript}`
+entries to the scratchpad and run once.
 If `evidence` can't resolve a repository (a folder outside git, or no
 `origin`), pass `--repository owner/name` only when the user named it; else
 record the gap. `evidence` searches only the folder's own repository, so a
@@ -219,9 +230,12 @@ Only when Step 6 reached `done` with no hard stop and no loose end, and
    `sleep`). Never send a second message, and never reply to what the
    session says. No reply in 10 minutes means the session could not be
    woken (below).
-3. Read its report with `list_events` and check every claim against the
-   Step 4 facts and fresh `gh` queries: a session's report is input, not
-   proof. A claim git or GitHub contradicts is a loose end. Quote the
+3. Waking can move a session's worktree or branch. Re-read `get_session`
+   and `git -C "<cwd>" branch --show-current`, and rerun `lrh steward
+   evidence` with the current folder and branch; keep the Step 4 scan for
+   hard stops. Read the session's report with `list_events` and check every
+   claim against the refreshed evidence and fresh `gh` queries: a session's
+   report is input, not proof. A claim git or GitHub contradicts is a loose end. Quote the
    session's last few lines (at most 300 characters) in the report.
 4. If the report shows nothing outstanding and nothing contradicts it, the
    verdict becomes `ready_to_archive`, with `work_remains: {verdict,

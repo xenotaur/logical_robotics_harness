@@ -30,8 +30,12 @@ it").
 - Proposal Decision 4: a bare check runs before classification (no `;`, no
   whitespace apart from the space in `PR #<n>`), and each shape must match
   the whole item rather than a prefix. A non-bare item is unrecognized.
-  Shapes 1, 2, and 4 are tightened to whole-value forms; paths containing
+  Shapes 1, 2, and 3 were reworded as whole-value forms; paths containing
   whitespace cannot be referenced.
+- Correction (2026-12-15): an earlier version of this record said shape 4
+  was also tightened. It was not: shape 4 still read "contains `/`", which
+  the PR-mode substitute self-review on `1588e5a9` caught as a blocking
+  finding; see `2026_12_15_19_58_42_PER_FILE_BACKLOG_RELATED_RULE_SELFREVIEW`.
 - Proposal Decision 7: the warning covers items that are not bare as well
   as unmatched ones.
 - `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`: Required Changes 2 and 3, the

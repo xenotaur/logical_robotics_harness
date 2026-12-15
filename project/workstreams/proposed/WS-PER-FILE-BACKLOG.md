@@ -40,7 +40,7 @@ This workstream carries `PROP-LRH-PER-FILE-BACKLOG` (proposed in
 from design into a delivered backlog format: one Markdown file per backlog
 entry under `project/backlog/{open,closed}/`, with minimal frontmatter that
 LRH validates and on-demand `lrh backlog` views. It groups the proposal's
-four implementation stages so that their ordering — read side before
+five implementation stages so that their ordering — read side before
 migration, migration before write side — and their cross-repository reach
 are tracked as one coordinated effort rather than as unrelated work items.
 
@@ -90,22 +90,23 @@ populated as each later item is filed. The planned items, in delivery order,
 are:
 
 1. **Schema, validation, and read-only views** — frontmatter schema; `lrh
-   validate` checks (lowercase-kebab ID equal to the filename stem and
-   unique across `open/` and `closed/`, `title` present, status vocabulary,
-   status/bucket agreement, `noted` date, `promoted_to` when promoted,
-   `(kind, subject)` uniqueness among open entries, `revisit_when` for
-   `deferred`, `related:` shapes, stray legacy files); `lrh backlog list`
-   (filters `--status`, `--kind`, `--priority`; open entries by default;
-   text, table, and JSON output) and `lrh backlog search` (including legacy
+   validate` checks (lowercase-kebab ID equal to the filename stem and unique
+   across `open/` and `closed/`, `title` present, status vocabulary,
+   status/bucket agreement, `noted` date, `promoted_to` when promoted, `(kind,
+   subject)` uniqueness within `open/`, `revisit_when` for `deferred`, the
+   `closed` date, `related:` shapes, stray legacy files); `lrh backlog list`
+   (filters `--status`, `--kind`, `--priority`; open entries by default; text,
+   table, and JSON output) and `lrh backlog search` (including legacy
    content). Filed as `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`.
 2. **Migrate LRH** — convert the entries in `project/design/backlog.md` (50
    as of 2026-12-15) and the two proposal-local backlogs, resolved and
-   obsolete ones into `closed/`; replace each legacy file with a
-   `type: backlog_pointer` stub; repoint references that cite an entry by
-   heading text (for example `src/lrh/skills/_shared/chain-defaults.md:7`,
-   `src/lrh/skills/lrh-work-item/SKILL.md:202`,
-   `src/lrh/skills/lrh-review-response/SKILL.md:193`, and
-   `src/lrh/skills/lrh-implement/references/execution-session-reference.md:300`)
+   obsolete ones into `closed/` with a `closed` date; replace each legacy
+   file with a pointer stub that passes the proposal's Decision 7 stub test;
+   repoint references that cite an entry by heading text (for example, as of
+   2026-12-15, `src/lrh/skills/_shared/chain-defaults.md:7`,
+   `src/lrh/skills/lrh-work-item/SKILL.md:249`,
+   `src/lrh/skills/lrh-review-response/SKILL.md:198`, and
+   `src/lrh/skills/lrh-implement/references/execution-session-reference.md:310`)
    and their installed skill copies; update the prior-art check's backlog
    step (`src/lrh/skills/_shared/prior-art-check.md:99`). Other pointers to
    the backlog file as a whole (for example

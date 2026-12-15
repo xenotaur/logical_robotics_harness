@@ -34,7 +34,7 @@ acceptance:
   - "lrh validate applies every PROP-LRH-PER-FILE-BACKLOG Decision 7 check to files under project/backlog/open/ and project/backlog/closed/, and runs no backlog checks when project/backlog/ is absent"
   - "lrh backlog list filters by --status, --kind and --priority, shows only open entries unless --status or --all says otherwise, and prints text, table and JSON"
   - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search, and also searches non-stub legacy backlog files, labelling those matches legacy"
-  - "lrh validate warns about any tracked *backlog*.md outside project/backlog/ that is not a type: backlog_pointer stub"
+  - "lrh validate warns about any tracked file outside project/backlog/ whose basename matches *backlog*.md and that is neither a Decision 7 pointer stub (type: backlog_pointer frontmatter and a short, heading-free body) nor marked backlog_exempt"
   - "The schema reference documents the Decision 4 related: rule, and lrh validate warns on any related: item that is not bare or matches none of its shapes"
   - "lrh validate reports 0 errors and scripts/test passes"
 required_evidence:
@@ -75,8 +75,8 @@ this item.
 The PR #890 and PR #908 substitute self-reviews found that the first
 `related:` shape rule misread values LRH backlogs already cite: PR numbers,
 slash commands, and annotated prose. Decision 4 now settles it: one bare
-reference per item, seven shapes read in order, and a validation warning for
-anything unrecognized. This item implements that rule; it does not define
+reference per item, whole-value shapes read in order, and a validation warning
+for anything unrecognized. This item implements that rule; it does not define
 it.
 
 ### Duplication search
@@ -96,8 +96,8 @@ it.
 
 ### Demand search
 - Work items: None found.
-- Proposals: Found — `PROP-LRH-PER-FILE-BACKLOG` (this item implements its
-  Decisions 3-8 read side).
+- Proposals: Found — `PROP-LRH-PER-FILE-BACKLOG` (this item implements the
+  read side of its Decisions 2-8).
 - Backlog: No matching LRH entry.
 - Recommendation: No action; link from `WS-PER-FILE-BACKLOG` `work_items:`.
 
@@ -116,14 +116,16 @@ it.
    `related`), the status set `open | deferred | promoted | resolved |
    dropped`, the bucket rule (`open` and `deferred` in `open/`, all others in
    `closed/`; Decision 2), slug IDs (Decision 3), and the legacy pointer stub
-   (`type: backlog_pointer`; Decision 9). Link it from
+   and `backlog_exempt` marker (Decision 7). Link it from
    `docs/reference/schemas/README.md`.
-2. Document Decision 4's `related:` rule in that reference: one bare
-   reference per item (no `;` and no whitespace apart from the space in
-   `PR #<n>`), read by shape with the first match winning and each shape
-   matching the whole item (URL, slash command, pull request, repository
-   path with optional `:<line>` suffix, LRH artifact ID, backlog entry ID),
-   and anything not bare or unmatched unrecognized. Implement the bare check
+2. Document Decision 4's `related:` rule in that reference, with its
+   patterns as written there: one bare reference per item (no `;` and no
+   whitespace apart from the space in `PR #<n>`), read by shape with the
+   first match winning and each shape matching the whole item (URL, slash
+   command including `/<plugin>:<name>`, pull request, repository path
+   including the `./` root prefix, trailing `/`, and `:<line>` or
+   `:<start>-<end>` suffixes, LRH artifact ID, commit, backlog entry ID), and
+   anything not bare or unmatched unrecognized. Implement the bare check
    and shape classifier once, for the validator to use. `lrh validate` does
    not resolve `related:` values, and `list`/`search` treat them as opaque
    strings.
@@ -134,18 +136,23 @@ it.
    deferred | promoted | resolved | dropped`; status/bucket agreement as a
    warning; `noted` parses as a date; `promoted_to` set when `status` is
    `promoted`; `revisit_when` non-empty when `status` is `deferred`;
-   `closed`, when present, parses as a date; `(kind, subject)` unique among
-   open entries when both are set; each `related:` item is bare and matches
-   a Decision 4 shape (warning). Also warn about any tracked `*backlog*.md`
-   outside `project/backlog/` that is not a `type: backlog_pointer` stub.
-   Bodies are not validated.
+   `closed`, when present, parses as a date; `closed` present for every
+   entry in `closed/` (warning); `(kind, subject)` unique among the entries
+   in `open/` (`open` and `deferred`) when both are set; each `related:` item
+   is bare and matches a Decision 4 shape (warning). Also warn about any
+   tracked file outside `project/backlog/` whose basename matches
+   `*backlog*.md` (case-sensitive) and that is neither a pointer stub nor
+   marked `backlog_exempt`, using Decision 7's stub test (`type:
+   backlog_pointer` frontmatter, no heading below the title, at most 20
+   non-blank lines). Bodies of entries are not validated.
 4. Implement `src/lrh/backlog_workflow.py` with `list` (filters `--status`,
    `--kind`, `--priority`, `--all`; `--format text|table|json`; shows only
    `open` entries by default, per Decision 6) and `search` (deterministic,
    case-folded substring match over frontmatter and body, modelled on
    `src/lrh/prompt_workflow_search.py` and `lrh memory search`, which also
-   searches legacy backlog files that hold content beyond their stub and
-   labels those matches `legacy`).
+   searches legacy backlog files that fail Decision 7's stub test and labels
+   those matches `legacy`). Implement the stub test once, shared by `search`
+   and the validator.
 5. Register the `backlog` noun with `list` and `search` in
    `src/lrh/cli/main.py`, and add `docs/reference/cli/backlog.md` linked from
    `docs/reference/cli/README.md`.
@@ -184,12 +191,16 @@ it.
 - `lrh backlog search <query>` returns entries by deterministic substring
   match across frontmatter and body, consistent with `lrh search` and `lrh
   memory search`, and labels matches from non-stub legacy files `legacy`.
-- `lrh validate` warns about any tracked `*backlog*.md` outside
-  `project/backlog/` that is not a `type: backlog_pointer` stub.
+- `lrh validate` warns about any tracked file outside `project/backlog/`
+  whose basename matches `*backlog*.md` and that is neither a pointer stub
+  nor marked `backlog_exempt`, with tests for a stub with an appended entry,
+  an over-long stub, an exempt file, and an execution record named
+  `..._BACKLOG_...`.
 - `docs/reference/schemas/backlog-entry.md` documents Decision 4's
   `related:` rule, and `lrh validate` warns on a `related:` item that is not
   bare or matches none of its shapes, with a test for each shape, an
-  annotated item, a `;`-joined item, and a path with a trailing note.
+  annotated item, a `;`-joined item, a comma-joined item, a backtick-wrapped
+  path, an absolute path, and a path with a trailing note.
 - `lrh validate` reports 0 errors and `scripts/test` passes.
 
 ## Validation
@@ -208,9 +219,9 @@ it.
   guard keeps repositories without `project/backlog/` unaffected, and needs
   its own test.
 - The `related:` classifier is easy to get subtly wrong at the shape
-  boundaries (`PR #<n>` versus `<owner>/<repo>#<n>` versus a path) and in
-  matching a prefix instead of the whole item; test each shape, the bare
-  check, and the unrecognized case.
+  boundaries (`PR #<n>` versus `<owner>/<repo>#<n>` versus a path, a commit
+  versus a backlog entry ID) and in matching a prefix instead of the whole
+  item; test each shape, the bare check, and the unrecognized case.
 - Scope creep toward the write side or migration; both are later items.
 
 ## Related Workstream and Designs

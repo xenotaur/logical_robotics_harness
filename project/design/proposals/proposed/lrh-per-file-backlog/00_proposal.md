@@ -36,14 +36,15 @@ Taurcode, and ReplicationVector — can be hand-migrated to it.
 
 Backlogs across the LRH project family are hand-edited Markdown files in at
 least three different shapes, with no shared, format-independent way for
-tooling to add, update, close, or dedupe entries (figures as of 2026-12-04):
+tooling to add, update, close, or dedupe entries (LRH figures as of
+2026-12-15; the others as of 2026-12-04):
 
-- **LRH** `project/design/backlog.md` — 2,503 lines, 46 `## ` entries, zero
-  table rows, fields `**Noted:**` (45×) / `**Status:**` (41×) /
-  `**Related:**` (40×) / `**Idea:**` (36×) separated by `---` (first entry:
+- **LRH** `project/design/backlog.md` — 2,652 lines, 50 `## ` entries, zero
+  table rows, fields `**Noted:**` (49×) / `**Status:**` (44×) /
+  `**Related:**` (41×) / `**Idea:**` (39×) separated by `---` (first entry:
   `project/design/backlog.md:10-47`). `**Status:**` is free prose ("Not yet
   a…", "Tracked as…", "Resolved — 2026-07-30…"), so open entries cannot be
-  listed mechanically. 85 commits have touched it; one required a merge
+  listed mechanically. 98 commits have touched it; one required a merge
   resolution (`ce231039`, "resolve backlog.md conflict").
 - **Taurworks** `project/design/backlog.md` — 2 entries, a verbatim copy of
   LRH's template, both derived by hand from an audit's follow-up
@@ -79,7 +80,7 @@ collated into a backlog, so the pressure to write entries by tool will grow.
 A session assessment (2026-11-11) compared five candidate formats and found
 that per-file entries are the only option that removes the precision-edit and
 append-conflict problems by construction, and that they match patterns LRH
-already uses: per-file work items (274 files bucketed by lifecycle under
+already uses: per-file work items (over 300 files bucketed by lifecycle under
 `project/work_items/`), per-file decisions (`project/memory/decisions/`,
 coexisting with the single-file `project/memory/decision_log.md`), and the
 validated-writer approach of `PROP-LRH-MEMORY-COMMAND`.
@@ -210,7 +211,7 @@ related: []                       # optional; references (see below)
 Free prose: what was noticed, why it was deferred, the first concrete step.
 ```
 
-The field set is drawn from the union of what the four existing backlogs
+The field set is drawn from the union of what the existing backlogs
 already record, plus `revisit_when` (written as prose "Revisit if…" in LRH and
 Taurworks) and `promoted_to` (which makes promotion explicit). The schema is
 deliberately small so a backlog entry does not become a lightweight work item:
@@ -224,7 +225,10 @@ need". A `deferred` entry must name its trigger in `revisit_when`, so a
 deferral cannot silently become "never"; it stays in `open/` because it is
 still live, and `lrh backlog list` hides it by default (Decision 6).
 `closed` records when an entry left `open/`, so entries closed since a given
-release can be selected without walking git history.
+release can be selected without walking git history. It is optional in the
+schema so a hand-written entry can be moved before the date is known, but
+`lrh validate` warns when an entry in `closed/` lacks it (Decision 7), and
+migration fills it for every closed entry (Decision 9).
 
 Each `related:` item is one bare reference; any note about it belongs in the
 entry's body. Today's `**Related:**` fields mix the two: of 189 values in
@@ -238,23 +242,37 @@ single space in `PR #<n>`. That one check rejects both an annotation
 (`a/b.py (Step 4)`) and several references joined into one item
 (`a.py; b.py`); neither is classified further. A bare item is then read by
 shape, first match wins, and each shape must match the whole item, not a
-prefix of it:
+prefix of it. In the patterns below, `<kebab>` is `[a-z0-9]+(-[a-z0-9]+)*`
+and `<seg>` is `[A-Za-z0-9._-]+`:
 
-1. **URL** — a scheme followed by `://` (`https://...`).
-2. **Slash command** — `/` followed by a lowercase-kebab name, for example
-   `/lrh-work-remains` (repository paths are repo-relative and never start
-   with `/`).
+1. **URL** — a scheme followed by `://` and at least one character
+   (`https://...`).
+2. **Slash command** — `/<kebab>`, or `/<kebab>:<kebab>` for a
+   plugin-namespaced command, for example `/lrh-work-remains` or
+   `/lrh:lrh-land`.
 3. **Pull request** — exactly `PR #<n>` for this repository, or
-   `<owner>/<repo>#<n>` for another.
-4. **Repository path** — contains `/`, optionally ending in `:<line>` or
-   `:<start>-<end>`; root-level files are written with a `./` prefix
-   (`./README.md`). A path containing whitespace cannot be referenced.
-5. **LRH artifact ID** — uppercase segments joined by hyphens, such as
-   `WI-...`, `WS-...`, `PROP-...`, `DEC-...`, `FOCUS-...`, `ROADMAP-...`, or
-   `EV-...`.
-6. **Backlog entry ID** — lowercase-kebab (Decision 3).
-7. **Unrecognized** — any item that is not bare or matches no shape above;
+   `<owner>/<repo>#<n>` for another, where `<n>` is digits.
+4. **Repository path** — `./<seg>` for a root-level file, or
+   `<seg>(/<seg>)+`, optionally followed by `/` for a directory or by
+   `:<line>` or `:<start>-<end>` for a file. Paths are repo-relative, so a
+   path never starts with `/`. A `#anchor` is not part of the shape: heading
+   anchors drift the same way heading text does (Decision 9), so a section
+   is named in the body instead. A path containing whitespace or a character
+   outside `<seg>` cannot be referenced.
+5. **LRH artifact ID** — `[A-Z][A-Z0-9]*(-[A-Z0-9]+)+`: two or more
+   uppercase segments joined by hyphens, digits allowed, such as `WI-...`,
+   `WS-...`, `PROP-...`, `DEC-...`, `FOCUS-...`, `ROADMAP-...`, `EV-0001`, or
+   `D-002`. A single segment (`LICENSE`) is not an artifact ID.
+6. **Commit** — 7 to 40 lowercase hexadecimal characters, for example
+   `ce231039`. A backlog entry ID made only of hex characters would be read
+   as a commit, so entry IDs should include a non-hex letter.
+7. **Backlog entry ID** — `<kebab>` (Decision 3).
+8. **Unrecognized** — any item that is not bare or matches no shape above;
    kept, but `lrh validate` warns (Decision 7).
+
+Because every shape is whole-value, a value wrapped in backticks, a
+comma-joined value (`a.py,b.py`), and a value with a trailing comma are all
+unrecognized.
 
 `lrh validate` checks only the shape, not that a reference resolves.
 
@@ -265,11 +283,12 @@ Options considered:
 - One file per table row.
 
 **Chosen: one file per row, frontmatter-only bodies allowed.** A prosoc row
-becomes, for example, `kind: missing-forward-ref`,
-`subject: environment.dense_crowd`. Among open entries, `(kind, subject)` is
-unique when both are set, which gives prosoc's audit skills the dedupe key
-they need. `lrh backlog list --kind missing-forward-ref --format table`
-regenerates today's table as a view.
+becomes, for example, `kind: missing-forward-ref`, `subject:
+environment.dense_crowd`. Among the entries in `open/` (both `open` and
+`deferred`, since an audit re-raising a deferred finding is still a
+duplicate), `(kind, subject)` is unique when both are set, which gives
+prosoc's audit skills the dedupe key they need. `lrh backlog list --kind
+missing-forward-ref --format table` regenerates today's table as a view.
 
 ### Decision 6: Views and indexing
 
@@ -298,12 +317,11 @@ which duplicates lines on updates and removals.
 
 `lrh backlog list` (filters: `--status`, `--kind`, `--priority`, `--all`;
 formats: text, table, JSON) shows `open` entries by default and hides
-`deferred` and closed ones unless asked. `lrh backlog search`
-(deterministic substring search over frontmatter and body, matching
-`lrh memory search`) also searches legacy backlog files that still hold
-content beyond their pointer stub, labelling those matches `legacy`, so a
-repository mid-migration loses nothing; the prior-art check does the
-same.
+`deferred` and closed ones unless asked. `lrh backlog search` (deterministic
+substring search over frontmatter and body, matching `lrh memory search`) also
+searches legacy backlog files that are not pointer stubs (Decision 7 defines
+the test), labelling those matches `legacy`, so a repository mid-migration
+loses nothing; the prior-art check does the same.
 
 ### Decision 7: Validation
 
@@ -315,8 +333,9 @@ moves between buckets; `title` present and non-empty; `status` in the
 enumerated set; `status`/bucket agreement (warning, as for proposals);
 `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
 `revisit_when` non-empty when `status` is `deferred`; `closed`, when
-present, parses as a date; `(kind, subject)` unique among open entries when
-both are set; each `related:` item is bare and matches a Decision 4 shape
+present, parses as a date; `closed` present for every entry in `closed/`
+(warning); `(kind, subject)` unique among the entries in `open/` when both
+are set; each `related:` item is bare and matches a Decision 4 shape
 (warning, not error, so an annotated, combined, or unrecognized value is
 flagged without blocking). These checks
 apply from the first phase, because agents create entry files directly until
@@ -325,10 +344,18 @@ backlog entries a lightly formal LRH artifact, a change from today's
 explicitly informal `backlog.md`.
 
 Once `project/backlog/` exists, `lrh validate` also warns about any tracked
-`*backlog*.md` file outside it that is not a pointer stub. A stub is
-recognized by its frontmatter (`type: backlog_pointer`), not by guessing
-from its prose. This catches an agent appending to the legacy file out of
-habit, and a project-local helper (such as prosoc's) that was not
+file outside it whose basename matches `*backlog*.md` (case-sensitive, so
+execution records named `..._BACKLOG_...` are not matched) and that is
+neither a pointer stub nor exempt. A pointer stub has frontmatter
+`type: backlog_pointer` **and** a short body: no heading below the title
+(no line starting `## ` or deeper) and at most 20 non-blank lines. Both
+conditions are needed, because an agent appending to the legacy file out of
+habit leaves the frontmatter intact; the appended entry's heading or length
+is what gives it away. A file kept on purpose, such as the LCATS Gettenberg
+register (see Non-Goals), is exempted with frontmatter
+`backlog_exempt: "<reason>"`. The same stub test decides which legacy files
+`lrh backlog search` reads (Decision 6). This catches an agent appending to
+the legacy file and a project-local helper (such as prosoc's) that was not
 retargeted.
 
 ### Decision 8: Read side before write side
@@ -344,27 +371,32 @@ files directly and `lrh validate` catches schema errors.
 
 **Chosen: hand-migrate each repository separately; replace each legacy file
 with a short pointer stub.** The stub carries `type: backlog_pointer` in its
-frontmatter (Decision 7) and follows the existing precedent of
+frontmatter and keeps within Decision 7's stub test. It follows the existing
+precedent of
 `project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md`,
-which keeps a thin pointer to the canonical location. LRH's two
-proposal-local backlogs fold into `project/backlog/` with `related:` pointing
-at their proposals. Skill references that name a backlog entry by its
-heading text (for example `src/lrh/skills/_shared/chain-defaults.md:7`,
-`src/lrh/skills/lrh-work-item/SKILL.md:202`,
-`src/lrh/skills/lrh-review-response/SKILL.md:193`, and
-`src/lrh/skills/lrh-implement/references/execution-session-reference.md:300`)
+which keeps a thin pointer to the canonical location; that file is itself
+longer than the stub test allows (31 lines with `## ` sections), so it is
+rewritten as a stub too. LRH's two proposal-local backlogs fold into
+`project/backlog/` with `related:` pointing at their proposals. Skill
+references that name a backlog entry by its heading text (for example, as of
+2026-12-15, `src/lrh/skills/_shared/chain-defaults.md:7`,
+`src/lrh/skills/lrh-work-item/SKILL.md:249`,
+`src/lrh/skills/lrh-review-response/SKILL.md:198`, and
+`src/lrh/skills/lrh-implement/references/execution-session-reference.md:310`)
 are repointed to entry file paths, which are more stable than heading text.
 References to the backlog file as a whole (for example
 `src/lrh/skills/_shared/prior-art-check.md:6` and
 `src/lrh/skills/_shared/lifecycle-chain.md:6`) and the prior-art check's
 backlog step (`src/lrh/skills/_shared/prior-art-check.md:99`) are updated to
 name `project/backlog/`. Migration also rewrites `**Related:**` fields into
-Decision 4 references: multi-reference values are split, notes move into the
-entry body, "harness PR #441" becomes `PR #441`, root-level files gain a
-`./` prefix, and cross-references to other entries by title become their
-backlog entry IDs. Already-resolved and obsolete entries migrate to
-`closed/` with the matching status rather than being dropped, so their
-history stays searchable until a release structure culls them.
+Decision 4 references: multi-reference values are split, backticks are
+stripped, notes move into the entry body, "harness PR #441" becomes `PR #441`,
+root-level files gain a `./` prefix, and cross-references to other entries by
+title become their backlog entry IDs. Already-resolved and obsolete entries
+migrate to `closed/` with the matching status and a `closed` date (the
+resolution date the entry records, or else the date of the commit that
+recorded it) rather than being dropped, so their history stays searchable
+until a release structure culls them.
 
 Content that later lands in a legacy file anyway is cleaned up by a sweep:
 a propose-then-confirm skill (`/lrh-backlog-sweep`) that turns stray legacy
@@ -381,7 +413,8 @@ files directly until the write side exists, the skill does not wait for
 - Does not migrate the LCATS Gettenberg post-adoption register
   (`lcats/project/development/gettenberg-post-adoption-backlog.md`) entry by
   entry; it is a single-topic dossier with pinned evidence and is expected to
-  become one backlog entry that links to it.
+  become one backlog entry that links to it, with the dossier itself marked
+  `backlog_exempt` (Decision 7).
 - Does not set timing for downstream migrations (Taurworks, LCATS, prosoc,
   Taurcode, ReplicationVector); each repository schedules its own.
 - Does not supersede prosoc's `WI-CARD-AUDIT-BACKLOG-SYNC`; that helper can

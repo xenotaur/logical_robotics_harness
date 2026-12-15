@@ -29,8 +29,8 @@ forbidden_actions:
   - change_canonical_skill_sources
   - change_codex_renderer_output
 acceptance:
-  - 'lrh skills check --target codex and lrh skills status --target codex report exactly one invalid_codex_metadata issue for an agents/openai.yaml whose top level is a falsy non-mapping value ([], false, 0, an empty quoted string, or 0.0)'
-  - 'An empty, null (null or ~), whitespace-only, comments-only, or bare --- agents/openai.yaml still reports no issue, and a truthy non-mapping top level still reports exactly one invalid_codex_metadata issue (no duplicate)'
+  - 'lrh skills check --target codex and lrh skills status --target codex report exactly one invalid_codex_metadata issue for an agents/openai.yaml whose top level is a falsy non-mapping value (for example [], false, 0, 0.0, an empty quoted string, or the YAML 1.1 booleans no and off)'
+  - 'An empty, null (null or ~), whitespace-only, comments-only, or bare --- agents/openai.yaml still reports no issue, and a truthy non-mapping top level still reports exactly one issue (no duplicate): invalid_codex_metadata for a skill without disable-model-invocation: true, and source_error for a skill with it'
   - 'lrh skills install --target codex output is unchanged for every openai.yaml shape covered above, including the falsy ones, for skills with and without disable-model-invocation: true'
   - 'docs/reference/cli/skills.md no longer says check is silent on a falsy non-mapping top level, and still states that install reads the falsy values as no metadata'
   - 'scripts/format --check --diff, scripts/lint, scripts/test, and lrh validate complete successfully, and no canonical skill gains a new check issue'
@@ -47,8 +47,9 @@ artifacts_expected:
 ## Summary
 
 Make `lrh skills check --target codex` (and `status --target codex`) report a
-falsy non-mapping `agents/openai.yaml` top level (`[]`, `false`, `0`, `""`,
-`0.0`) as `invalid_codex_metadata`. `lrh skills export --target chatgpt`
+falsy non-mapping `agents/openai.yaml` top level (such as `[]`, `false`,
+`0`, `""`, `0.0`, or the YAML 1.1 booleans `no` and `off`) as
+`invalid_codex_metadata`. `lrh skills export --target chatgpt`
 already rejects these files, but `check` reads them as "no metadata", so
 `check` passes a skill that export then refuses. Fix only the `check` path;
 leave the shared loader and `install` untouched.
@@ -64,18 +65,20 @@ Two code paths read `agents/openai.yaml`:
 - **Check and install** go through `CodexSkillRenderer._load_openai_yaml` in
   `src/lrh/skills/installer.py`, which does `yaml.safe_load(...) or {}`. The
   `or {}` turns every falsy value into an empty mapping, so `[]`, `false`,
-  `0`, `""` and `0.0` never reach its "must be a mapping" error. The loader
+  `0`, `""`, `0.0`, and the YAML 1.1 booleans `no` and `off` (which PyYAML
+  parses as `False`) never reach its "must be a mapping" error. The loader
   has two callers: `_render_openai_yaml` (install, only for skills with
   `disable-model-invocation: true`) and `_compatibility_issues` (`check` and
   `status`).
 
 Result, verified on origin/main `52ef9ca9` (2026-12-14) by a 12-shape probe
-during PR #920's review:
+during PR #920's review; the `no` and `off` row was added after PR #934's
+review and re-verified on the same code:
 
 | `openai.yaml` top level | `check --target codex` | `export --target chatgpt` |
 |---|---|---|
 | empty, `null`, `~`, whitespace, comments, bare `---` | no issue | exports |
-| `[]`, `false`, `0`, `""`, `0.0` | **no issue** | **fails** |
+| `[]`, `false`, `0`, `""`, `0.0`, `no`, `off` | **no issue** | **fails** |
 | other non-mapping (`- x`, `hello`) | `invalid_codex_metadata` | fails |
 
 **Low risk, but a real gap.** It fails safe: export refuses these files, and
@@ -125,15 +128,24 @@ Non-Goal; this item keeps that line.
    - a `None` parse result (empty, `null`, `~`, whitespace-only,
      comments-only, bare `---`) still reports nothing;
    - a truthy non-mapping and an unreadable file (bad UTF-8, YAML syntax
-     error) still report exactly one issue each, not two;
+     error) still report exactly one issue each, not two. For a skill
+     without `disable-model-invocation: true` that issue is
+     `invalid_codex_metadata`; with it, `inspect_skills` renders the skill
+     first and reports one `source_error` instead, and that stays as is;
+   - the rule is "not `None` and not a mapping", not a fixed list: it must
+     also catch the other falsy values PyYAML produces, including `no` and
+     `off` (YAML 1.1 booleans);
    - do not change `CodexSkillRenderer._load_openai_yaml`,
      `_render_openai_yaml`, or install's write behavior.
 2. Tests in `tests/skills_installer_test.py` (extend the existing
    `_codex_policy_issues` helper cases):
-   - each falsy shape (`[]`, `false`, `0`, `""`, `0.0`) reports exactly one
-     `invalid_codex_metadata` issue containing "must be a mapping";
+   - each falsy shape (`[]`, `false`, `0`, `""`, `0.0`, `no`, `off`) reports
+     exactly one `invalid_codex_metadata` issue containing "must be a
+     mapping", with and without `disable-model-invocation: true`;
    - each `None` shape reports no issue;
-   - a truthy non-mapping (`- x`) still reports exactly one issue;
+   - a truthy non-mapping (`- x`) still reports exactly one issue:
+     `invalid_codex_metadata` without `disable-model-invocation: true`,
+     `source_error` with it;
    - `install_skills(target=CODEX)` output for a falsy-shape source is
      byte-identical to origin/main's, with and without
      `disable-model-invocation: true`.
@@ -143,7 +155,12 @@ Non-Goal; this item keeps that line.
      reported, although export rejects it";
    - reword the later install paragraph's "a non-mapping top level other
      than the falsy values above" so it names the falsy values itself
-     (`[]`, `false`, `0`), since install still reads them as no metadata.
+     (for example `[]`, `false`, `0`), since install still reads them as no
+     metadata;
+   - state the resulting asymmetry for a skill with
+     `disable-model-invocation: true`: a falsy top level installs and gets
+     an `invalid_codex_metadata` issue, while a truthy non-mapping one is a
+     `source error`.
 
 ## Non-Goals
 
@@ -158,10 +175,12 @@ Non-Goal; this item keeps that line.
 
 - `lrh skills check --target codex` and `status --target codex` report
   exactly one `invalid_codex_metadata` issue for an `openai.yaml` whose top
-  level is `[]`, `false`, `0`, `""`, or `0.0`.
+  level is a falsy non-mapping value, such as `[]`, `false`, `0`, `""`,
+  `0.0`, `no`, or `off`.
 - An empty, `null`, `~`, whitespace-only, comments-only, or bare `---` file
   still reports no issue, and a truthy non-mapping top level still reports
-  exactly one issue.
+  exactly one issue: `invalid_codex_metadata` without
+  `disable-model-invocation: true`, `source_error` with it.
 - `lrh skills install --target codex` output is unchanged for every shape
   above, with and without `disable-model-invocation: true`.
 - `docs/reference/cli/skills.md` no longer says `check` is silent on a falsy

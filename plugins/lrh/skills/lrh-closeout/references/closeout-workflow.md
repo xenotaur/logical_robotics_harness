@@ -146,7 +146,7 @@ rows into the plan.
 | `agent` | Backend that did the work (ask if not this session) |
 | `instruction_source` | WI path, or e.g. `Ad-hoc user request (no /lrh-implement run); see PR #N` |
 | `session_transcript` | Resolved per Step 3 for that `agent` |
-| Prior run under the slug | Step 2's pre-mint slug-check result: none, or every matched record and its `source`; a `failed`/`reverted`/`superseded` match becomes `rerun_of`; a `landed`/`in_progress` match means a distinct slug only after every match is checked and none belongs to this PR (a remote one whose `pr:` names this PR stops the run: a closeout PR is pending) |
+| Prior run under the slug | Step 2's pre-mint slug-check result: none, or every listed record and its `source`, on exit `0` as well as `1`; every match is classified before acting; when none belongs to this PR, exit `0` keeps the slug with the tool's "most recent match" (`failed`/`reverted`/`superseded`) as `rerun_of`, and exit `1` means a distinct slug (a remote match whose `pr:` names this PR stops the run: a closeout PR is pending; one with a blank, `null`, or missing `pr:` is put to the user) |
 
 ### Commands
 
@@ -168,31 +168,44 @@ lrh prompt record-execution \
 The slug check runs before `label`, because a freshly minted prompt ID can
 never match an earlier run (`DEC-PRE-MINT-SLUG-IDEMPOTENCE-DEFAULT`). Step 2
 runs it first so the gate shows its result; Step 5 re-runs it on the
-confirmed slug and work item. Exit `0` with no match proceeds; `0` with a
-`failed`/`reverted`/`superseded` match proceeds with
-`--rerun-of <its execution_id>`. Exit `1` can list several matches, local
-and remote together; classify every one before acting, so an unrelated
-match never decides the slug while another still needs checking:
+confirmed slug and work item. Exit `0` with no match proceeds. The output
+lists every match, newest first, local and remote together, on either exit
+code, and apart from unresolved recency (which forces exit `1` wherever the
+undated match sits) the exit code reflects only the newest match(es): exit
+`0` (every newest match is `failed`/`reverted`/`superseded`) can still list
+an older `landed` or `in_progress` match. Classify every listed match before acting,
+on exit `0` as well as `1`, so one match never decides the slug while
+another still needs checking:
 
-1. Any `planned` or unrecognized status, or unresolved recency, is a
-   stop-and-reconcile: the user fixes that record first, since
-   `update-execution` cannot land it and a new record around it would hide
-   it.
+1. Any `planned` or unrecognized status anywhere in the list, or unresolved
+   recency, is a stop-and-reconcile: the user fixes that record first,
+   since `update-execution` cannot land it and a new record around it would
+   hide it. This is deliberately stricter than `check-execution`, which
+   blocks on such a match only when it is the newest.
 2. Every `landed` or `in_progress` match tagged `source=PR#<N>` exists only
    on another open PR's head, so this checkout cannot land it. First confirm
    the checkout contains the merge (`git merge-base --is-ancestor
-   <merge-commit-sha> HEAD`; if it fails, update the checkout and re-run
-   Step 2), because a local copy of a record hides the remote copy at the
-   same path. Then read each remote record's `pr:` (`git fetch origin
-   refs/pull/<N>/head`, then `git show FETCH_HEAD:<path>`). If any names
-   this PR, that PR #N is most likely a pending closeout PR for it (closeout
-   PRs such as #675 carry another PR's records): stop and report. A remote
-   match naming other work needs no question.
+   <merge-commit-sha> HEAD`), because a local copy of a record hides the
+   remote copy at the same path. If it fails, run `git fetch origin` and
+   `git checkout --detach origin/main` (on `main` itself, `git pull
+   --ff-only`), then re-run Step 2; if either refuses (local edits, a
+   diverged `main`), stop and report, and never stash, reset, or force.
+   Then read each remote record's `pr:`
+   (`git fetch origin refs/pull/<N>/head`, then `git show
+   FETCH_HEAD:<path>`). If it names this PR, that PR #N is most likely a
+   pending closeout PR for it (closeout PRs such as #675 carry another PR's
+   records): stop and report. If it is blank, `null`, or missing, show it
+   with PR #N and ask the user: if it is this PR's, stop the same way and
+   never land it from this checkout; if not, treat it as other work; if
+   the user is unsure, stop. A remote match naming other work needs no
+   question.
 3. Every `landed` or `in_progress` match tagged `source=local` may be this
    PR's own record (for example a `landed` one with a blank `pr:`); the user
    confirms or rejects each one.
-4. Only when no match belongs to this PR does the record get a distinct
-   slug.
+4. When no match belongs to this PR: exit `1` gives the record a distinct
+   slug; exit `0` keeps the slug and proceeds with `--rerun-of` set to the
+   match the tool names in its "Non-blocking: most recent match (...)"
+   line (it picks one when several tie).
 
 Exit `2` or `3` means stop and report. A Step 5 result that differs
 from what the gate showed means re-ask before creating the record.

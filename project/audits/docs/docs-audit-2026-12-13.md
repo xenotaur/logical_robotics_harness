@@ -80,8 +80,9 @@ CLI surface enumerated via `lrh --help`: 29 top-level subcommands.
 All findings in this artifact were verified against `origin/main` at commit
 `29334da9`. The pull request that adds this artifact is based on the earlier
 commit `f0fdd85a`; the counts below were refreshed to `29334da9` after review
-showed that `main` had moved twice during the review period, adding
-`docs/reference/cli/check-id.md` and the top-level `lrh proposals` subcommand.
+showed that `main` had advanced 171 commits during the review period, two of
+which changed these counts: they added `docs/reference/cli/check-id.md` and the
+top-level `lrh proposals` subcommand.
 Every count here is a measurement of one commit, not a standing fact: a consumer
 acting on N1, N5, or N6 should re-derive them at its own base rather than trust
 these figures, which go stale on the next merge to `main`.
@@ -496,7 +497,6 @@ docs/
   how-to/
     README.md                            (+ use-lrh-with-agent-assistants link)
     use-lrh-with-agent-assistants.md     (+ catalog cross-link)
-    keep-skills-up-to-date.md            (+ catalog cross-link)
   reference/
     README.md                            (+ skills.md; nest agent-skills-config)
     skills.md                            <- NEW: complete catalog (phase 1)

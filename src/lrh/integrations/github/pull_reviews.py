@@ -173,6 +173,20 @@ def _flatten_paginated_pages(payload: object) -> list[dict[str, object]]:
     return comments
 
 
+def get_pull_issue_comments(ref: pr_ref.PullRequestRef) -> list[dict[str, object]]:
+    """Fetch a pull request's plain issue comments (not inline review comments)."""
+    return _flatten_paginated_pages(
+        gh_client.run_gh_json(
+            [
+                "api",
+                "--paginate",
+                "--slurp",
+                f"repos/{ref.owner}/{ref.repo}/issues/{ref.number}/comments",
+            ]
+        )
+    )
+
+
 def get_pull_comments(ref: pr_ref.PullRequestRef) -> dict[str, object]:
     return {
         "review_comments": _flatten_paginated_pages(

@@ -171,8 +171,58 @@ PR; otherwise "identify and land the prerequisite PR for `<WI-ID>`" and
 name no PR), **Why**, **After that** — and record the stop in Step 5
 (Step 1 stop variant) before reporting. The later `/lrh-execute <WI-ID>`
 appears only in **After that**, as inline prose that is not yet actionable.
-Only for an available WI, run the readiness check, before the chain is
-authorized:
+
+**Blocked check** (`WI-EXECUTE-BLOCKED-WI-STOP`): for an available WI, read
+`blocked` and `blocked_reason` from the same `origin/main` version, not the
+working tree. The snippet is self-contained (it recomputes `path`, since
+shell state may not survive between commands) and fails safe:
+
+```bash
+path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
+  | grep -x "project/work_items/[a-z]*/<WI-ID>.md" || true)
+fm=$([ -n "$path" ] && git show "origin/main:./$path" \
+  | awk 'NR==1 {if ($0 != "---") exit; next}
+         /^---$/ {printf "%s", buf; exit}
+         {buf = buf $0 "\n"}')
+blocked=$(printf '%s\n' "$fm" | awk '/^blocked:/ {
+  sub(/^blocked:[ \t]*/, ""); sub(/[ \t]+#.*$/, ""); sub(/[ \t]+$/, "");
+  print; exit}')
+reason=$(printf '%s\n' "$fm" \
+  | awk '/^blocked_reason:/ {sub(/^blocked_reason:[ ]*/, ""); print; exit}' \
+  | sed -e "s/^[\"']//" -e "s/[\"']\$//")
+case "$blocked" in
+  true|True|TRUE|yes|Yes|YES|on|On|ON) verdict=blocked ;;
+  false|False|FALSE|no|No|NO|off|Off|OFF) verdict=unblocked ;;
+  *) verdict=unknown ;;
+esac
+printf 'verdict=%s reason=%s\n' "$verdict" "$reason"
+```
+
+Proceed only on `verdict=unblocked`. On `verdict=unknown` (no file; no
+frontmatter, meaning the file does not open with `---` or never closes it;
+or a `blocked` value that is not a bare YAML boolean, such as the quoted
+string `"false"` or `false pending review`) stop and report
+that the flag could not be read; never treat it as unblocked. On
+`verdict=blocked`, the WI is **blocked: stop** — do not run the
+readiness check, mint a prompt ID, or proceed to Step 1.5. A blocked WI
+waits on what its `blocked_reason` names (an open decision, a prerequisite
+that is not a work item). Do not carry it into the Step 2 gate as a
+warning: that gate is one more approval click, which is how blocked work
+gets started. (If `reason` is empty, `|`, `>` or another block-scalar
+marker, or a quoted value that spans lines, read the whole `blocked_reason`
+from the frontmatter rather than the first line.) Report with
+the blocked stop form from the reference doc — **Immediate next action**
+(settle what `blocked_reason` names, then update the WI's blocker as
+`lrh-work-item/references/work-item-schema.md` § Several blockers, and
+clearing them says),
+**Why** (the WI is blocked, quoting `blocked_reason`), **After that**
+(re-run `/lrh-execute <WI-ID>`, not actionable yet) — and record the stop
+in Step 5 (Step 1 stop variant, `stop_reason: work_item_blocked`,
+`blocking_prs: []`) before reporting. Do not settle the decision or clear
+the flag yourself to get past the stop.
+
+Only for an available, unblocked WI, run the readiness check, before the
+chain is authorized:
 
 ```bash
 lrh work-items readiness <WI-ID> --format md
@@ -227,7 +277,15 @@ each would be slow and noisy. The lookup runs lazily, once, after the whole
 list is evaluated and only if no ready WI exists (see below). Do not run
 readiness for a candidate that fails this check.
 
-Only for a candidate that passes, run readiness:
+**Blocked candidates are ineligible too.** For a candidate that passes the
+availability check, run the `WI-ID` case's blocked-check snippet with
+`<WI-ID>` replaced by the candidate's ID. On `verdict=blocked` skip it and
+continue in list order, recording the candidate and its `blocked_reason`;
+on `verdict=unknown` skip it and record that its flag could not be read. Do
+not run readiness for either, and never run the open-PR lookup for them (no
+PR can settle an open decision).
+
+Only for a candidate that passes both checks, run readiness:
 
 ```bash
 lrh work-items readiness <candidate-WI-ID> --format md
@@ -261,7 +319,10 @@ use the structured stop report from the reference doc for the `WS-ID` case
 (Immediate next action: `/lrh-land` for the first such candidate in list
 order; Why: every availability-skipped candidate that has a qualifying PR,
 naming it, plus one count line for all the other skipped candidates; After
-that: re-run `/lrh-execute <WS-ID>`, not yet actionable). Record the stop
+that: re-run `/lrh-execute <WS-ID>`, not yet actionable). In every
+no-ready-WI report, list each blocked candidate by name with its
+`blocked_reason` (in **Why** when the report uses the three-part form, and
+never folded into the count line for other skipped candidates). Record the stop
 in Step 5 (Step 1 stop variant, `wi: null` since no WI resolved,
 `stop_reason: no_ready_wi`) before reporting. Creation actions ("create a work item," "create a workstream,"
 "create a proposal") belong to `/lrh-next`, not this skill; proposing
@@ -531,8 +592,8 @@ findings:
   - <gap or observation surfaced during this run>
 ```
 
-For a **Step 1 stop** — an unavailable WI (open prerequisite PR), unresolved
-`depends_on`, or a `WS-ID` with no ready WI — nothing has been minted yet, no
+For a **Step 1 stop** — an unavailable WI (open prerequisite PR), a blocked
+WI, unresolved `depends_on`, or a `WS-ID` with no ready WI — nothing has been minted yet, no
 chain conditions exist, and a `WS-ID` stop may have no resolved WI at all.
 Use the Step 1 stop variant, which does **not** require a resolved `wi`:
 
@@ -540,7 +601,7 @@ Use the Step 1 stop variant, which does **not** require a resolved `wi`:
 run_id: <datetime-slug>
 node: <WS-ID or WI-ID this run started from>
 authorization_gate_reached: false
-stop_reason: <open_prerequisite_pr | prerequisite_pr_not_identified | depends_on_unresolved | no_ready_wi>
+stop_reason: <open_prerequisite_pr | prerequisite_pr_not_identified | work_item_blocked | depends_on_unresolved | no_ready_wi>
 actions:
   - type: execute_wi
     wi: <WI-ID, or null for a WS-ID stop with no resolved WI>
@@ -556,7 +617,9 @@ findings:
 `pr` stays `null` here because no run PR exists; `blocking_prs` records the
 prerequisite PR(s) the stop report named (or `[]` for the no-PR form).
 `prerequisite_pr_not_identified` is the no-PR stop form (zero or multiple
-qualifying PRs, or an inconclusive lookup). A Step 1 stop mints no prompt
+qualifying PRs, or an inconclusive lookup). `work_item_blocked` is the
+blocked stop form (the WI is `blocked: true` on `origin/main`); its
+`blocking_prs` is always `[]`. A Step 1 stop mints no prompt
 ID, so `prompt_id` is always `null` in this variant.
 
 Only include `completion_condition`, `stop_work_condition`, `pr`, or a
@@ -577,8 +640,10 @@ else prominent.** Lead with `Immediate next action`, then `Why`, then `After
 that`, exactly as `references/creation-pr-check.md` specifies, as plain text
 (not inside a fenced code block). Never present `/lrh-execute <WI-ID>` in a
 standalone code block, as a headline, or under a "next step" label while
-its prerequisite PR is still open; it belongs only inside `After that`, as
-inline prose marked not yet actionable.
+its prerequisite PR is still open or the WI is blocked; it belongs only
+inside `After that`, as inline prose marked not yet actionable. For a
+blocked stop, the Immediate next action is settling what `blocked_reason`
+names; ask the user that decision rather than offering to run the WI.
 
 Report to the user:
 - The resolved `WI-ID` (and, if input was a `WS-ID`, which WI it resolved
@@ -629,6 +694,11 @@ Before reporting completion, verify:
       of the headline, and was recorded in the run journal's Step 1 stop
       variant. A `WS-ID` report may additionally name each verified blocker
       in Why; the one-PR limit applies to the Immediate next action line
+- [ ] A WI that is `blocked: true` on `origin/main` stopped in Step 1 (after
+      the availability check, before readiness and before any prompt was
+      minted) with the blocked stop form, quoting `blocked_reason`, journaled
+      as `work_item_blocked`; under a `WS-ID`, a blocked candidate was
+      skipped and listed with its reason
 - [ ] Chain authorization gate (Step 2) completed before Step 3; both
       completion condition and stop-work condition stated and confirmed
 - [ ] `/lrh-implement`'s own Step 4 plan-confirm gate was satisfied by the

@@ -271,40 +271,62 @@ PR may belong to stays unresolved on this path; note it as a pending offer.
   ```bash
   lrh prompt check-execution --slug <slug> --work-item <WI-ID or AD_HOC> --project-root .
   ```
-  Show the result under the new record's row: "no prior run", or the
-  matched `execution_id` and its status. A `failed`, `reverted`, or
-  `superseded` match (exit `0`) becomes the new record's `rerun_of`; show
-  that value. On exit `1` the output can list several matches at once,
-  local and remote together (each match line ends `source=local` or
-  `source=PR#<N>`). Classify every match before acting; never let one
-  unrelated match decide the slug while another still needs checking:
-  1. If any match has a `planned` or unrecognized status, or the output says
-     "BLOCKING (unresolved recency)" (a missing or malformed `created_at`):
-     stop and ask the user to reconcile that record first. Do not adopt it
-     as this PR's record, since `lrh prompt update-execution` only moves
+  Show the result under the new record's row: "no prior run", or every
+  listed match with its `execution_id`, status, and `source`. The output
+  lists every match, newest first, local and remote together (each match
+  line ends `source=local` or `source=PR#<N>`), on exit `0` as well as
+  exit `1`. Apart from unresolved recency, which forces exit `1` wherever
+  the undated match sits, the exit code reflects only the newest match(es),
+  so exit `0` (every newest match is `failed`, `reverted`, or `superseded`)
+  can still list an older `landed` or `in_progress` match. Classify every listed match, on
+  either exit code, before acting; never let one match decide the slug
+  while another still needs checking:
+  1. If any match, anywhere in the list and on either exit code, has a
+     `planned` or unrecognized status, or the output says "BLOCKING
+     (unresolved recency)" (a missing or malformed `created_at`): stop and
+     ask the user to reconcile that record first. Do not adopt it as this
+     PR's record, since `lrh prompt update-execution` only moves
      `in_progress` to `landed`, and do not create a new record around it.
+     This is deliberately stricter than `check-execution`, which blocks on
+     such a match only when it is the newest: an unresolved record
+     anywhere in the slug's history is not safe to build a new record
+     around.
   2. For every `landed` or `in_progress` match with `source=PR#<N>`: the
      record lives only on another open PR's head, so this checkout cannot
      land it. First confirm the checkout contains this PR's merge, since a
-     local copy of a record always hides the remote copy at the same path:
-     if `git merge-base --is-ancestor <merge-commit-sha> HEAD` fails,
-     update the checkout and re-run Step 2. Then read each remote record's
-     `pr:`:
+     local copy of a record always hides the remote copy at the same path.
+     If `git merge-base --is-ancestor <merge-commit-sha> HEAD` fails, bring
+     the checkout up to date and re-run Step 2:
+     ```bash
+     git fetch origin
+     git checkout --detach origin/main   # on main itself: git pull --ff-only
+     ```
+     If the checkout or pull refuses (local edits in the way, or a local
+     `main` that has diverged), stop and report it; never stash, reset, or
+     force. Then read each remote record's `pr:`:
      ```bash
      git fetch origin refs/pull/<N>/head
      git show FETCH_HEAD:<path> | grep -m1 '^pr:'
      ```
-     If any names this PR, that PR #N is most likely a pending closeout PR
-     for this one: stop and report it, rather than creating a second
-     record. A remote match whose `pr:` names other work is never this
-     PR's record and needs no question.
+     - It names this PR: that PR #N is most likely a pending closeout PR
+       for this one. Stop and report it, rather than creating a second
+       record.
+     - It is blank, `null`, or missing: whose record it is cannot be told.
+       Show it with PR #N, say it may be a pending closeout PR for this
+       one, and ask the user. If it is, stop and report as above, and
+       never land it from this checkout; if it is not, treat it as other
+       work; if the user is unsure, stop.
+     - It names other work: never this PR's record; no question.
   3. For every `landed` or `in_progress` match with `source=local`: it may
      be this PR's own record that the searches above missed (for example a
      `landed` record with a blank `pr:`). Show each one and ask the user
      whether it is. If one is, treat it as a matched record (land it if
      `in_progress`, skip it if already `landed`) instead of creating one.
-  4. Only when no match belongs to this PR: propose a distinct slug and
-     re-run the check.
+  4. When no match belongs to this PR: on exit `1`, propose a distinct slug
+     and re-run the check; on exit `0`, keep the slug, and the match the
+     tool names in its "Non-blocking: most recent match (...)" line becomes
+     the new record's `rerun_of` (it picks one when several tie); show that
+     value.
 
   Exit `2` or `3` means the check did not run: report it and do not read it
   as "no prior run". Step 5 always re-runs this check on the confirmed
@@ -341,6 +363,35 @@ Read `related_design:` from the WS file; identify any proposals in
 `project/design/proposals/proposed/`. If the WS would close AND the proposal
 is still in `proposed/` → offer adoption.
 
+**6. Open decisions on proposed work items:**
+If this closeout records a decision about a `proposed` work item as still
+open (in its closeout note, CHAIN-NOTE or report, or because the user names
+one), plan a **mark blocked** action for that work item, even under an
+`AD_HOC` record and even when the work item is not the PR's own (for
+example, one a planning PR just filed). Add the clause
+`Open decision: <question>` to its `blocked_reason` and set
+`blocked: true`; it stays in `proposed/` and is never resolved by this
+action. If the WI is also one this closeout would resolve (the PR's own
+WI), do not pick silently: show both options at Step 4 and let the user
+choose. If the user chooses **mark blocked**, drop that WI's
+`resolve and move` action and re-run items 4–5 on the revised plan: a
+workstream that only closed because this WI would resolve no longer closes,
+and a proposal whose adoption depended on that closure is no longer
+adopted. Show the revised plan before asking for final confirmation, as for
+an `n` on the WS exit-criteria question. Plan it at Step 2 from everything the closeout will record,
+including what the Step 8 report will say. If this closeout records a
+decision as settled that a work item's
+`blocked_reason` lists, plan an **unblock clause** action that removes only
+that clause. Follow `lrh-work-item/references/work-item-schema.md`
+§ Several blockers, and clearing them: never replace an existing reason,
+and clear the flag only when the last clause goes. If that WI is also one
+this closeout would resolve, the clause removal runs first (Step 5); if a
+clause would remain, the WI cannot be resolved (`blocked: true` is valid
+only on `proposed` and `active`), so show that at Step 4 instead of
+planning the resolve. An open decision that
+stays only in prose is exactly what lets a later session start that work
+item.
+
 Present the full plan as a table:
 
 | Artifact | Current state | Intended action |
@@ -349,6 +400,7 @@ Present the full plan as a table:
 | Execution record `<id>` | `in_progress` | update to `landed` |
 | Execution record | none — no record exists for this PR | create new `<WI-ID or AD_HOC>` record directly as `landed` |
 | WI `<WI-ID>` | in `proposed/` | resolve and move |
+| WI `<WI-ID>` | in `proposed/`, a decision still open | mark blocked: add `Open decision: <question>` (stays `proposed`) |
 | WS `<WS-ID>` | in `proposed/`, 1/2 WIs resolved | skip — not all WIs resolved |
 | WS `<WS-ID>` | in `active/`, all WIs resolved | offer closeout — exit criteria confirmation required |
 | PROP-`<slug>` | in `proposed/` | skip — governing WS not closing |
@@ -467,7 +519,8 @@ do not ask this gate's question again merely because this step was reached.
 Compare the live assessment above against the preview `/lrh-land` Step 6
 already showed the human and got a reply to. If there is no material
 divergence (same resolution text, same WS exit-criteria answer, no newly
-appeared execution record, no WI/WS state change — a differing merge-commit
+appeared execution record, no WI/WS state change, no blocked mark or removed
+clause beyond the preview — a differing merge-commit
 SHA alone is never material, since the preview always expected it to be
 filled in after merge), that upstream approval satisfies this gate
 (`DEC-SINGLE-ASK-RUN-GATES`); continue to Step 5 without a second live
@@ -498,6 +551,9 @@ Before touching any files, show the user:
   set `instruction_source` to its path, re-run Step 2's WI, WS, and
   proposal assessments for it, ask for its `resolution:` text (below), and
   show the revised plan before final confirmation.
+- For any WI being marked blocked, or having a clause removed: the full
+  `blocked_reason` and `blocked` value that will be written, so the user
+  sees the edit to `main` before it happens.
 - For any WI being resolved: the `resolution:` text to be written. If the
   user has not already stated it, ask: "What should the `resolution:` note
   say for `<WI-ID>`?" (one-line summary; e.g., `"Implemented and merged in PR #342 (commit abc1234)"`)
@@ -590,14 +646,18 @@ and `work_item`:
   `record-execution`, as shown at the gate.
 - A different result (the user changed `slug` or `work_item` at Step 4, or
   a record appeared since Step 2): stop, show the new result and the
-  `rerun_of` value it implies, and re-ask before creating the record. Handle
-  an exit `1` the way Step 2's "Prior run under this slug" does, checking
-  every match: a `planned`, unrecognized, or unresolved-recency match stops
-  for the user to reconcile it, and is never adopted or built around; any
-  `landed` or `in_progress` match with `source=PR#<N>` whose `pr:` names
-  this PR stops as a pending closeout PR; any such match with
-  `source=local` is this PR's record if the user says so. Pick a distinct
-  slug and re-confirm only when no match belongs to this PR.
+  `rerun_of` value it implies, and re-ask before creating the record.
+  Classify every listed match the way Step 2's "Prior run under this slug"
+  does, on exit `0` as well as `1`: a `planned`, unrecognized, or
+  unresolved-recency match anywhere in the list stops for the user to
+  reconcile it, and is never adopted or built around; any `landed` or
+  `in_progress` match with `source=PR#<N>` whose `pr:` names this PR stops
+  as a pending closeout PR, and one whose `pr:` is blank, `null`, or
+  missing is shown to the user, stopping the same way if it is this PR's
+  or the user is unsure; any such match with `source=local` is this PR's
+  record if the user says so. When no match belongs to this PR, exit `1`
+  means pick a distinct slug and re-confirm, and exit `0` keeps the slug
+  with the tool's "most recent match" as `rerun_of`.
 - `2` (usage error) or `3` (the check itself failed): stop and report. Do not
   read either as "no prior record".
 
@@ -663,7 +723,23 @@ host id and PR are still captured on those paths; only the alias is
 withheld. See
 `references/closeout-workflow.md`'s "Session identity capture" section.
 
+**Blocked marks** (for each WI marked `mark blocked` or `unblock clause`).
+Apply these **before** any `resolve and move` below, so every edit targets
+the WI's `proposed/` file while it is still there:
+
+Edit the WI's frontmatter in place, in its `proposed/` file; never move it.
+Write the `blocked` and quoted `blocked_reason` values shown at Step 4,
+following `lrh-work-item/references/work-item-schema.md` § Several blockers,
+and clearing them. Commit the edit in the closeout commit, with the
+execution-record updates.
+
 **Work items** (for each WI marked `resolve and move`):
+
+A WI may be resolved only once it is unblocked: `lrh validate` rejects
+`blocked: true` outside `proposed` and `active`. If a WI marked
+`resolve and move` is still `blocked: true` after the blocked marks above
+(a clause remains), do not resolve it here; Step 2 should already have
+shown this at Step 4, and if it did not, stop and ask.
 
 Edit the frontmatter in-place:
 - `status: proposed` → `status: resolved`

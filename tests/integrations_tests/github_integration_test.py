@@ -44,6 +44,103 @@ class GithubIntegrationTest(unittest.TestCase):
         self.assertIn("--paginate", issue_call)
         self.assertIn("--slurp", issue_call)
 
+    def test_get_pull_issue_comments_uses_paginate_and_slurp(self) -> None:
+        # --slurp wraps each paginated page in an outer array, so the raw
+        # gh CLI payload is a list of pages (each page itself a list of
+        # comments) -- a single-page PR still returns [[...]], not [...].
+        ref = pr_ref.PullRequestRef("o", "r", 1)
+        with mock.patch(
+            "lrh.integrations.github.pull_reviews.gh_client.run_gh_json",
+            return_value=[[{"id": 1, "body": "clean pass"}]],
+        ) as run_json:
+            comments = pull_reviews.get_pull_issue_comments(ref)
+        self.assertEqual(comments, [{"id": 1, "body": "clean pass"}])
+        call_args = run_json.call_args_list[0].args[0]
+        self.assertIn("--paginate", call_args)
+        self.assertIn("--slurp", call_args)
+        self.assertIn("repos/o/r/issues/1/comments", call_args)
+
+    def test_get_pull_issue_comments_flattens_multiple_pages(self) -> None:
+        ref = pr_ref.PullRequestRef("o", "r", 1)
+        with mock.patch(
+            "lrh.integrations.github.pull_reviews.gh_client.run_gh_json",
+            return_value=[
+                [{"id": 1, "body": "first page"}],
+                [{"id": 2, "body": "second page"}],
+            ],
+        ):
+            comments = pull_reviews.get_pull_issue_comments(ref)
+        self.assertEqual(
+            comments,
+            [{"id": 1, "body": "first page"}, {"id": 2, "body": "second page"}],
+        )
+
+    def test_get_pull_issue_comments_tolerates_non_list_payload(self) -> None:
+        ref = pr_ref.PullRequestRef("o", "r", 1)
+        with mock.patch(
+            "lrh.integrations.github.pull_reviews.gh_client.run_gh_json",
+            return_value={"unexpected": "shape"},
+        ):
+            comments = pull_reviews.get_pull_issue_comments(ref)
+        self.assertEqual(comments, [])
+
+    def test_has_issue_comments_true_and_false(self) -> None:
+        self.assertFalse(formatters.has_issue_comments([]))
+        self.assertFalse(formatters.has_issue_comments(None))
+        self.assertTrue(formatters.has_issue_comments([{"body": "hi"}]))
+
+    def test_format_issue_comments_includes_body_author_and_url(self) -> None:
+        data = [
+            {
+                "body": "Clean pass, no findings.",
+                "user": {"login": "chatgpt-codex-connector"},
+                "html_url": "https://github.com/octo/repo/pull/7#issuecomment-1",
+            }
+        ]
+        rendered = formatters.format_issue_comments(
+            data, include_author=True, include_url=True
+        )
+        self.assertIn("## Top-level PR comments", rendered)
+        self.assertNotIn("PR: ", rendered)
+        self.assertIn("Clean pass, no findings.", rendered)
+        self.assertIn("author: chatgpt-codex-connector", rendered)
+        self.assertIn(
+            "url: https://github.com/octo/repo/pull/7#issuecomment-1", rendered
+        )
+
+    def test_format_issue_comments_empty_returns_empty_string(self) -> None:
+        rendered = formatters.format_issue_comments(
+            [], include_author=True, include_url=True
+        )
+        self.assertEqual(rendered, "")
+
+    def test_issue_comments_skip_codex_summary_and_bare_review_commands(
+        self,
+    ) -> None:
+        noise = [
+            {"body": "<!-- codex-pull-request-review-summary -->\n| Review |"},
+            {"body": "@codex review"},
+            {"body": "  @Copilot review\n"},
+            {"body": "@codex security review"},
+        ]
+        self.assertFalse(formatters.has_issue_comments(noise))
+        self.assertEqual(
+            formatters.format_issue_comments(
+                noise, include_author=True, include_url=True
+            ),
+            "",
+        )
+
+    def test_issue_comments_keep_findings_that_mention_review_commands(
+        self,
+    ) -> None:
+        for body in (
+            "@codex review this: the null check is still missing.",
+            "Codex Review: Didn't find any major issues.",
+        ):
+            with self.subTest(body=body):
+                self.assertTrue(formatters.has_issue_comments([{"body": body}]))
+
     def test_get_pull_comments_flattens_paginated_pages(self) -> None:
         """`--paginate --slurp` returns a list of pages, each page a list of
         comments -- get_pull_comments must flatten before counting, not

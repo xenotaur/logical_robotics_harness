@@ -411,7 +411,7 @@ This keeps execution explicit while separating consequence checks from intent an
 
 Work items are organized under `project/work_items/proposed/`, `active/`, `resolved/`, and `abandoned/`.
 The YAML frontmatter `status` is authoritative, and directory bucket is derived for human readability.
-`blocked` is modeled as secondary metadata on `active` items, not as a top-level lifecycle status.
+`blocked` is modeled as secondary metadata on `proposed` or `active` items, not as a top-level lifecycle status.
 
 To conservatively repair legacy flat work-item files and normalize bucket placement, use:
 
@@ -631,7 +631,7 @@ lrh request review_response https://github.com/owner/repo/pull/123 > /tmp/review
 lrh request review_response https://github.com/owner/repo/pull/123 | tee /tmp/review_response_prompt.md
 ```
 
-This command emits the full prompt when unresolved threads exist. If there are no unresolved threads, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
+This command emits the full prompt when unresolved review threads or top-level PR comments exist (the hosted Codex summary comment and bare review commands are ignored). If there are neither, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
 ### Project bootstrap templates
 
 Start with diagnostics before scaffolding:

@@ -114,7 +114,7 @@ How the app behaves:
   symlink to the served one, the served row says they are the same directory;
 - the protocol and server versions;
 - the last error and exit code;
-- the result of the last browser handoff;
+- the result of the last link handoff (web or agent-session link);
 - the last 64 KiB of the server's output.
 
 That output can contain local paths. The app never uploads it or puts it in

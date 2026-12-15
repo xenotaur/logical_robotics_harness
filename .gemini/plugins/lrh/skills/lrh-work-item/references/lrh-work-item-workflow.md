@@ -207,7 +207,10 @@ last line of defense.
 
 - Work items are always created in `proposed/` — they are never created
   directly as `active` or `resolved`.
-- `blocked: false` and `blocked_reason: null` are set for all new items.
+- `blocked: false` and `blocked_reason: null` are set for new items, unless
+  the interview named an open decision: then `blocked: true` with one
+  `Open decision: <question>` clause per decision (see
+  `work-item-schema.md` § Several blockers, and clearing them).
 - `resolution: null` is set for all new items.
 - `status` always matches the directory bucket.
 - `lrh validate` is run before reporting completion.

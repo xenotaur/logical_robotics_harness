@@ -30,6 +30,17 @@ Claude CLI (terminal) sessions have no URL scheme, so they cannot be linked.
 Links open sessions that live in the desktop app on the same machine; they do
 not work from another computer, or for sessions that no longer exist.
 
+## Links on a work item page
+
+The work item page in `lrh serve` and the LRH Console
+(`/project/<project>/work-items/<WI-ID>`) has a read-only **Execution records**
+section, oldest first. A record is listed when its `work_item` is that item, when
+its `instruction_source` ends in the item's file name, or when its `rerun_of`
+names one of those records (one step only). Each session pointer with a known
+route is a link; `pending`, `none` and every other value is plain text. A
+record's `pr` value is a link only when it is an `http` or `https` URL with a
+host and no credentials.
+
 ## Limits to know about
 
 - **Best-effort.** A route can change without notice. LRH treats the pointer as
@@ -53,5 +64,6 @@ link allowlist embeds the same file, so both sides share one set of route shapes
 and test examples. They are separate implementations and can still differ at the
 edges: the Console compares a case-normalized scheme (`CLAUDE://` is accepted and
 opened as `claude://`) where the Python helper rejects the raw uppercase form,
-and it validates the definition more strictly. To change or add a route, edit
+its URL parser drops leading and trailing spaces and C0 control characters, and
+any embedded tab, CR or LF, before the check, and it validates the definition more strictly. To change or add a route, edit
 that file and its examples, not the code.

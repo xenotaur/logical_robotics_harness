@@ -133,6 +133,15 @@ resolves the threads the diff plainly satisfies, surfaces the exceptions, and
 ends at a merge-readiness verdict without merging. Status: `adopted` /
 `implemented`.
 
+[`adopted/lrh-conversations-storage-interop/`](adopted/lrh-conversations-storage-interop/)
+— Holds the adopted conversation-export manifest taxonomy from the
+`lrh-conversations-storage-interop` set, whose other documents remain
+[proposed](proposed/lrh-conversations-storage-interop/). Records three metadata
+families, keeps per-tool manifest `kind` literals, requires `kind` and
+`source_tool` to be validated as a pair, and defers the archive ingestion
+contract until the Jules export format is known. Status: `adopted` /
+`not_started`.
+
 [`adopted/lrh-doc-skills/`](adopted/lrh-doc-skills/)
 — Introduces three Diataxis documentation skills (`/lrh-doc-audit`,
 `/lrh-doc-organize`, and `/lrh-doc-work`) and adopts the policy that `lrh
@@ -372,6 +381,13 @@ nested threads and the Claude Code desktop sessions on each, with lifecycle
 status, next step, and copyable ready replies first, rendered from a versioned
 steward snapshot that the hand-run steward writes now and `lrh steward` writes
 later. Status: `proposed` / `not_started`.
+
+[`proposed/lrh-signed-gate-answers/`](proposed/lrh-signed-gate-answers/)
+— Proposes signed gate answers: gates publish a question record, the
+maintainer answers from one place with a Touch ID-backed OpenSSH signature,
+and a session acts on an answer only after `lrh approval verify` accepts it
+under the maintainer's opt-in, falling back to the live ask otherwise.
+Status: `proposed` / `not_started`.
 
 [`proposed/meta-operational-triage-semantics/`](proposed/meta-operational-triage-semantics/)
 — Companion semantics proposal for the LRH meta operational triage dashboard,

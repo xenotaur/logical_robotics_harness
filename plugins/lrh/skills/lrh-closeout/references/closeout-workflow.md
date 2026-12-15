@@ -21,10 +21,12 @@ before touching any files.
 | Execution record | None found by `pr:`, and the narrowed fallback finds no candidates | Go straight to the next row without asking about candidates; still offer the full `in_progress` list on request |
 | Execution record | None exists for this PR (`pr:` search and narrowed fallback both empty, or user rejects every candidate, including the full list if they asked for it) | Create a new record directly as `landed` (Step 5) — see "Creating a record when none exists"; user confirms WI-or-`AD_HOC` attribution and creation fields at Step 4 |
 | Execution record | None exists, and closeout is inlined by `/lrh-land` | Do not create one and skip the work-item attribution step — `/lrh-land` Step 7's no-primary backfill creates an `AD_HOC` record before re-running closeout's assessment, whose `pr:` search finds it. `/lrh-land` Step 6's preview row shows that record's `agent` and resolved `session_transcript` |
-| Execution record | `work_item: AD_HOC` (existing record) | No WI to resolve — closeout scope is execution record update only; do not search for WIs via PR diff or working tree |
+| Execution record | `work_item: AD_HOC` (existing record) | No WI to resolve — closeout scope is execution record update only (plus any open-decision marks below); do not search for WIs via PR diff or working tree |
 | WI | Found in `proposed/` | Resolve: set `status: resolved`, write `resolution:`, `mv` to `resolved/` |
 | WI | Found in `resolved/` | Skip — already resolved |
 | WI | Not found anywhere | Warn user; ask how to proceed |
+| WI | In `proposed/`, and this closeout (any record type, `AD_HOC` included) records a decision about it as still open | Mark blocked: set `blocked: true` and add an `Open decision: <question>` clause to `blocked_reason`; leave it `proposed` — never resolve it. Show the edit at Step 4. If the "Found in `proposed/`" resolve row would also apply (the PR's own WI), choose neither silently: show both at Step 4 and let the user pick. If they pick mark blocked, drop the resolve action and re-assess the WS and Proposal rows on the revised plan (the WS no longer closes on this WI's account; dependent adoption is dropped) |
+| WI | In `proposed/`, `blocked: true`, and this closeout records one of its listed decisions as settled | Remove only that clause; set `blocked: false` and `blocked_reason: null` only if no clause remains. Apply before any resolve move of the same WI (the edit targets its `proposed/` file); a WI with a clause still remaining is not resolved — show it at Step 4 |
 | WS | All listed WIs resolved (on disk or planned in this closeout) AND WS in `workstreams/proposed/` or `workstreams/active/` | Offer closeout |
 | WS | Any listed WI would remain unresolved after this closeout | Skip — not all WIs resolved |
 | WS | Already in `workstreams/resolved/` | Skip |
@@ -146,7 +148,7 @@ rows into the plan.
 | `agent` | Backend that did the work (ask if not this session) |
 | `instruction_source` | WI path, or e.g. `Ad-hoc user request (no /lrh-implement run); see PR #N` |
 | `session_transcript` | Resolved per Step 3 for that `agent` |
-| Prior run under the slug | Step 2's pre-mint slug-check result: none, or every matched record and its `source`; a `failed`/`reverted`/`superseded` match becomes `rerun_of`; a `landed`/`in_progress` match means a distinct slug only after every match is checked and none belongs to this PR (a remote one whose `pr:` names this PR stops the run: a closeout PR is pending) |
+| Prior run under the slug | Step 2's pre-mint slug-check result: none, or every listed record and its `source`, on exit `0` as well as `1`; every match is classified before acting; when none belongs to this PR, exit `0` keeps the slug with the tool's "most recent match" (`failed`/`reverted`/`superseded`) as `rerun_of`, and exit `1` means a distinct slug (a remote match whose `pr:` names this PR stops the run: a closeout PR is pending; one with a blank, `null`, or missing `pr:` is put to the user) |
 
 ### Commands
 
@@ -168,31 +170,44 @@ lrh prompt record-execution \
 The slug check runs before `label`, because a freshly minted prompt ID can
 never match an earlier run (`DEC-PRE-MINT-SLUG-IDEMPOTENCE-DEFAULT`). Step 2
 runs it first so the gate shows its result; Step 5 re-runs it on the
-confirmed slug and work item. Exit `0` with no match proceeds; `0` with a
-`failed`/`reverted`/`superseded` match proceeds with
-`--rerun-of <its execution_id>`. Exit `1` can list several matches, local
-and remote together; classify every one before acting, so an unrelated
-match never decides the slug while another still needs checking:
+confirmed slug and work item. Exit `0` with no match proceeds. The output
+lists every match, newest first, local and remote together, on either exit
+code, and apart from unresolved recency (which forces exit `1` wherever the
+undated match sits) the exit code reflects only the newest match(es): exit
+`0` (every newest match is `failed`/`reverted`/`superseded`) can still list
+an older `landed` or `in_progress` match. Classify every listed match before acting,
+on exit `0` as well as `1`, so one match never decides the slug while
+another still needs checking:
 
-1. Any `planned` or unrecognized status, or unresolved recency, is a
-   stop-and-reconcile: the user fixes that record first, since
-   `update-execution` cannot land it and a new record around it would hide
-   it.
+1. Any `planned` or unrecognized status anywhere in the list, or unresolved
+   recency, is a stop-and-reconcile: the user fixes that record first,
+   since `update-execution` cannot land it and a new record around it would
+   hide it. This is deliberately stricter than `check-execution`, which
+   blocks on such a match only when it is the newest.
 2. Every `landed` or `in_progress` match tagged `source=PR#<N>` exists only
    on another open PR's head, so this checkout cannot land it. First confirm
    the checkout contains the merge (`git merge-base --is-ancestor
-   <merge-commit-sha> HEAD`; if it fails, update the checkout and re-run
-   Step 2), because a local copy of a record hides the remote copy at the
-   same path. Then read each remote record's `pr:` (`git fetch origin
-   refs/pull/<N>/head`, then `git show FETCH_HEAD:<path>`). If any names
-   this PR, that PR #N is most likely a pending closeout PR for it (closeout
-   PRs such as #675 carry another PR's records): stop and report. A remote
-   match naming other work needs no question.
+   <merge-commit-sha> HEAD`), because a local copy of a record hides the
+   remote copy at the same path. If it fails, run `git fetch origin` and
+   `git checkout --detach origin/main` (on `main` itself, `git pull
+   --ff-only`), then re-run Step 2; if either refuses (local edits, a
+   diverged `main`), stop and report, and never stash, reset, or force.
+   Then read each remote record's `pr:`
+   (`git fetch origin refs/pull/<N>/head`, then `git show
+   FETCH_HEAD:<path>`). If it names this PR, that PR #N is most likely a
+   pending closeout PR for it (closeout PRs such as #675 carry another PR's
+   records): stop and report. If it is blank, `null`, or missing, show it
+   with PR #N and ask the user: if it is this PR's, stop the same way and
+   never land it from this checkout; if not, treat it as other work; if
+   the user is unsure, stop. A remote match naming other work needs no
+   question.
 3. Every `landed` or `in_progress` match tagged `source=local` may be this
    PR's own record (for example a `landed` one with a blank `pr:`); the user
    confirms or rejects each one.
-4. Only when no match belongs to this PR does the record get a distinct
-   slug.
+4. When no match belongs to this PR: exit `1` gives the record a distinct
+   slug; exit `0` keeps the slug and proceeds with `--rerun-of` set to the
+   match the tool names in its "Non-blocking: most recent match (...)"
+   line (it picks one when several tie).
 
 Exit `2` or `3` means stop and report. A Step 5 result that differs
 from what the gate showed means re-ask before creating the record.

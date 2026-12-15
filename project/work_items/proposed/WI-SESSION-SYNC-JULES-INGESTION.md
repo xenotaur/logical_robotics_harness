@@ -19,7 +19,7 @@ related_workstreams:
 related_design:
   - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
   - project/design/proposals/proposed/contributor-identity-contract/00_proposal.md
-  - project/design/proposals/proposed/lrh-conversations-storage-interop/02_export_manifest_taxonomy.md
+  - project/design/proposals/adopted/lrh-conversations-storage-interop/02_export_manifest_taxonomy.md
 depends_on:
   - WI-SESSION-ARCHIVE-ROOT-DEFAULT
 blocked_by: []
@@ -33,7 +33,7 @@ forbidden_actions:
 acceptance:
   - A new lrh conversation command ingests a Jules session-export zip (jules_session_<id>.zip) and writes its content under the canonical archive root's jules/ subdirectory, mirroring the existing CODEX_ARCHIVE_SUBDIR convention
   - The Jules zip's internal structure is reverse-engineered and documented (in code comments or a short README section) before any parsing logic is written, matching how Claude's and Codex's export formats were each documented before their own ingestion code was written
-  - Ingestion writes per-attempt metadata (e.g. attempt.json) into the archive alongside imported content, mirroring Codex's import-codex-exports convention and following the Family 2 contract in 02_export_manifest_taxonomy.md if it has landed (otherwise flagging the gap), rather than an entry in project/sessions/index.jsonl, whose SessionRecord schema is Claude-specific (host_id-keyed) and out of scope to change here
+  - Ingestion writes per-attempt metadata (e.g. attempt.json) into the archive alongside imported content, mirroring Codex's import-codex-exports convention and following the Family 2 contract in 02_export_manifest_taxonomy.md if it has landed (otherwise flagging the gap and creating a follow-on work item to design it), rather than an entry in project/sessions/index.jsonl, whose SessionRecord schema is Claude-specific (host_id-keyed) and out of scope to change here
   - 'project/executions/README.md''s session_transcript pointer-scheme table is extended to document both the new jules: form and the currently-undocumented but already-valid codex-app: form, for use when a Jules-authored session gets its own execution record'
   - Re-ingesting the same zip is detected and skipped (or explicitly updated per a defined rule), never blindly re-copied
   - No shared SessionBackend/adapter interface is introduced; the Jules pipeline is implemented as its own separate command, mirroring the existing Codex pipeline's shape (per Option 4 of the governing design discussion)
@@ -159,7 +159,9 @@ well.
    implemented, conform to it (validated `kind`/`source_tool`/attempt-key
    shape) instead of an ad hoc dict; if it has not yet landed, write the
    same ad hoc shape `codex_archive.py` uses today and flag the gap rather
-   than inventing a third unvalidated format. Do not write an entry into
+   than inventing a third unvalidated format. If the contract has not
+   landed, also create a follow-on work item to design it, citing what the
+   Jules zip format showed (Required Change #1). Do not write an entry into
    `project/sessions/index.jsonl` — its
    `SessionRecord` schema is keyed by a plain, Claude-specific `host_id`
    with no scheme-qualified pointer concept
@@ -196,7 +198,7 @@ well.
   index.jsonl` entry.
 - Per-attempt metadata follows the Family 2 contract in
   `02_export_manifest_taxonomy.md` if it has landed; otherwise the gap is
-  flagged.
+  flagged and a follow-on work item to design the contract exists.
 - `session_transcript:` pointer-scheme table documents both `jules:` and
   `codex-app:`.
 - No shared backend abstraction introduced.
@@ -233,7 +235,7 @@ well.
   `convert-codex-file` as interchangeable precedents for the new Jules
   ingestion module; they are not — only the former matches this item's
   archival-bookkeeping purpose (see Required Change #2's note). Separately,
-  that proposal leaves open whether its proposed Family 2 "Archive
-  Ingestion Record" contract gets built before or after this item starts;
-  if still undecided when implementation begins, check its Open Questions
-  section and coordinate rather than assuming either answer.
+  that proposal defers its Family 2 "Archive Ingestion Record" contract
+  until the Jules zip format is reverse-engineered (decided 2026-12-13).
+  Expect it not to exist when this item starts: follow Required Change #5's
+  fallback, including its follow-on work item.

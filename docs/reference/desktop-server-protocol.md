@@ -358,8 +358,10 @@ in URLs.
   under `src/lrh/` (the Python sdist excludes `apps/`). They are separate
   implementations and can still differ at the edges: this shell compares a
   case-normalized scheme (`CLAUDE://` is accepted and opened as `claude://`)
-  where the Python helper rejects the raw uppercase form, and it validates the
-  definition more strictly (schema version, a single `{id}`). The window gains
+  where the Python helper rejects the raw uppercase form; its URL parser drops
+  leading and trailing spaces and C0 control characters, and any embedded tab, CR
+  or LF, before the check; and it validates the definition more strictly (schema version, a single
+  `{id}`). The window gains
   no capability, the content security
   policy is unchanged, and the result is recorded as the last handoff in Server
   Details. The Claude `epitaxy` route is undocumented by Anthropic and may

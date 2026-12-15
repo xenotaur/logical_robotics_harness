@@ -32,6 +32,7 @@ Add content here when the reader already knows which command they need and wants
 - [`serve`](serve.md) — start the safe-default local read-only server skeleton.
 - [`dependency-map`](dependency-map.md) — print the read-only snapshot of a declared dependency-map view.
 - [`work-items`](work-items.md) — validate, audit, and diagnose prompt-readiness for work-item files.
+- [`check-id`](check-id.md) — check whether a `WI-*`, `WS-*` or proposal slug is already used: locally, on `origin` or in an open PR.
 - [`secrets`](secrets.md) — scan, review, and purge leaked secrets from a repository's git history.
 - [`pii`](pii.md) — scan a repository's full git history for misplaced documents and PII-shaped content.
 - [`meta`](meta.md) — manage LRH meta workspaces and project registry records.

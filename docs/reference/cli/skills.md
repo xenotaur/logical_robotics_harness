@@ -118,10 +118,11 @@ For the Codex target, `status` and `check` also report compatibility issues:
 - `unsupported_metadata`: `argument-hint` has no Codex equivalent and is
   stripped.
 - `invalid_codex_metadata`: `agents/openai.yaml` is unreadable, or its top
-  level is not a mapping. An empty file declares no metadata. A falsy
-  non-mapping top level (such as `[]`, `false`, or `0`) is also read as no
-  metadata and is not reported, although `lrh skills export --target
-  chatgpt` rejects it.
+  level is not a mapping. An empty, null (`null` or `~`), or comments-only
+  file declares no metadata, for both `check` and
+  `lrh skills export --target chatgpt`. Any other falsy non-mapping top
+  level (such as `[]`, `false`, or `0`) is also read as no metadata and is
+  not reported, although export rejects it.
 - `invalid_codex_metadata`: a present `policy` is not a mapping. A blank
   `policy:` fails rather than meaning "no policy"; remove the key to declare
   no policy.

@@ -214,7 +214,10 @@ pushing does not satisfy this check — it may mean review has not run yet
 (bots post after push, not simultaneously). The correct check uses
 `reviewThreads.isResolved` state (not `reviews` or `comments`, which do not
 expose inline thread resolution). Use `lrh request review_response`, which
-queries `reviewThreads` via GraphQL internally:
+queries `reviewThreads` via GraphQL internally and also fetches plain PR
+issue comments via REST (surfaced in its output alongside unresolved
+threads, and factored into its own "Nothing to resolve" gate — see
+`WI-REVIEW-RESPONSE-ISSUE-COMMENTS`):
 
 ```bash
 gh pr view <pr-url> --json headRefOid,commits --jq '{head: .headRefOid, lastPush: (.commits | last | .committedDate)}'
@@ -453,7 +456,10 @@ contain a known one.
   text — ask for it now if the user hasn't already stated it, exactly as
   `/lrh-closeout` Step 4 does — any workstream being offered closeout with
   its full `exit_criteria:` list displayed (never inferred) and the same
-  "Are all of these WS exit criteria met? [y/N]" question, and the
+  "Are all of these WS exit criteria met? [y/N]" question, any work item
+  to mark blocked for a decision this run leaves open (or to have a settled
+  clause removed) with the full `blocked_reason` to be written, per
+  `/lrh-closeout` Step 2 item 6, and the
   `lrh sessions closeout-sync --project-root .` command that will run
   after confirmed control-plane edits
 
@@ -609,12 +615,16 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <pr-slug>-closeout \
   --status in_progress \
+  --pr "<pr-url>" \
+  --commit "<merge-commit-sha>" \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript "<value-from-step-3>" \
   --project-root .
 ```
 
-Populate the record's frontmatter (`pr:`, `commit:`, `agent:`,
-`instruction_source:`, `session_transcript:`) and write the CHAIN-NOTE
-directly in its `# Result` section before committing. Then invoke the
+The flags populate the frontmatter, so write the CHAIN-NOTE directly in the
+record's `# Result` section before committing. Then invoke the
 closeout workflow, which will find and land this newly created record.
 
 **Execute `/lrh-closeout`'s Steps 1–8 inline against the now-merged PR.**
@@ -626,7 +636,8 @@ Step 6 preview) and compare against the Step 6 preview:
   happen, not a change to react to.
 - A different resolution text, a different WS exit-criteria answer, a
   newly appeared execution record not in the preview, a different resolved
-  session transcript value for any previewed execution record, or a WI/WS
+  session transcript value for any previewed execution record, a blocked
+  mark (or removed clause) not in the preview, or a WI/WS
   state that no longer matches the preview **is** material. `/lrh-closeout`'s
   own Step 4 confirm gate is satisfied by Step 6's approval only when there
   is no such divergence (`DEC-SINGLE-ASK-RUN-GATES`); if there is, fall back
@@ -658,7 +669,51 @@ steps and execute them in the current session).
 
 - **Found primary (Step 1)** — place CHAIN-NOTE in a new `_CLOSEOUT_NOTE`
   record with `rerun_of:` linking to the primary record ID. The primary
-  record body is immutable.
+  record body is immutable. Create the note **inside** the inlined closeout
+  workflow, not after it: after its Step 5 has landed the primary record and
+  before that step's `lrh sessions closeout-sync` run, so the archive sync,
+  its Step 6 validation, and its Step 8 commit all include the note. Put it
+  in the primary record's bucket and `git add` it explicitly before the
+  commit.
+
+  The note's session is the one writing it now, which need not be the
+  primary record's: resolve it separately (the same resolver as Step 3, for
+  the current session and backend) and match it to `--agent`. Do not reuse
+  the Step 3 value. Because this is the session writing the note, do not ask
+  closeout's confirm-before-storing question; that would add a second live
+  ask. If the resolver fails, pass `pending`.
+
+  ```bash
+  lrh prompt check-execution --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket> --project-root .
+  lrh prompt label --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket>
+  lrh prompt record-execution \
+    --prompt-id "<id-from-label>" \
+    --work-item <primary-bucket> \
+    --slug <primary-slug>-closeout-note \
+    --status landed \
+    --pr "<pr-url>" \
+    --commit "<merge-commit-sha>" \
+    --rerun-of "<primary-execution-id>" \
+    --agent "<agent-backend>" \
+    --instruction-source "<pr-url>" \
+    --session-transcript "<this-session-pointer>" \
+    --project-root .
+  ```
+
+  Act on the `check-execution` result before running the other two commands:
+
+  - Exit `0`: create the note.
+  - Exit `1` (a blocking match): if the matched record's `pr:` is this PR, an
+    earlier interrupted closeout already made the note, so finish and reuse
+    that file instead of creating another. Otherwise stop and report.
+  - Any other exit: the check did not run. Stop and report.
+
+  Then, before the validation and commit steps, replace every `TODO` in the
+  note: put the CHAIN-NOTE in `# Result`, and fill `# Summary`,
+  `# Validation`, and `# Follow-up`, since the record is committed as
+  `landed`.
 - **No primary (backfill path)** — place CHAIN-NOTE in the backfill record
   created above, in its `# Result` section.
 

@@ -127,9 +127,15 @@ def _structure_errors(data: Any) -> list[str]:
         if status.get(key) is not None and not isinstance(status[key], dict):
             errors.append(f"status.{key} must be an object")
     conflicts = status.get("conflicts")
-    if isinstance(conflicts, dict) and conflicts.get("files") is not None:
-        if not isinstance(conflicts["files"], list):
+    if isinstance(conflicts, dict):
+        if conflicts.get("files") is not None and not isinstance(
+            conflicts["files"], list
+        ):
             errors.append("status.conflicts.files must be a list")
+        for key in ("checked", "clean"):
+            value = conflicts.get(key)
+            if value is not None and not isinstance(value, bool):
+                errors.append(f"status.conflicts.{key} must be a boolean or null")
     for key in ("ahead_by", "behind_by"):
         if status.get(key) is not None and not _is_count(status[key]):
             errors.append(f"status.{key} must be a non-negative integer or null")
@@ -265,15 +271,16 @@ def status_chips(data: dict[str, Any]) -> list[tuple[str, str]]:
         return [("", "Closed without merging")]
     chips.append(("warn", "Draft") if pr.get("is_draft") else ("", "Open"))
     conflicts = status.get("conflicts") or {}
-    if conflicts.get("checked"):
+    if conflicts.get("checked") is True and conflicts.get("clean") is not None:
         # The trial merge ran against the current base tip; it outranks
         # GitHub's mergeability, which may predate a base or head update.
-        if conflicts.get("clean"):
+        if conflicts["clean"]:
             chips.append(("ok", "Merges cleanly"))
-        else:
-            count = len(conflicts.get("files") or [])
+        elif count := len(conflicts.get("files") or []):
             noun = "file" if count == 1 else "files"
             chips.append(("crit", f"Merge conflict · {count} {noun}"))
+        else:
+            chips.append(("crit", "Merge conflict"))
     elif str(status.get("mergeable", "")).upper() == "CONFLICTING":
         chips.append(("crit", "Merge conflict"))
     behind = status.get("behind_by")
@@ -677,8 +684,8 @@ def _review_notes(briefing: dict[str, Any]) -> str:
 
 def _footer(data: dict[str, Any]) -> str:
     pr = data["pr"]
-    head = html.escape(str(pr.get("head_sha", ""))[:7])
-    base = html.escape(str(pr.get("base_sha", ""))[:7])
+    head = html.escape(str(pr.get("head_sha") or "")[:7])
+    base = html.escape(str(pr.get("base_sha") or "")[:7])
     generated = html.escape(str(data.get("generated_at", ""))[:10])
     base_name = html.escape(str(pr.get("base") or "")) or "the base branch"
     base_html = f" <code>{base}</code>" if base else ""

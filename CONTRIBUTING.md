@@ -257,7 +257,9 @@ lrh skills install --local --target all --source current-repo --force
 Run these from the repository root. If the preview shows unrelated skills as
 stale, regenerate only your skill instead. Copy the skill directory (no
 trailing slash, so the directory itself is copied rather than its contents)
-into an empty scratch directory and install from there:
+into an empty scratch directory and install from there. To regenerate several
+skills this way, repeat the `cp -R` line once per skill, into the same scratch
+directory, before installing:
 
 ```bash
 tmp=$(mktemp -d)
@@ -265,6 +267,11 @@ cp -R src/lrh/skills/<name> "$tmp"/
 lrh skills install --local --target all --source "$tmp" --force --diff
 lrh skills install --local --target all --source "$tmp" --force
 ```
+
+`--force` also rewrites a stale Antigravity `.gemini/plugins/lrh/plugin.json`,
+whichever skills the scratch directory holds. If the preview lists
+`plugin.json` as well, that file is out of sync independently of your change:
+keep its rewrite out of your commit and report it separately.
 
 Then regenerate the plugin marketplace. The export always rebuilds the whole
 plugin from `src`, writes only `.claude-plugin/marketplace.json` and

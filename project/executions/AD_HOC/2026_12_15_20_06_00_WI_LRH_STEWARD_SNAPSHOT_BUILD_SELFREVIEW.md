@@ -3,8 +3,8 @@ execution_id: 2026_12_15_20_06_00_WI_LRH_STEWARD_SNAPSHOT_BUILD_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_SNAPSHOT_BUILD_SELFREVIEW)[2026-12-15T20:06:00+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
-pr:
+rerun_of: 2026_12_15_20_11_15_WI_LRH_STEWARD_SNAPSHOT_BUILD
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/942
 commit:
 created_at: 2026-12-15T20:06:00+00:00
 agent: claude_app
@@ -62,5 +62,5 @@ It found 2 non-blocking findings and 5 nits. All 7 were applied with
 
 # Follow-up
 
-- `pr:` and `rerun_of:` are backfilled once the PR and the primary record
-  exist.
+- `pr:` and `rerun_of:` were backfilled after PR #942 and the primary record
+  were created.

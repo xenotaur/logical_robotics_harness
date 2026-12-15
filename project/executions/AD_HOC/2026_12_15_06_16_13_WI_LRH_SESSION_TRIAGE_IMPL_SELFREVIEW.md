@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_06_16_13_WI_LRH_SESSION_TRIAGE_IMPL_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_SESSION_TRIAGE_IMPL_SELFREVIEW)[2026-12-15T06:15:52+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_15_06_16_13_WI_LRH_SESSION_TRIAGE_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/933
-commit:
+commit: c3513973e4ef1d1e5891fe36591c176d5cbe26f1
 created_at: 2026-12-15T06:16:13+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-SESSION-TRIAGE.md

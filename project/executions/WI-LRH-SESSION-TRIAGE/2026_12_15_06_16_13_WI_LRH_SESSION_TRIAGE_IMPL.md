@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_06_16_13_WI_LRH_SESSION_TRIAGE_IMPL
 prompt_id: PROMPT(WI-LRH-SESSION-TRIAGE:WI_LRH_SESSION_TRIAGE_IMPL)[2026-12-14T23:36:37+00:00]
 work_item: WI-LRH-SESSION-TRIAGE
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/933
-commit:
+commit: c3513973e4ef1d1e5891fe36591c176d5cbe26f1
 created_at: 2026-12-15T06:16:13+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-SESSION-TRIAGE.md

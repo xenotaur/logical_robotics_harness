@@ -2,10 +2,10 @@
 id: WI-LRH-SESSION-TRIAGE
 title: "/lrh-session-triage: report-only judgment of one Claude Code session"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented /lrh-session-triage (report-only judgment of one session, with a read-only wake before any archive recommendation and a snapshot-schema judgment) in PR #933; subagent access to the session tools confirmed.'
 owner: anthony
 contributors:
   - anthony

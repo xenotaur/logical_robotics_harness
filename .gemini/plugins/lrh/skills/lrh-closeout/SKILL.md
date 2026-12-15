@@ -359,7 +359,11 @@ decision as settled that a work item's
 `blocked_reason` lists, plan an **unblock clause** action that removes only
 that clause. Follow `lrh-work-item/references/work-item-schema.md`
 § Several blockers, and clearing them: never replace an existing reason,
-and clear the flag only when the last clause goes. An open decision that
+and clear the flag only when the last clause goes. If that WI is also one
+this closeout would resolve, the clause removal runs first (Step 5); if a
+clause would remain, the WI cannot be resolved (`blocked: true` is valid
+only on `proposed` and `active`), so show that at Step 4 instead of
+planning the resolve. An open decision that
 stays only in prose is exactly what lets a later session start that work
 item.
 
@@ -690,7 +694,23 @@ host id and PR are still captured on those paths; only the alias is
 withheld. See
 `references/closeout-workflow.md`'s "Session identity capture" section.
 
+**Blocked marks** (for each WI marked `mark blocked` or `unblock clause`).
+Apply these **before** any `resolve and move` below, so every edit targets
+the WI's `proposed/` file while it is still there:
+
+Edit the WI's frontmatter in place, in its `proposed/` file; never move it.
+Write the `blocked` and quoted `blocked_reason` values shown at Step 4,
+following `lrh-work-item/references/work-item-schema.md` § Several blockers,
+and clearing them. Commit the edit in the closeout commit, with the
+execution-record updates.
+
 **Work items** (for each WI marked `resolve and move`):
+
+A WI may be resolved only once it is unblocked: `lrh validate` rejects
+`blocked: true` outside `proposed` and `active`. If a WI marked
+`resolve and move` is still `blocked: true` after the blocked marks above
+(a clause remains), do not resolve it here; Step 2 should already have
+shown this at Step 4, and if it did not, stop and ask.
 
 Edit the frontmatter in-place:
 - `status: proposed` → `status: resolved`
@@ -713,14 +733,6 @@ mv project/work_items/proposed/<WI-ID>.md project/work_items/resolved/<WI-ID>.md
 
 Do not use `cp` — a copy in both locations triggers `WORK_ITEM_ID_DUPLICATE`
 in `lrh validate`.
-
-**Blocked marks** (for each WI marked `mark blocked` or `unblock clause`):
-
-Edit the WI's frontmatter in place, in its `proposed/` file; never move it.
-Write the `blocked` and quoted `blocked_reason` values shown at Step 4,
-following `lrh-work-item/references/work-item-schema.md` § Several blockers,
-and clearing them. Commit the edit in the closeout commit, with the
-execution-record updates.
 
 **Workstream** (if offered closeout and user confirmed):
 

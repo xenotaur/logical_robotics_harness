@@ -26,7 +26,7 @@ before touching any files.
 | WI | Found in `resolved/` | Skip — already resolved |
 | WI | Not found anywhere | Warn user; ask how to proceed |
 | WI | In `proposed/`, and this closeout (any record type, `AD_HOC` included) records a decision about it as still open | Mark blocked: set `blocked: true` and add an `Open decision: <question>` clause to `blocked_reason`; leave it `proposed` — never resolve it. Show the edit at Step 4. If the "Found in `proposed/`" resolve row would also apply (the PR's own WI), choose neither silently: show both at Step 4 and let the user pick. If they pick mark blocked, drop the resolve action and re-assess the WS and Proposal rows on the revised plan (the WS no longer closes on this WI's account; dependent adoption is dropped) |
-| WI | In `proposed/`, `blocked: true`, and this closeout records one of its listed decisions as settled | Remove only that clause; set `blocked: false` and `blocked_reason: null` only if no clause remains |
+| WI | In `proposed/`, `blocked: true`, and this closeout records one of its listed decisions as settled | Remove only that clause; set `blocked: false` and `blocked_reason: null` only if no clause remains. Apply before any resolve move of the same WI (the edit targets its `proposed/` file); a WI with a clause still remaining is not resolved — show it at Step 4 |
 | WS | All listed WIs resolved (on disk or planned in this closeout) AND WS in `workstreams/proposed/` or `workstreams/active/` | Offer closeout |
 | WS | Any listed WI would remain unresolved after this closeout | Skip — not all WIs resolved |
 | WS | Already in `workstreams/resolved/` | Skip |

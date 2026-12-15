@@ -181,21 +181,27 @@ shell state may not survive between commands) and fails safe:
 path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
   | grep -x "project/work_items/[a-z]*/<WI-ID>.md" || true)
 fm=$([ -n "$path" ] && git show "origin/main:./$path" \
-  | awk 'NR==1 && /^---$/ {next} /^---$/ {exit} {print}')
-blocked=$(printf '%s\n' "$fm" | awk '/^blocked:/ {print tolower($2); exit}' | tr -d "'\"")
+  | awk 'NR==1 {if ($0 != "---") exit; next}
+         /^---$/ {printf "%s", buf; exit}
+         {buf = buf $0 "\n"}')
+blocked=$(printf '%s\n' "$fm" | awk '/^blocked:/ {
+  sub(/^blocked:[ \t]*/, ""); sub(/[ \t]+#.*$/, ""); sub(/[ \t]+$/, "");
+  print; exit}')
 reason=$(printf '%s\n' "$fm" \
   | awk '/^blocked_reason:/ {sub(/^blocked_reason:[ ]*/, ""); print; exit}' \
   | sed -e "s/^[\"']//" -e "s/[\"']\$//")
 case "$blocked" in
-  true|yes|on) verdict=blocked ;;
-  false|no|off) verdict=unblocked ;;
+  true|True|TRUE|yes|Yes|YES|on|On|ON) verdict=blocked ;;
+  false|False|FALSE|no|No|NO|off|Off|OFF) verdict=unblocked ;;
   *) verdict=unknown ;;
 esac
 printf 'verdict=%s reason=%s\n' "$verdict" "$reason"
 ```
 
-Proceed only on `verdict=unblocked`. On `verdict=unknown` (no file, no
-frontmatter, or a `blocked` value that is not a boolean) stop and report
+Proceed only on `verdict=unblocked`. On `verdict=unknown` (no file; no
+frontmatter, meaning the file does not open with `---` or never closes it;
+or a `blocked` value that is not a bare YAML boolean, such as the quoted
+string `"false"` or `false pending review`) stop and report
 that the flag could not be read; never treat it as unblocked. On
 `verdict=blocked`, the WI is **blocked: stop** — do not run the
 readiness check, mint a prompt ID, or proceed to Step 1.5. A blocked WI

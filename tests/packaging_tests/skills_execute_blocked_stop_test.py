@@ -157,6 +157,14 @@ class BlockedSnippetBehaviorTest(unittest.TestCase):
         "WI-BODY": ("proposed", "blocked: false\nblocked_reason: null\n"),
     }
 
+    RAW = {
+        "WI-QUOTED": '---\nid: WI-QUOTED\nblocked: "false"\n---\nbody\n',
+        "WI-TRAILING": "---\nid: WI-TRAILING\nblocked: false pending review\n---\n",
+        "WI-NODELIM": "id: WI-NODELIM\nblocked: false\n---\nbody\n",
+        "WI-UNCLOSED": "---\nid: WI-UNCLOSED\nblocked: false\nbody\n",
+        "WI-COMMENT": "---\nid: WI-COMMENT\nblocked: true  # waiting\n---\n",
+    }
+
     def setUp(self) -> None:
         self.snippet = _blocked_snippet(_read(SOURCE_ROOT, "lrh-execute/SKILL.md"))
         tmp = tempfile.TemporaryDirectory()
@@ -170,6 +178,10 @@ class BlockedSnippetBehaviorTest(unittest.TestCase):
             (bucket / f"{wi_id}.md").write_text(
                 f"---\nid: {wi_id}\nstatus: {status}\n{fields}---\n{body}"
             )
+        for wi_id, text in self.RAW.items():
+            (
+                self.repo / "project" / "work_items" / "proposed" / f"{wi_id}.md"
+            ).write_text(text)
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-q", "-m", "x")
         _git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -200,6 +212,14 @@ class BlockedSnippetBehaviorTest(unittest.TestCase):
     def test_unblocked_item_proceeds_and_body_text_is_ignored(self) -> None:
         self.assertEqual(self._run("WI-CLEAR")[0], "unblocked")
         self.assertEqual(self._run("WI-BODY")[0], "unblocked")
+
+    def test_trailing_yaml_comment_is_ignored(self) -> None:
+        self.assertEqual(self._run("WI-COMMENT")[0], "blocked")
+
+    def test_non_boolean_flag_or_malformed_frontmatter_fails_safe(self) -> None:
+        for wi_id in ("WI-QUOTED", "WI-TRAILING", "WI-NODELIM", "WI-UNCLOSED"):
+            with self.subTest(wi_id=wi_id):
+                self.assertEqual(self._run(wi_id)[0], "unknown")
 
     def test_missing_flag_or_file_fails_safe(self) -> None:
         self.assertEqual(self._run("WI-NOFLAG")[0], "unknown")
@@ -248,6 +268,10 @@ class OpenDecisionWritersTest(unittest.TestCase):
                 ]
                 self.assertIn("For any WI being marked blocked", gate)
                 self.assertIn("**Blocked marks**", skill)
+                self.assertLess(
+                    skill.index("**Blocked marks**"),
+                    skill.index("**Work items** (for each WI marked"),
+                )
                 self.assertIn(
                     "drop that WI's `resolve and move` action and re-run items "
                     "4–5 on the revised plan",
@@ -266,6 +290,7 @@ class OpenDecisionWritersTest(unittest.TestCase):
                 self.assertIn("`AD_HOC` included", workflow)
                 self.assertIn("let the user pick", workflow)
                 self.assertIn("re-assess the WS and Proposal rows", workflow)
+                self.assertIn("Apply before any resolve move of the same WI", workflow)
                 self.assertIn(
                     "records one of its listed decisions as settled | Remove "
                     "only that clause",

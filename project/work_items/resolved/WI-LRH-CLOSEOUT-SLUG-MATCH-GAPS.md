@@ -2,10 +2,10 @@
 id: WI-LRH-CLOSEOUT-SLUG-MATCH-GAPS
 title: 'Classify every slug-check match in /lrh-closeout, including blank pr: records'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #926 (commit 0dfe965a4221d6ef4261b99c9835aede28db437d)'
 owner: anthony
 contributors:
   - anthony

@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_20_19_59_WI_LRH_CLOSEOUT_SLUG_MATCH_GAPS
 prompt_id: PROMPT(WI-LRH-CLOSEOUT-SLUG-MATCH-GAPS:WI_LRH_CLOSEOUT_SLUG_MATCH_GAPS)[2026-12-14T19:56:03+00:00]
 work_item: WI-LRH-CLOSEOUT-SLUG-MATCH-GAPS
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/926
-commit:
+commit: 0dfe965a4221d6ef4261b99c9835aede28db437d
 created_at: 2026-12-14T20:19:59+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CLOSEOUT-SLUG-MATCH-GAPS.md

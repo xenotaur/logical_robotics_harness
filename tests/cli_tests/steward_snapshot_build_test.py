@@ -194,6 +194,28 @@ class StewardSnapshotBuildCliTest(unittest.TestCase):
         self.assertIn("assembled snapshot: invalid", result.stderr)
         self.assertEqual(result.stdout, "")
 
+    def test_snapshot_error_shows_the_build_warnings(self) -> None:
+        evidence = json.loads((BUILD / "evidence.json").read_text("utf-8"))
+        evidence[2]["pr"] = dict(evidence[0]["pr"], head_oid="9" * 40)
+        path = self.root / "evidence.json"
+        path.write_text(json.dumps(evidence), encoding="utf-8")
+        result = self._lrh(
+            "build",
+            "--sessions",
+            str(BUILD / "sessions.json"),
+            "--threads",
+            str(BUILD / "threads.yaml"),
+            "--evidence",
+            str(path),
+            "--judgments",
+            str(BUILD / "judgments.json"),
+            "--now",
+            NOW,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("[unknown_lock_pr]", result.stderr)
+        self.assertIn("warning [pr_conflict]", result.stderr)
+
     def test_evidence_object_is_exit_1_and_text_is_exit_2(self) -> None:
         single = self.root / "evidence.json"
         single.write_text('{"session_id": "local_x"}', encoding="utf-8")

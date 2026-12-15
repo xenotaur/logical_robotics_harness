@@ -392,12 +392,26 @@ class MappingWarningsTest(unittest.TestCase):
         evidence = _json("evidence.json")
         evidence[2]["pr"] = copy.deepcopy(evidence[0]["pr"])
         evidence[2]["pr"]["head_oid"] = "9" * 40
+        # A third session at yet another head still gives one warning per PR.
+        evidence[1]["pr"] = copy.deepcopy(evidence[0]["pr"])
+        evidence[1]["pr"]["head_oid"] = "8" * 40
         result = self.build(evidence=evidence, judgments=None)
         self.assertEqual(_codes(result.warnings).count("pr_conflict"), 1)
         self.assertNotIn("example-org/alpha#12", result.snapshot["prs"])
         sessions = {s["session_id"]: s for s in result.snapshot["sessions"]}
         self.assertNotIn("prs", sessions[_sid(1)])
         self.assertNotIn("prs", sessions[_sid(3)])
+        self.assertNotIn("prs", sessions[_sid(2)])
+
+    def test_conflicting_pr_under_a_lock_fails_the_snapshot(self) -> None:
+        # The fixture judgments lock session 1's merge ask to alpha#12.
+        evidence = _json("evidence.json")
+        evidence[2]["pr"] = copy.deepcopy(evidence[0]["pr"])
+        evidence[2]["pr"]["head_oid"] = "9" * 40
+        result = steward_build.build(_inputs(evidence=evidence), generated_at=NOW)
+        self.assertFalse(result.inputs_invalid)
+        self.assertEqual(_codes(result.snapshot_errors), ["unknown_lock_pr"])
+        self.assertIn("pr_conflict", _codes(result.warnings))
 
     def test_matching_pr_observations_are_shared(self) -> None:
         evidence = _json("evidence.json")

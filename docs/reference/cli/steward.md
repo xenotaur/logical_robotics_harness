@@ -555,7 +555,7 @@ had none.
 | Exit code | Meaning |
 |---|---|
 | `0` | A valid snapshot was written. Warnings may still be reported. |
-| `1` | An input file or the assembled snapshot is invalid. Each input's `snapshot validate`-style report (or the assembled snapshot's) goes to stderr, and nothing is written. |
+| `1` | An input file or the assembled snapshot is invalid. Each input's `snapshot validate`-style report (or the assembled snapshot's, followed by the build warnings) goes to stderr, and nothing is written. |
 | `2` | Usage error (including a bad `--now` or `--steward-session`, or an empty `--out` or `--archive-root`), an input that cannot be read or parsed, `--out` naming an input, a missing store or `snapshots/`, an existing timestamped snapshot, or a write failure. |
 
 Everything except the snapshot goes to stderr: a `wrote:` line per file

@@ -3320,6 +3320,10 @@ def _run_steward_build(args: argparse.Namespace) -> int:
             ),
             file=sys.stderr,
         )
+        # Build warnings often explain a snapshot error (a pr_conflict behind
+        # an unknown_lock_pr), so they are shown here too.
+        for finding in result.warnings:
+            print(steward_build.format_finding(finding), file=sys.stderr)
         print(
             "error: nothing written; the assembled snapshot is invalid", file=sys.stderr
         )

@@ -492,7 +492,7 @@ rules and `threads.yaml` by its own; these are added:
 | `evidence_status`, `scan_status` | warning | The entry's `folder_status` or `status` is not `ok`. |
 | `pr_url` | warning | A matched PR's `url` is not a GitHub pull-request URL; no `prs` entry. |
 | `pr_incomplete` | warning | A matched PR has no `state` or `head_oid`; no `prs` entry. |
-| `pr_conflict` | warning | Two sessions' evidence saw one PR with different `state` or `head_oid`. Neither is kept: the PR gets no `prs` entry and is left out of every session's `prs`. |
+| `pr_conflict` | warning | Two sessions' evidence saw one PR with different `state` or `head_oid`. Neither is kept: the PR gets no `prs` entry and is left out of every session's `prs`. A judgment's `ask.locks` naming that PR then fails as `unknown_lock_pr` (exit 1), so a merge ask is never pinned to a head that may be stale. |
 | `inbox_no_table` | warning | The inbox has no table whose first column is `ID`. |
 | `inbox_no_status` | warning | The inbox table has no `Status` column, so no row is read as open. |
 | `inbox_no_id` | warning | An open inbox row has an empty `ID` cell. |

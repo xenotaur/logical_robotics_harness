@@ -739,7 +739,8 @@ def _map_pr(
             Finding(
                 "pr_conflict",
                 f"{where}.pr",
-                f"{key} was seen with different states or heads; it has no prs "
+                f"{key} is {state} at {head[:12]} here but {seen['state']} at "
+                f"{seen['head_sha'][:12]} in an earlier session; it has no prs "
                 "entry",
             )
         )

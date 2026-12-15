@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_06_57_13_WI_LRH_STEWARD_SNAPSHOT_BUILD_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_SNAPSHOT_BUILD_SELFREVIEW)[2026-12-15T06:57:13+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_14_01_19_27_WI_LRH_STEWARD_SNAPSHOT_BUILD
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/922
-commit:
+commit: b955202157396419d1d15cc0eca63715122e3c7c
 created_at: 2026-12-15T06:57:13+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/922

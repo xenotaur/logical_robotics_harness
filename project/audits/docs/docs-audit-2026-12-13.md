@@ -130,7 +130,7 @@ guidance in `documentation-structure.md`, and are not a finding.
 `project-setup/` playbooks (`ci.md`, `claude-code-permissions.md`,
 `conda-environment.md`, `desktop-toolchain.md`, `pii.md`).
 
-### `docs/reference/` — 27
+### `docs/reference/` — 28
 
 CLI (21 pages): `agent-skills.md`, `chain-defaults.md`, `check-id.md`,
 `conversation.md`, `dependency-map.md`, `doctor.md`, `memory.md`, `meta.md`,
@@ -491,7 +491,7 @@ and index repairs:
 
 ```text
 docs/
-  README.md                              (+4 how-to links, +11 CLI links, +catalog)
+  README.md                              (+4 how-to links, +12 CLI links, +catalog)
   tutorials/                             unchanged
   how-to/
     README.md                            (+ use-lrh-with-agent-assistants link)
@@ -502,7 +502,8 @@ docs/
     skills.md                            <- NEW: complete catalog (phase 1)
     export-and-session-id-skills.md      unchanged; catalog links into it
     cli/
-      project.md  workstreams.md  design.md  github.md  confirm-fixes.md
+      project.md  workstreams.md  design.md  proposals.md
+      github.md  confirm-fixes.md
                                          <- NEW (phase 3)
   explanations/                          unchanged
   conversations/                         unchanged
@@ -528,7 +529,7 @@ Three edits, no new pages:
 
 1. `docs/README.md` — add the 4 missing how-to guides (N3).
 2. `docs/how-to/README.md` — add `use-lrh-with-agent-assistants.md` (N4).
-3. `docs/README.md` — add the 11 missing CLI reference links, or replace the
+3. `docs/README.md` — add the 12 missing CLI reference links, or replace the
    hand-maintained list with a pointer to `reference/cli/README.md`, which is
    already complete and has stayed complete (N5).
 
@@ -541,8 +542,8 @@ accurately, and that duplication is the mechanism of N3 and N5.
 
 ### Phase 3 — CLI reference coverage
 
-Add pages for the five substantive gaps: `project`, `workstreams`, `design`,
-`github`, `confirm-fixes` (N6). One page per PR or a small batch, following the
+Add pages for the six substantive gaps: `project`, `workstreams`, `design`,
+`proposals`, `github`, `confirm-fixes` (N6). One page per PR or a small batch, following the
 established `## Command purpose` skeleton. Leave `prompt` / `match` / `search` to
 the existing `PROMPTS.md` pointer unless a separate decision moves them. Skip
 `version`.

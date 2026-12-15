@@ -22,12 +22,12 @@ related_design:
 work_items:
   - WI-GATE-CONFIRM-RENDERING
 exit_criteria:
-  - "Every gate named in PROP-LRH-SIGNED-GATE-ANSWERS Decision 6 declares its valid replies, and in the Claude desktop app its next-step box buttons are exactly those replies"
+  - "The phase-1 gate (/lrh-land Step 6, PROP-LRH-SIGNED-GATE-ANSWERS Decision 6) declares its valid replies, and in the Claude desktop app its next-step box buttons are exactly those replies"
   - "lrh approval verify exists with tests covering a valid answer, a bad signature, an unknown signer, a wrong repository, PR, gate or head SHA, a changed plan hash, an expired answer and a replayed nonce, and every failure falls back to the live ask"
-  - "lrh approve lists pending question records, shows each record itself before signing, and signs only with a key that requires Touch ID or a security-key touch; the trust anchor setup is documented and root-owned"
+  - "lrh approve lists pending question records, shows each record's question and full presented plan before signing, and signs only with a key that requires Touch ID or a security-key touch; the trust anchor setup is documented and root-owned"
   - "DEC-SIGNED-GATE-ANSWERS is recorded, AGENTS.md and /lrh-land Step 6 accept a verified signed answer only under the stored opt-in and human-initiated-invocation evidence, and a model-initiated run never does"
   - "At least one real PR has been merged and closed out through /lrh-land on a signed answer delivered by a steward nudge, and one deliberately invalid answer was refused, with both recorded in execution records"
-  - "Every work item in this workstream is resolved"
+  - "Every work item listed in work_items is resolved; step 7 (the LRH Console window) is filed in a follow-on workstream, not here"
 ---
 
 # LRH Signed Gate Answers
@@ -72,13 +72,15 @@ Each step is useful on its own, and the live ask keeps working throughout.
    the desktop box buttons are exactly those.
 2. Question record schema and publishing (to be filed).
 3. `lrh approval verify`, nonce store, trust-anchor guide (to be filed).
-4. `lrh approve` terminal signer (to be filed after the key choice).
-5. `DEC-SIGNED-GATE-ANSWERS`, opt-in, `/lrh-land` Step 6 (to be filed after
-   the opt-in and phase-1 scope are confirmed).
+4. `lrh approve` terminal signer, using a Secretive Secure Enclave key (to
+   be filed).
+5. `DEC-SIGNED-GATE-ANSWERS`, opt-in, `/lrh-land` Step 6 (to be filed).
 6. Steward nudges (to be filed; depends on 2 and on `WS-LRH-SESSION-STEWARD`).
-7. LRH Console approval window and signer (deferred).
+7. LRH Console approval window and signer (deferred to a follow-on
+   workstream).
 
-Steps 2–7 are filed after the proposal's open questions are settled. Steps
+The proposal's open decisions were settled on 2026-12-15, so steps 2–6 can
+be filed. Steps
 1 and 5 edit gate-definition text, which invalidates skip consent; land each
 batch of such edits together and re-grant consent once.
 
@@ -92,4 +94,6 @@ See frontmatter `exit_criteria`.
 - No signing by the steward or any agent.
 - No change to review-fix approvals (separate investigation
   `WI-REVIEW-RESPONSE-BATCH-SURVEY`).
-- No Codex or Antigravity support in phase 1.
+- No Codex or Antigravity support in phase 1. `WI-GATE-CONFIRM-RENDERING`'s
+  spike note only reports whether those tools have a structured-choice
+  primitive; it adds no support.

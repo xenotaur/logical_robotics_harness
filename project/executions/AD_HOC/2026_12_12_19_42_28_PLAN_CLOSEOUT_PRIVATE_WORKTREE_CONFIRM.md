@@ -2,10 +2,10 @@
 execution_id: 2026_12_12_19_42_28_PLAN_CLOSEOUT_PRIVATE_WORKTREE_CONFIRM
 prompt_id: PROMPT(AD_HOC:PLAN_CLOSEOUT_PRIVATE_WORKTREE_CONFIRM)[2026-12-12T19:42:00+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/898
-commit:
+commit: 7fd2d5be5cf3b08d0d55715f12cc6a363ac3fe67
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/898
 session_transcript: claude-app:ea575c0f-4b51-4e2b-9216-499cfdb514bf

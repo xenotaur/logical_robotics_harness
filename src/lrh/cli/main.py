@@ -26,6 +26,7 @@ from lrh import (
     prompt_workflow_sessions,
     serve,
     sessions_workflow,
+    steward_build,
     steward_evidence,
     steward_scan,
     steward_snapshot,
@@ -1007,6 +1008,64 @@ def main() -> None:
         "--check",
         action="store_true",
         help="validate only; print findings without writing the page",
+    )
+    steward_snapshot_build_parser = steward_snapshot_subparsers.add_parser(
+        "build",
+        help=(
+            "Assemble a steward snapshot from the session list, threads.yaml and "
+            "optional evidence, scan, inbox and judgments files (exit 0 written, "
+            "1 invalid input or snapshot, 2 unreadable or not written). Reads "
+            "only the files it is given."
+        ),
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--sessions", required=True, help="session-list JSON file (required)"
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--threads", required=True, help="threads.yaml thread map (required)"
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--evidence",
+        default=None,
+        help="JSON list from `lrh steward evidence --input FILE --format json`",
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--scan",
+        default=None,
+        help="JSON list from `lrh steward scan --input FILE --format json`",
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--inbox", default=None, help="the steward inbox.md"
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--judgments", default=None, help="the steward's judgments JSON file"
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--now",
+        default=None,
+        help="generated_at as an ISO-8601 time with an offset (default: now, UTC)",
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--run", default=None, help="steward run id for generator.run_id"
+    )
+    steward_snapshot_build_parser.add_argument(
+        "--steward-session",
+        default=None,
+        help="the steward's session id for generator.steward_session",
+    )
+    steward_build_output = steward_snapshot_build_parser.add_mutually_exclusive_group()
+    steward_build_output.add_argument(
+        "--out",
+        default=None,
+        help="write the snapshot to this file (atomic; replaces it if it exists)",
+    )
+    steward_build_output.add_argument(
+        "--archive-root",
+        default=None,
+        help=(
+            "write into <archive-root>/claude/triage/snapshots/ (no default): a "
+            "new timestamped file, and latest.json unless it is newer"
+        ),
     )
     steward_threads_parser = steward_subparsers.add_parser(
         "threads", help="Thread map (threads.yaml) commands."
@@ -2750,7 +2809,8 @@ def _run_steward(
         steward_parser.error(
             "steward requires a subcommand (try: lrh steward init, start, status, "
             "renew, handover, inbox add, log append, evidence, scan, snapshot "
-            "validate, snapshot render, threads validate, or threads resolve)"
+            "validate, snapshot render, snapshot build, threads validate, or "
+            "threads resolve)"
         )
     if command == "evidence":
         return _run_steward_evidence(args, steward_parser)
@@ -2758,6 +2818,8 @@ def _run_steward(
         return _run_steward_scan(args, steward_parser)
     if command == "snapshot" and args.steward_snapshot_command == "render":
         return _run_steward_render(args)
+    if command == "snapshot" and args.steward_snapshot_command == "build":
+        return _run_steward_build(args)
     if command == "threads" and args.steward_threads_command == "resolve":
         return _run_steward_resolve(args)
     if command in ("snapshot", "threads"):
@@ -3152,6 +3214,164 @@ def _run_steward_render(args: argparse.Namespace) -> int:
         print(f"error: could not write {out}: {err}", file=sys.stderr)
         return 2
     print(f"wrote: {out}")
+    return 0
+
+
+_BUILD_INPUTS = ("sessions", "threads", "evidence", "scan", "inbox", "judgments")
+
+
+def _run_steward_build(args: argparse.Namespace) -> int:
+    """``lrh steward snapshot build``.
+
+    Returns 0 when a valid snapshot was written, 1 when an input or the
+    assembled snapshot is invalid (nothing is written), and 2 for a usage
+    error, an unreadable or unparsable file, an output path that is an
+    input, a missing store, an existing timestamped snapshot, or a write
+    failure.
+    """
+    if args.now is not None:
+        if steward_snapshot.parse_timestamp(args.now) is None:
+            print(
+                f"error: --now {args.now!r} is not an ISO-8601 date-time with a Z "
+                "or +HH:MM offset",
+                file=sys.stderr,
+            )
+            return 2
+        generated_at = args.now
+    else:
+        generated_at = steward_build.format_now(steward_workflow.utc_now())
+    if args.steward_session is not None and not steward_snapshot.is_session_id(
+        args.steward_session
+    ):
+        print(
+            f"error: --steward-session {args.steward_session!r} does not start "
+            f"with {steward_snapshot.SESSION_ID_PREFIX!r}",
+            file=sys.stderr,
+        )
+        return 2
+    for option, value in (("--out", args.out), ("--archive-root", args.archive_root)):
+        # An empty value (an unset shell variable) must not fall back to
+        # stdout or to a default store.
+        if value is not None and not value.strip():
+            print(f"error: {option} must not be empty", file=sys.stderr)
+            return 2
+
+    try:
+        paths = {
+            name: Path(getattr(args, name)).expanduser()
+            for name in _BUILD_INPUTS
+            if getattr(args, name) is not None
+        }
+        out = Path(args.out).expanduser() if args.out is not None else None
+    except RuntimeError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    if out is not None:
+        for path in paths.values():
+            if out.exists() and steward_build.same_file(out, path):
+                print(
+                    f"error: --out {args.out} is an input file; it is never "
+                    "overwritten",
+                    file=sys.stderr,
+                )
+                return 2
+    try:
+        inputs = steward_build.Inputs(
+            sessions=steward_build.load_json(paths["sessions"]),
+            threads=steward_snapshot.load_threads(paths["threads"]),
+            evidence=(
+                steward_build.load_json(paths["evidence"])
+                if "evidence" in paths
+                else None
+            ),
+            scan=steward_build.load_json(paths["scan"]) if "scan" in paths else None,
+            inbox=steward_build.load_text(paths["inbox"]) if "inbox" in paths else None,
+            judgments=(
+                steward_build.load_json(paths["judgments"])
+                if "judgments" in paths
+                else None
+            ),
+            paths={name: getattr(args, name) for name in paths},
+        )
+    except steward_snapshot.LoadError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+
+    result = steward_build.build(
+        inputs,
+        generated_at=generated_at,
+        run_id=args.run,
+        steward_session=args.steward_session,
+    )
+    if result.inputs_invalid:
+        for report in result.input_reports:
+            print(
+                steward_snapshot.format_text(
+                    report.path, report.errors, report.warnings
+                ),
+                file=sys.stderr,
+            )
+        print("error: nothing written; fix the input errors above", file=sys.stderr)
+        return 1
+    if result.snapshot_errors:
+        print(
+            steward_snapshot.format_text(
+                "assembled snapshot", result.snapshot_errors, result.snapshot_warnings
+            ),
+            file=sys.stderr,
+        )
+        print(
+            "error: nothing written; the assembled snapshot is invalid", file=sys.stderr
+        )
+        return 1
+
+    try:
+        text = steward_build.to_json(result.snapshot)
+        data = steward_build.encode(text)
+        written: list[str] = []
+        store_warnings: tuple = ()
+        if out is not None:
+            steward_build.write_out(out, data)
+            written.append(str(out))
+        elif args.archive_root is not None:
+            try:
+                archive_root = prompt_workflow_sessions.resolve_archive_root(
+                    args.archive_root
+                )
+            except prompt_workflow_sessions.ArchiveRootResolutionError as err:
+                raise steward_build.BuildError(str(err)) from err
+            store_write = steward_build.write_store(
+                archive_root,
+                data,
+                generated_at=generated_at,
+                inputs=paths.values(),
+            )
+            written.append(str(store_write.snapshot_path))
+            if store_write.latest_replaced:
+                written.append(str(store_write.latest_path))
+            store_warnings = store_write.warnings
+        else:
+            # Write the UTF-8 bytes, so the output does not depend on the
+            # locale's encoding.
+            try:
+                sys.stdout.buffer.write(data)
+                sys.stdout.buffer.flush()
+            except OSError as err:
+                raise steward_build.BuildError(
+                    f"could not write to stdout: {err}"
+                ) from err
+            written.append("stdout")
+    except steward_build.BuildError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+
+    for path in written:
+        print(f"wrote: {path}", file=sys.stderr)
+    print(steward_build.format_summary(result), file=sys.stderr)
+    for finding in (
+        list(result.warnings) + list(result.snapshot_warnings) + list(store_warnings)
+    ):
+        print(steward_build.format_finding(finding), file=sys.stderr)
     return 0
 
 

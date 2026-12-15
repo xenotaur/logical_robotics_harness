@@ -27,6 +27,7 @@ lrh steward scan --transcript PATH | --transcript-id ID [options]
 lrh steward scan --input FILE [options]
 lrh steward snapshot validate PATH [--format text|json]
 lrh steward snapshot render PATH [--out PATH] [--format artifact|standalone] [--check]
+lrh steward snapshot build --sessions FILE --threads FILE [options]
 lrh steward threads validate PATH [--format text|json]
 lrh steward threads resolve THREADS FACTS [--format text|json]
 ```
@@ -44,14 +45,15 @@ lrh steward threads resolve THREADS FACTS [--format text|json]
 | `scan` | Read-only. Reads a session transcript and reports hard stops (open question or offer, interrupt, open PR acted on, recent activity) and review flags (multi-day prompts, memory writes, risky actions). Does not touch the store. |
 | `snapshot validate` | Read-only. Checks a steward snapshot JSON file against schema v1. |
 | `snapshot render` | Writes the work dashboard page from a valid snapshot. Changes no other file. |
+| `snapshot build` | Assembles a snapshot from the session list, `threads.yaml` and the optional evidence, scan, inbox and judgments files. Writes only to stdout, `--out`, or a named store's `snapshots/`. |
 | `threads validate` | Read-only. Checks a `threads.yaml` thread map. |
 | `threads resolve` | Read-only. Assigns each session in a session-facts file to one thread. |
 
 Every subcommand except `evidence`, `scan`, `snapshot validate`, `snapshot
-render`, `threads validate` and `threads resolve` takes these options
-(`evidence` and `scan` take only `--format`; the two validators take a path
-and `--format` only; `snapshot render` and `threads resolve` take the
-options in their own sections):
+render`, `snapshot build`, `threads validate` and `threads resolve` takes
+these options (`evidence` and `scan` take only `--format`; the two
+validators take a path and `--format` only; `snapshot render`, `snapshot
+build` and `threads resolve` take the options in their own sections):
 
 | Option | Behavior |
 |---|---|
@@ -491,6 +493,76 @@ The page is self-contained and safe to publish privately:
 - Its only links are same-page `#` anchors, PR keys linked to their GitHub
   pages, and `https://` URLs found in text. Sessions are never linked.
 - Status is a text label plus a shape, never colour alone.
+
+## `snapshot build`
+
+```bash
+lrh steward snapshot build --sessions FILE --threads FILE [--evidence FILE]
+    [--scan FILE] [--inbox FILE] [--judgments FILE] [--now TIME] [--run ID]
+    [--steward-session ID] [--out FILE | --archive-root PATH]
+```
+
+Assembles one steward snapshot (schema v1) from the steward's input files,
+assigns each session a thread by
+[Thread resolution](../schemas/steward-snapshot.md#thread-resolution), and
+validates it as `snapshot validate` does before writing anything. It reads
+only the files it is given and makes no network, git or `gh` calls. The
+input formats and the field-by-field mapping are in
+[Snapshot build](../schemas/steward-snapshot.md#snapshot-build).
+
+| Option | Behavior |
+|---|---|
+| `--sessions FILE` | Required. The session-list JSON the steward skill dumps from the app. |
+| `--threads FILE` | Required. The `threads.yaml` thread map. |
+| `--evidence FILE` | The JSON list `lrh steward evidence --input FILE --format json` prints. A text report fails to parse (exit 2); a single object is an input error (exit 1). |
+| `--scan FILE` | The JSON list `lrh steward scan --input FILE --format json` prints, with the same rules. |
+| `--inbox FILE` | The steward `inbox.md`; open rows add their IDs to the sessions they name. |
+| `--judgments FILE` | The steward's judgments. Without it, every session is `working`, `untriaged`. |
+| `--now TIME` | `generated_at`, an ISO-8601 time with an offset. Default: now, in UTC. The same inputs and `--now` give byte-for-byte the same output. |
+| `--run ID` | `generator.run_id`. |
+| `--steward-session ID` | `generator.steward_session`; must start with `local_` (otherwise exit 2). |
+| `--out FILE` | Write the snapshot to `FILE`: a temporary file in the same folder, with the mode an ordinary write would give it, then renamed into place. An existing file is replaced. A path that is one of the inputs (even through a link or a name differing only in case) is refused. |
+| `--archive-root PATH` | Write into the store at `<PATH>/claude/triage/` (no default: build writes to a store only when one is named). See below. An empty `--out` or `--archive-root` is a usage error, never a fallback. |
+
+With neither `--out` nor `--archive-root`, the snapshot goes to stdout as
+UTF-8, whatever the locale's encoding.
+`--out` and `--archive-root` are mutually exclusive.
+
+An `--archive-root` write needs the store and its `snapshots/` folder (it
+does not run `init`). It holds the store lock through both steps, so its
+steps don't interleave with another store write; where the platform has no
+advisory lock it runs unlocked, like the other store commands.
+
+1. It publishes `snapshots/<YYYYMMDDTHHMMSSZ>.json`, named from
+   `generated_at` in UTC, from a temporary file with a hard link, which never
+   replaces a file. If that name exists (a rerun with the same `--now`, or
+   two builds in one second), build exits 2 and changes nothing.
+2. **Newer wins.** It compares the existing `latest.json`'s `generated_at`
+   with its own, both parsed as timezone-aware times, never as strings.
+   - If `latest.json` is later, it is left alone and a `latest_newer`
+     warning is printed; the timestamped file is kept and build exits 0.
+   - Otherwise (equal instants included, or no `latest.json`), it writes
+     `latest.json` from its own temporary file and renames it into place,
+     so `latest.json` and the timestamped file are never one file.
+   - A `latest.json` that cannot be read or parsed, or has no valid
+     `generated_at`, is replaced with a `latest_unreadable` warning.
+
+If step 2 fails, the file published in step 1 is removed and `latest.json`
+is unchanged. This is best effort: a crash between the steps can leave the
+timestamped file, and the lock may create `.steward.lock` in a store that
+had none.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | A valid snapshot was written. Warnings may still be reported. |
+| `1` | An input file or the assembled snapshot is invalid. Each input's `snapshot validate`-style report (or the assembled snapshot's) goes to stderr, and nothing is written. |
+| `2` | Usage error (including a bad `--now` or `--steward-session`, or an empty `--out` or `--archive-root`), an input that cannot be read or parsed, `--out` naming an input, a missing store or `snapshots/`, an existing timestamped snapshot, or a write failure. |
+
+Everything except the snapshot goes to stderr: a `wrote:` line per file
+written (`wrote: stdout` for stdout), `sessions: N (U unjudged)`, then one
+`warning [code] location: message` line per warning. The warning codes are
+listed in
+[Build input errors and warnings](../schemas/steward-snapshot.md#build-input-errors-and-warnings).
 
 ## `threads validate`
 

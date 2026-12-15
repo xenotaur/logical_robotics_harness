@@ -8,7 +8,7 @@ pr: https://github.com/xenotaur/logical_robotics_harness/pull/929
 commit:
 created_at: 2026-12-15T19:48:05+00:00
 agent: claude_app
-instruction_source: /lrh-land https://github.com/xenotaur/logical_robotics_harness/pull/929 (confirm-fixes)
+instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/929
 session_transcript: claude-app:dbbdc478-f222-49ba-a42a-0b03587fdd69
 ---
 

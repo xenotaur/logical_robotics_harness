@@ -2,7 +2,7 @@
 id: "PROP-LRH-CONVERSATIONS-EXPORT-MANIFEST-TAXONOMY"
 type: design_proposal
 title: "Conversation Export Manifest Taxonomy"
-status: proposed
+status: adopted
 created_on: 2026-09-25
 updated_on: 2026-12-14
 implementation_status: not_started

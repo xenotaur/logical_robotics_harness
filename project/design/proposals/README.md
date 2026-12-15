@@ -133,6 +133,15 @@ resolves the threads the diff plainly satisfies, surfaces the exceptions, and
 ends at a merge-readiness verdict without merging. Status: `adopted` /
 `implemented`.
 
+[`adopted/lrh-conversations-storage-interop/`](adopted/lrh-conversations-storage-interop/)
+— Holds the adopted conversation-export manifest taxonomy from the
+`lrh-conversations-storage-interop` set, whose other documents remain
+[proposed](proposed/lrh-conversations-storage-interop/). Records three metadata
+families, keeps per-tool manifest `kind` literals, requires `kind` and
+`source_tool` to be validated as a pair, and defers the archive ingestion
+contract until the Jules export format is known. Status: `adopted` /
+`not_started`.
+
 [`adopted/lrh-doc-skills/`](adopted/lrh-doc-skills/)
 — Introduces three Diataxis documentation skills (`/lrh-doc-audit`,
 `/lrh-doc-organize`, and `/lrh-doc-work`) and adopts the policy that `lrh

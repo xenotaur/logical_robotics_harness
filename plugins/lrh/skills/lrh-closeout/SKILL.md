@@ -351,7 +351,12 @@ example, one a planning PR just filed). Add the clause
 `blocked: true`; it stays in `proposed/` and is never resolved by this
 action. If the WI is also one this closeout would resolve (the PR's own
 WI), do not pick silently: show both options at Step 4 and let the user
-choose. Plan it at Step 2 from everything the closeout will record,
+choose. If the user chooses **mark blocked**, drop that WI's
+`resolve and move` action and re-run items 4–5 on the revised plan: a
+workstream that only closed because this WI would resolve no longer closes,
+and a proposal whose adoption depended on that closure is no longer
+adopted. Show the revised plan before asking for final confirmation, as for
+an `n` on the WS exit-criteria question. Plan it at Step 2 from everything the closeout will record,
 including what the Step 8 report will say. If this closeout records a
 decision as settled that a work item's
 `blocked_reason` lists, plan an **unblock clause** action that removes only

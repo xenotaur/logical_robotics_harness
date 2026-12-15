@@ -248,6 +248,11 @@ class OpenDecisionWritersTest(unittest.TestCase):
                 ]
                 self.assertIn("For any WI being marked blocked", gate)
                 self.assertIn("**Blocked marks**", skill)
+                self.assertIn(
+                    "drop that WI's `resolve and move` action and re-run items "
+                    "4–5 on the revised plan",
+                    skill,
+                )
 
     def test_closeout_matrix_has_explicit_open_decision_rows(self) -> None:
         for root in INSTALL_ROOTS:
@@ -260,6 +265,7 @@ class OpenDecisionWritersTest(unittest.TestCase):
                 self.assertIn("never resolve it", workflow)
                 self.assertIn("`AD_HOC` included", workflow)
                 self.assertIn("let the user pick", workflow)
+                self.assertIn("re-assess the WS and Proposal rows", workflow)
                 self.assertIn(
                     "records one of its listed decisions as settled | Remove "
                     "only that clause",

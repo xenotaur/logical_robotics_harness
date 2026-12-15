@@ -44,4 +44,20 @@ re-run locally for this Markdown-only change; PR CI runs it.
 
 # Follow-up
 
-A further substitute review covers the new head.
+Round 2 (cold review of f5f8a76b): no P1; 4 P2 and 2 P3, all in
+`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`. Findings 1, 2 and 4 and the deny rule behind
+3 were re-verified directly. The human chose to fix all six; fixed in c986d94a:
+
+- Plugin skill copy (`plugins/lrh/skills/`) and its export command added.
+- Path allowlist gains link repoints in backlog, evidence and docs, plus a
+  per-run human approval for any other path.
+- Leftover session-checkout state: untracked records are moved, a pending re-stamp
+  is re-run in the private worktree, other tracked changes stop the run.
+- The permissions how-to paragraph is to be rewritten.
+- Rebase safeguards (ancestry check, abort on conflict) kept.
+- Closeout assessment runs inside the private worktree.
+
+The fixes were checked directly against the diff, with no third cold review.
+Round 2 is recorded here rather than in a new record.
+`scripts/format --check --diff` and `scripts/lint` exit 0; `lrh validate` 0 errors
+and 1 unrelated pre-existing warning; both proposed items ready.

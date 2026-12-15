@@ -354,6 +354,35 @@ Read `related_design:` from the WS file; identify any proposals in
 `project/design/proposals/proposed/`. If the WS would close AND the proposal
 is still in `proposed/` → offer adoption.
 
+**6. Open decisions on proposed work items:**
+If this closeout records a decision about a `proposed` work item as still
+open (in its closeout note, CHAIN-NOTE or report, or because the user names
+one), plan a **mark blocked** action for that work item, even under an
+`AD_HOC` record and even when the work item is not the PR's own (for
+example, one a planning PR just filed). Add the clause
+`Open decision: <question>` to its `blocked_reason` and set
+`blocked: true`; it stays in `proposed/` and is never resolved by this
+action. If the WI is also one this closeout would resolve (the PR's own
+WI), do not pick silently: show both options at Step 4 and let the user
+choose. If the user chooses **mark blocked**, drop that WI's
+`resolve and move` action and re-run items 4–5 on the revised plan: a
+workstream that only closed because this WI would resolve no longer closes,
+and a proposal whose adoption depended on that closure is no longer
+adopted. Show the revised plan before asking for final confirmation, as for
+an `n` on the WS exit-criteria question. Plan it at Step 2 from everything the closeout will record,
+including what the Step 8 report will say. If this closeout records a
+decision as settled that a work item's
+`blocked_reason` lists, plan an **unblock clause** action that removes only
+that clause. Follow `lrh-work-item/references/work-item-schema.md`
+§ Several blockers, and clearing them: never replace an existing reason,
+and clear the flag only when the last clause goes. If that WI is also one
+this closeout would resolve, the clause removal runs first (Step 5); if a
+clause would remain, the WI cannot be resolved (`blocked: true` is valid
+only on `proposed` and `active`), so show that at Step 4 instead of
+planning the resolve. An open decision that
+stays only in prose is exactly what lets a later session start that work
+item.
+
 Present the full plan as a table:
 
 | Artifact | Current state | Intended action |
@@ -362,6 +391,7 @@ Present the full plan as a table:
 | Execution record `<id>` | `in_progress` | update to `landed` |
 | Execution record | none — no record exists for this PR | create new `<WI-ID or AD_HOC>` record directly as `landed` |
 | WI `<WI-ID>` | in `proposed/` | resolve and move |
+| WI `<WI-ID>` | in `proposed/`, a decision still open | mark blocked: add `Open decision: <question>` (stays `proposed`) |
 | WS `<WS-ID>` | in `proposed/`, 1/2 WIs resolved | skip — not all WIs resolved |
 | WS `<WS-ID>` | in `active/`, all WIs resolved | offer closeout — exit criteria confirmation required |
 | PROP-`<slug>` | in `proposed/` | skip — governing WS not closing |
@@ -480,7 +510,8 @@ do not ask this gate's question again merely because this step was reached.
 Compare the live assessment above against the preview `/lrh-land` Step 6
 already showed the human and got a reply to. If there is no material
 divergence (same resolution text, same WS exit-criteria answer, no newly
-appeared execution record, no WI/WS state change — a differing merge-commit
+appeared execution record, no WI/WS state change, no blocked mark or removed
+clause beyond the preview — a differing merge-commit
 SHA alone is never material, since the preview always expected it to be
 filled in after merge), that upstream approval satisfies this gate
 (`DEC-SINGLE-ASK-RUN-GATES`); continue to Step 5 without a second live
@@ -511,6 +542,9 @@ Before touching any files, show the user:
   set `instruction_source` to its path, re-run Step 2's WI, WS, and
   proposal assessments for it, ask for its `resolution:` text (below), and
   show the revised plan before final confirmation.
+- For any WI being marked blocked, or having a clause removed: the full
+  `blocked_reason` and `blocked` value that will be written, so the user
+  sees the edit to `main` before it happens.
 - For any WI being resolved: the `resolution:` text to be written. If the
   user has not already stated it, ask: "What should the `resolution:` note
   say for `<WI-ID>`?" (one-line summary; e.g., `"Implemented and merged in PR #342 (commit abc1234)"`)
@@ -680,7 +714,23 @@ host id and PR are still captured on those paths; only the alias is
 withheld. See
 `references/closeout-workflow.md`'s "Session identity capture" section.
 
+**Blocked marks** (for each WI marked `mark blocked` or `unblock clause`).
+Apply these **before** any `resolve and move` below, so every edit targets
+the WI's `proposed/` file while it is still there:
+
+Edit the WI's frontmatter in place, in its `proposed/` file; never move it.
+Write the `blocked` and quoted `blocked_reason` values shown at Step 4,
+following `lrh-work-item/references/work-item-schema.md` § Several blockers,
+and clearing them. Commit the edit in the closeout commit, with the
+execution-record updates.
+
 **Work items** (for each WI marked `resolve and move`):
+
+A WI may be resolved only once it is unblocked: `lrh validate` rejects
+`blocked: true` outside `proposed` and `active`. If a WI marked
+`resolve and move` is still `blocked: true` after the blocked marks above
+(a clause remains), do not resolve it here; Step 2 should already have
+shown this at Step 4, and if it did not, stop and ask.
 
 Edit the frontmatter in-place:
 - `status: proposed` → `status: resolved`

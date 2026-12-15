@@ -7,7 +7,8 @@ lifecycle PR — either the PR that creates its file, or a PR that reopens
 it (moves it back to `status: proposed`). Sources:
 `WI-EXECUTE-EARLY-CREATION-PR-CHECK` (the file-absent case) and
 `WI-EXECUTE-OPEN-PREREQ-PR-STOP` (the status-mismatch case and the
-structured stop report).
+structured stop report), and `WI-EXECUTE-BLOCKED-WI-STOP` (a WI that is
+available but marked `blocked: true`; see "Blocked WI" below).
 
 ---
 
@@ -186,7 +187,8 @@ step". The later `/lrh-execute <WI-ID>` command appears only inside the
 **After that** line, as inline prose marked as not yet actionable — never in
 a standalone code block, and never as the headline action. The only command
 presented as actionable is the `/lrh-land` command, or (no-PR form) the
-instruction to identify the prerequisite PR.
+instruction to identify the prerequisite PR, or (blocked form) the
+instruction to settle what `blocked_reason` names.
 
 Named form (exactly one qualifying PR):
 
@@ -255,6 +257,63 @@ is named.
 After that: once the WI is proposed on origin/main, re-run /lrh-execute
 WI-LINGUISTICS-0014 (not actionable yet).
 <!-- worked-example:zero-match:end -->
+
+---
+
+## Blocked WI: stop before readiness
+
+A WI that is available on `origin/main` (present, `status: proposed`) can
+still be marked `blocked: true` with a `blocked_reason` naming what it waits
+for: most often an open decision, sometimes a prerequisite that is not a
+work item. Readiness already reports such a WI not prompt-ready, but
+`/lrh-execute` used to carry "not prompt-ready" into the Step 2 gate as a
+warning, and that gate is one more approval click of the kind that lets
+blocked work start. So for a `WI-ID`, `blocked: true` on the `origin/main`
+version is a hard stop in Step 1, after the availability check and before
+readiness. Read the flag from `origin/main`, not the working tree, for the
+same reason as the availability check, with the self-contained snippet in
+`/lrh-execute` Step 1; a flag that cannot be read (`verdict=unknown`) is a
+stop too, never "unblocked". No open-PR lookup runs: no PR is waiting to
+land.
+
+Blocked form:
+
+- Immediate next action: settle `<blocked_reason>`, then update the WI's
+  blocker (remove the settled clause from `blocked_reason`; set
+  `blocked: false` and `blocked_reason: null` only when no clause remains —
+  `lrh-work-item/references/work-item-schema.md` § Blocking rules).
+- Why: `<WI-ID>` is marked `blocked: true` on origin/main:
+  "`<blocked_reason>`". Execution cannot start until that is settled.
+- After that: once the WI is unblocked on origin/main, re-run
+  `/lrh-execute <WI-ID>` (not actionable yet).
+
+The settling is the user's decision. Ask it; do not settle it, or clear
+the flag, to get past the stop.
+
+### Worked example (an open decision)
+
+Input: `/lrh-execute WI-EXAMPLE-SCAN`; on `origin/main` the WI is
+`status: proposed`, `blocked: true`, `blocked_reason: "Open decision: where
+the private list of test cases lives"`.
+
+<!-- worked-example:blocked:start -->
+Immediate next action: decide where the private list of test cases lives,
+then update WI-EXAMPLE-SCAN's blocker (clear the flag if that was the only
+open item).
+
+Why: `WI-EXAMPLE-SCAN` is marked blocked on origin/main: "Open decision:
+where the private list of test cases lives". Execution cannot start until
+that decision is made.
+
+After that: once the WI is unblocked on origin/main, re-run /lrh-execute
+WI-EXAMPLE-SCAN (not actionable yet).
+<!-- worked-example:blocked:end -->
+
+Under a `WS-ID`, a blocked candidate is ineligible rather than a hard stop,
+like an unavailable one: skip it, record its `blocked_reason`, and list it
+by name with that reason if no ready WI exists (in **Why** for the
+three-part form; never only in the count line). It never takes part in the
+open-PR lookup.
 
 ---
 

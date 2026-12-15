@@ -169,6 +169,12 @@ answers before proposing anything.
    concrete, verifiable conditions. These become both the `acceptance`
    frontmatter list and the `## Acceptance Criteria` body section.
 
+8. **Open decisions:** Is any decision about this work item still open (a
+   design choice, where something lives, which option to build)? If so,
+   name each one. The item is then filed `blocked: true`, with one
+   `Open decision: <question>` clause per decision in `blocked_reason`, so
+   readiness and `/lrh-execute` stop until it is settled.
+
 ### 3. Research the project
 
 Before proposing, read:
@@ -368,8 +374,11 @@ or extend in Step 1. On exit `2` or `3`, stop and report.
 
 Create `project/work_items/proposed/<ID>.md` with the confirmed content.
 The `project/work_items/proposed/` directory already exists; do not recreate
-it. Set `status: proposed`, `blocked: false`, `blocked_reason: null`,
-`resolution: null`.
+it. Set `status: proposed` and `resolution: null`. Set `blocked: false` and
+`blocked_reason: null`, unless Step 2 question 8 named an open decision:
+then set `blocked: true` and a quoted `blocked_reason` with one
+`Open decision: <question>` clause per decision, per
+`references/work-item-schema.md` § Several blockers, and clearing them.
 
 Important formatting rule for the `## Validation` section: use bullet-listed
 commands (lines starting with `- `), not a fenced code block. The readiness
@@ -504,7 +513,9 @@ Before reporting completion, verify:
 - [ ] Required fields present: `id`, `title`, `type`, `status`, `blocked`,
       `blocked_reason`, `resolution`
 - [ ] `status: proposed` and file is in `proposed/` directory bucket
-- [ ] `blocked: false`, `blocked_reason: null`, `resolution: null`
+- [ ] `resolution: null`; `blocked: false` and `blocked_reason: null`, or,
+      when Step 2 named an open decision, `blocked: true` with one
+      `Open decision: <question>` clause per decision
 - [ ] Body contains all required sections: Summary, Problem/Context, Scope,
       Required Changes, Non-Goals, Acceptance Criteria, Validation
 - [ ] `lrh validate` reports 0 errors

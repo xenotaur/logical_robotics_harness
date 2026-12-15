@@ -239,8 +239,11 @@ scripts/test tests/packaging_tests/skills_claude_plugin_sync_test.py
 ```
 
 Without `--force`, the installer never overwrites a skill that differs from
-`src`; it prints `warning: <skill> has local modifications — skipped`. Read
-which item the warning names:
+`src`; it prints `warning: <skill> has local modifications — skipped`. If
+the warnings name many unrelated skills, first rerun the install with
+`PYTHONPATH=$PWD/src`: an `lrh` installed from a different checkout may
+render differently, and then nothing is actually out of sync. Then read
+which item each remaining warning names:
 
 - **Your own skill.** On a first install of a brand-new skill this cannot
   happen — the existence check above confirmed it had no target directories,
@@ -260,11 +263,6 @@ which item the warning names:
   into this PR. Revert your own stray edit if that is the cause; otherwise
   report the out-of-sync item so it can be fixed separately. The mirror sync
   test fails until that item is back in sync.
-
-If the warnings name many unrelated skills, check `pip show lrh` first. If
-your `lrh` is installed from a different checkout, its renderer may differ
-from this one and nothing is actually out of sync: rerun the install with
-`PYTHONPATH=$PWD/src` so it uses this checkout's code.
 
 If this repository has no `tests/packaging_tests/skills_mirror_sync_test.py`
 or no `lrh skills install` (an older or client checkout), fall back to

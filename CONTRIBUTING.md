@@ -254,8 +254,11 @@ lrh skills install --local --target all --source current-repo --force --diff
 lrh skills install --local --target all --source current-repo --force
 ```
 
-Run these from the repository root. If the preview shows unrelated skills as
-stale, regenerate only your skill instead. Copy the skill directory (no
+Run these from the repository root. If the preview shows many unrelated
+skills as stale, rerun with `PYTHONPATH=$PWD/src` set for every command in
+this section: an `lrh` installed from a different checkout may render
+differently. If unrelated skills are
+still stale, regenerate only your skill instead. Copy the skill directory (no
 trailing slash, so the directory itself is copied rather than its contents)
 into an empty scratch directory and install from there. To regenerate several
 skills this way, repeat the `cp -R` line once per skill, into the same scratch

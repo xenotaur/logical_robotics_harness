@@ -26,6 +26,11 @@ after the review fix in `f4aaeb94`.
 - Unresolved review threads (authoritative `isResolved == false` list): none.
 - `lrh confirm-fixes check-batch-routine`: exit 0 (empty list, routine).
 - Copilot had not posted a review as of this pass.
+- Second pass, after `2e7e9185`: `PRRT_kwDOR7l1D87EDsHb` (Copilot, snippet
+  reads non-boolean flags as unblocked) and `PRRT_kwDOR7l1D87EDsH8` (Copilot,
+  closeout resolve-before-unblock order) are Clear-satisfied by that diff
+  (snippet behavior tests for each malformed case; Step 5 order test).
+  Resolved. Authoritative unresolved list: empty.
 - Verdict: green, pending CI on the post-record head.
 
 # Validation

@@ -3,7 +3,7 @@ execution_id: 2026_12_15_06_52_30_LOCAL_AGENT_BENCH_REVIEW
 prompt_id: PROMPT(AD_HOC:LOCAL_AGENT_BENCH_REVIEW)[2026-12-15T06:52:03+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of: 2026_12_14_20_41_27_LOCAL_AGENT_BENCH_REVIEW
+rerun_of: 2026_12_14_20_42_16_LOCAL_AGENT_BENCH_REVIEW
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/837
 commit:
 created_at: 2026-12-15T06:52:30+00:00

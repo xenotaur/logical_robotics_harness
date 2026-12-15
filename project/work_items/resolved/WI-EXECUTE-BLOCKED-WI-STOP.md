@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #932: /lrh-execute Step 1 stops on a blocked WI; /lrh-work-item, /lrh-closeout and /lrh-land record open decisions as blocked'
 blocked_reason: null
 blocked: false
 id: WI-EXECUTE-BLOCKED-WI-STOP
 title: "Stop /lrh-execute on a blocked work item, and record an open decision as blocked when filing or closing out"
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

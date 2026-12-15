@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_21_06_32_WI_EXECUTE_BLOCKED_WI_STOP_IMPL_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_EXECUTE_BLOCKED_WI_STOP_IMPL_SELFREVIEW)[2026-12-14T21:06:31+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_14_21_07_06_WI_EXECUTE_BLOCKED_WI_STOP
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/932
-commit: 24fe53fd790669e91851b535c54d3abcca43784e
+commit: 6825459ab0391f4d85ae6d18a4d953d0ecca23ee
 created_at: 2026-12-14T21:06:32+00:00
 agent: claude-code
 instruction_source: project/work_items/proposed/WI-EXECUTE-BLOCKED-WI-STOP.md

@@ -41,6 +41,33 @@ substitute self-reviews. Documentation only.
 - The user confirmed the rule, including the bare-reference requirement over
   keeping prose allowed, before any file was edited ("Yes, write it").
 
+## Second commit: the remaining Open Questions (2026-12-15)
+
+The user reviewed the five remaining Open Questions, stated positions on
+location, legacy reads, and closed-entry migration, asked for a survey and
+analysis of the location, `deferred`, and committed-index questions, and
+approved writing the recommendations into this PR ("Yes, on #929").
+
+- Survey: of the nine LRH-family repositories with local checkouts, six have
+  backlogs, all at `project/design/backlog.md` (LCATS under `lcats/`), all
+  titled "Design Backlog"; none uses `project/backlog/`. Taurcode and
+  ReplicationVector (one entry each) were not in the downstream list.
+- Decision 2: `project/backlog/` confirmed, citing the non-design share of
+  entries and the path collision with the legacy file.
+- Decision 4: `deferred` status (in `open/`, `revisit_when` required, 15 of
+  LRH's 50 entries already read as deferred) and an optional `closed` date.
+- Decision 6: committed-index options and conflict analysis, citing
+  `project/sessions/index.jsonl` closeout races; no committed index.
+  `list` hides `deferred` by default; `search` reads non-stub legacy files.
+- Decision 7: `deferred` needs `revisit_when`; stray legacy `*backlog*.md`
+  warning, recognising stubs by `type: backlog_pointer`.
+- Decision 9: resolved and obsolete entries migrate to `closed/`;
+  `/lrh-backlog-sweep` cleanup skill.
+- Open Questions emptied with each answer recorded; Implementation Plan adds
+  Taurcode, ReplicationVector, and item 5 (legacy sweep).
+- `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS` and `WS-PER-FILE-BACKLOG` updated to
+  match, including a new workstream item 5 and exit criterion.
+
 # Validation
 
 - `lrh prompt check-execution --slug per-file-backlog-related-rule
@@ -52,6 +79,6 @@ substitute self-reviews. Documentation only.
 
 # Follow-up
 
-- Remaining before adoption: the proposal's other Open Questions
-  (`project/backlog/` location, `deferred` status, legacy-file reads during
-  transition, closed-entry migration, committed index).
+- The proposal has no remaining Open Questions; adoption is the next step.
+- `WS-PER-FILE-BACKLOG` still points `related_design` at
+  `proposals/proposed/`, which goes stale on adoption.

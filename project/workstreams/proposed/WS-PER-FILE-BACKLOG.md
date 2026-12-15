@@ -9,7 +9,8 @@ summary: >
   Carry PROP-LRH-PER-FILE-BACKLOG from proposal to a delivered per-file
   backlog format: frontmatter schema and validation, read-only lrh backlog
   views, migration of LRH's own backlogs, a gated write side, and per-repo
-  migration work items for Taurworks, LCATS, and prosoc.
+  migration work items for Taurworks, LCATS, prosoc, Taurcode, and
+  ReplicationVector.
 related_focus: []
 related_roadmap: []
 related_design:
@@ -26,7 +27,8 @@ exit_criteria:
   - "LRH's project/design/backlog.md and both proposal-local backlogs are migrated to project/backlog/, each legacy file replaced by a pointer stub, with lrh validate at 0 errors"
   - "No LRH skill or shared reference cites a project/design/backlog.md section by heading text, and the prior-art check's backlog step searches project/backlog/"
   - "The write side (lrh backlog add|close|organize with dedupe) is either implemented or recorded as deferred with its trigger condition"
-  - "A migration work item is filed in each of Taurworks, LCATS, and prosoc"
+  - "The /lrh-backlog-sweep legacy cleanup skill is either implemented or recorded as deferred with its trigger condition"
+  - "A migration work item is filed in each of Taurworks, LCATS, prosoc, Taurcode, and ReplicationVector"
 ---
 
 # Per-File Backlog Entries Implementation
@@ -50,7 +52,9 @@ are tracked as one coordinated effort rather than as unrelated work items.
 - Migrate LRH's own backlogs and repoint the skill references that cite them.
 - Implement the write side (`add`, `close`, `organize`) once an automated
   writer needs it.
-- File (not execute) migration work items in Taurworks, LCATS, and prosoc.
+- Implement the `/lrh-backlog-sweep` legacy cleanup skill.
+- File (not execute) migration work items in Taurworks, LCATS, prosoc,
+  Taurcode, and ReplicationVector.
 
 ## Prior Art Check
 
@@ -89,15 +93,16 @@ are:
    validate` checks (lowercase-kebab ID equal to the filename stem and
    unique across `open/` and `closed/`, `title` present, status vocabulary,
    status/bucket agreement, `noted` date, `promoted_to` when promoted,
-   `(kind, subject)` uniqueness among open entries); `lrh backlog list`
-   (filters `--status`, `--kind`, `--priority`; text, table, and JSON
-   output) and `lrh backlog search`. Filed as
-   `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`, which also settles the `related:`
-   value-shape rule.
-2. **Migrate LRH** — convert the 46 entries in `project/design/backlog.md`
-   and the two proposal-local backlogs; replace each legacy file with a
-   pointer stub; repoint references that cite an entry by heading text (for
-   example `src/lrh/skills/_shared/chain-defaults.md:7`,
+   `(kind, subject)` uniqueness among open entries, `revisit_when` for
+   `deferred`, `related:` shapes, stray legacy files); `lrh backlog list`
+   (filters `--status`, `--kind`, `--priority`; open entries by default;
+   text, table, and JSON output) and `lrh backlog search` (including legacy
+   content). Filed as `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`.
+2. **Migrate LRH** — convert the entries in `project/design/backlog.md` (50
+   as of 2026-12-15) and the two proposal-local backlogs, resolved and
+   obsolete ones into `closed/`; replace each legacy file with a
+   `type: backlog_pointer` stub; repoint references that cite an entry by
+   heading text (for example `src/lrh/skills/_shared/chain-defaults.md:7`,
    `src/lrh/skills/lrh-work-item/SKILL.md:202`,
    `src/lrh/skills/lrh-review-response/SKILL.md:193`, and
    `src/lrh/skills/lrh-implement/references/execution-session-reference.md:300`)
@@ -114,10 +119,14 @@ are:
    order stated in Purpose.
 4. **Downstream migration work items** — one filed in each of Taurworks
    (2 entries), LCATS (about 30 entries plus a pointer entry for the
-   Gettenberg register), and prosoc (about 43 table rows plus prose
-   sections). Executed in those repositories, on their own schedules.
-   Depends on item 2, so each repository migrates against a proven LRH
-   migration.
+   Gettenberg register), prosoc (about 43 table rows plus prose sections),
+   Taurcode (1 entry), and ReplicationVector (1 entry). Executed in those
+   repositories, on their own schedules. Depends on item 2, so each
+   repository migrates against a proven LRH migration.
+5. **Legacy sweep** — the `/lrh-backlog-sweep` skill: propose-then-confirm
+   conversion of stray legacy backlog content into entry files, restoring the
+   stub. Depends on item 1; does not wait for the write side, because agents
+   create entry files directly until then.
 
 ## Exit Criteria
 
@@ -133,11 +142,15 @@ are:
   `project/backlog/`.
 - The write side is either implemented or recorded as deferred with its
   trigger condition.
-- A migration work item is filed in each of Taurworks, LCATS, and prosoc.
+- The `/lrh-backlog-sweep` legacy cleanup skill is either implemented or
+  recorded as deferred with its trigger condition.
+- A migration work item is filed in each of Taurworks, LCATS, prosoc,
+  Taurcode, and ReplicationVector.
 
 ## Non-Goals
 
-- Does not complete the Taurworks, LCATS, or prosoc migrations — this
+- Does not complete the Taurworks, LCATS, prosoc, Taurcode, or
+  ReplicationVector migrations — this
   workstream closes once their work items are filed; each repository owns
   its own execution.
 - Does not change work items, workstreams, or proposals, or how backlog
@@ -153,8 +166,10 @@ are:
   `project/backlog/` location question is settled in review?~~ Answered: it
   waits for adoption (`WI-LRH-BACKLOG-SCHEMA-AND-VIEWS` Non-Goals), following
   the `WS-LRH-MEMORY-COMMAND` precedent.
-- During migration, should the prior-art check search both the legacy file
-  and `project/backlog/` until all four repositories have migrated?
+- ~~During migration, should the prior-art check search both the legacy file
+  and `project/backlog/` until all four repositories have migrated?~~
+  Answered: yes; `lrh backlog search` and the prior-art check read non-stub
+  legacy content labelled `legacy` (proposal Decision 6).
 - If no automated writer appears, is recording the write side as deferred
   enough to close this workstream (as the exit criteria currently allow)?
 

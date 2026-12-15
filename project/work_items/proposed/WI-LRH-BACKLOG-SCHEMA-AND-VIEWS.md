@@ -32,8 +32,9 @@ forbidden_actions:
   - implement_semantic_search
 acceptance:
   - "lrh validate applies every PROP-LRH-PER-FILE-BACKLOG Decision 7 check to files under project/backlog/open/ and project/backlog/closed/, and runs no backlog checks when project/backlog/ is absent"
-  - "lrh backlog list filters by --status, --kind and --priority and prints text, table and JSON"
-  - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search"
+  - "lrh backlog list filters by --status, --kind and --priority, shows only open entries unless --status or --all says otherwise, and prints text, table and JSON"
+  - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search, and also searches non-stub legacy backlog files, labelling those matches legacy"
+  - "lrh validate warns about any tracked *backlog*.md outside project/backlog/ that is not a type: backlog_pointer stub"
   - "The schema reference documents the Decision 4 related: shapes, and lrh validate warns on any related: item that matches none of them"
   - "lrh validate reports 0 errors and scripts/test passes"
 required_evidence:
@@ -111,9 +112,12 @@ it.
 
 1. Add `docs/reference/schemas/backlog-entry.md` documenting the schema from
    Decision 4 (required `id`, `title`, `status`, `noted`; optional `source`,
-   `priority`, `kind`, `subject`, `revisit_when`, `promoted_to`, `related`),
-   the `open/` and `closed/` bucket rule (Decision 2), and slug IDs
-   (Decision 3). Link it from `docs/reference/schemas/README.md`.
+   `priority`, `kind`, `subject`, `revisit_when`, `promoted_to`, `closed`,
+   `related`), the status set `open | deferred | promoted | resolved |
+   dropped`, the bucket rule (`open` and `deferred` in `open/`, all others in
+   `closed/`; Decision 2), slug IDs (Decision 3), and the legacy pointer stub
+   (`type: backlog_pointer`; Decision 9). Link it from
+   `docs/reference/schemas/README.md`.
 2. Document Decision 4's `related:` rule in that reference: one bare
    reference per item, read by shape with the first match winning (URL,
    slash command, pull request, repository path with optional `:<line>`
@@ -125,22 +129,30 @@ it.
    `project/backlog/` exists, implementing every Decision 7 rule: `id`
    present, lowercase-kebab and equal to the filename stem; `id` unique across
    `open/` and `closed/`; `title` present and non-empty; `status` in `open |
-   promoted | resolved | dropped`; status/bucket agreement as a warning;
-   `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
-   `(kind, subject)` unique among open entries when both are set; each
-   `related:` item matches a Decision 4 shape (warning). Bodies are not
-   validated.
+   deferred | promoted | resolved | dropped`; status/bucket agreement as a
+   warning; `noted` parses as a date; `promoted_to` set when `status` is
+   `promoted`; `revisit_when` non-empty when `status` is `deferred`;
+   `closed`, when present, parses as a date; `(kind, subject)` unique among
+   open entries when both are set; each `related:` item matches a Decision 4
+   shape (warning). Also warn about any tracked `*backlog*.md` outside
+   `project/backlog/` that is not a `type: backlog_pointer` stub. Bodies are
+   not validated.
 4. Implement `src/lrh/backlog_workflow.py` with `list` (filters `--status`,
-   `--kind`, `--priority`; `--format text|table|json`) and `search`
-   (deterministic, case-folded substring match over frontmatter and body,
-   modelled on `src/lrh/prompt_workflow_search.py` and `lrh memory search`).
+   `--kind`, `--priority`, `--all`; `--format text|table|json`; shows only
+   `open` entries by default, per Decision 6) and `search` (deterministic,
+   case-folded substring match over frontmatter and body, modelled on
+   `src/lrh/prompt_workflow_search.py` and `lrh memory search`, which also
+   searches legacy backlog files that hold content beyond their stub and
+   labels those matches `legacy`).
 5. Register the `backlog` noun with `list` and `search` in
    `src/lrh/cli/main.py`, and add `docs/reference/cli/backlog.md` linked from
    `docs/reference/cli/README.md`.
 6. Add tests using fixture directories (not a real `project/backlog/` in this
    repository): `tests/control_tests/validator_test.py` for each check,
-   including the absent-directory case; `tests/backlog_workflow_test.py` for
-   list filters, all three output formats, and search matching; and
+   including the absent-directory, `deferred`-without-`revisit_when`, and
+   stray-legacy-file cases; `tests/backlog_workflow_test.py` for list
+   filters, the default hiding of `deferred` and closed entries, all three
+   output formats, and search matching, including legacy matches; and
    `tests/cli_tests/backlog_test.py` for the `backlog list` and `backlog
    search` CLI wiring.
 
@@ -154,6 +166,8 @@ it.
 - Does not implement `lrh backlog add`, `close` or `organize` — that is item
   3, gated on an automated writer.
 - Does not implement semantic or ranked search.
+- Does not implement the `/lrh-backlog-sweep` cleanup skill — that is
+  workstream item 5.
 - Does not validate entry bodies or resolve `related:` values.
 
 ## Acceptance Criteria
@@ -162,11 +176,14 @@ it.
   `project/backlog/open/` and `project/backlog/closed/`, reports status/bucket
   disagreement as a warning, and runs no backlog checks when
   `project/backlog/` is absent.
-- `lrh backlog list` filters by `--status`, `--kind` and `--priority`, and
+- `lrh backlog list` filters by `--status`, `--kind` and `--priority`,
+  shows only `open` entries unless `--status` or `--all` says otherwise, and
   prints text, table and JSON output.
 - `lrh backlog search <query>` returns entries by deterministic substring
   match across frontmatter and body, consistent with `lrh search` and `lrh
-  memory search`.
+  memory search`, and labels matches from non-stub legacy files `legacy`.
+- `lrh validate` warns about any tracked `*backlog*.md` outside
+  `project/backlog/` that is not a `type: backlog_pointer` stub.
 - `docs/reference/schemas/backlog-entry.md` documents Decision 4's
   `related:` shapes, and `lrh validate` warns on a `related:` item that
   matches none of them, with a test for each shape.

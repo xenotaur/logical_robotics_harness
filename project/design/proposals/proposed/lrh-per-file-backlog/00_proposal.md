@@ -4,7 +4,7 @@ type: design_proposal
 title: "Per-File Backlog Entries — One Markdown File per Entry with Minimal Frontmatter"
 status: proposed
 created_on: 2026-11-12
-updated_on: 2026-12-14
+updated_on: 2026-12-15
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -29,8 +29,8 @@ block (slug `id`, `title`, `status`, `noted`, and a few optional fields) and a
 free-prose body. LRH validates only the frontmatter and provides read-only
 `lrh backlog list|search` views first; write-side commands follow once a
 skill needs to write entries automatically. The format is designed so every
-existing backlog in the LRH project family — LRH, Taurworks, LCATS, and
-prosoc — can be hand-migrated to it.
+existing backlog in the LRH project family — LRH, Taurworks, LCATS, prosoc,
+Taurcode, and ReplicationVector — can be hand-migrated to it.
 
 ## Background / Motivation
 
@@ -48,6 +48,8 @@ tooling to add, update, close, or dedupe entries (figures as of 2026-12-04):
 - **Taurworks** `project/design/backlog.md` — 2 entries, a verbatim copy of
   LRH's template, both derived by hand from an audit's follow-up
   recommendations (`project/audits/side_effects.md` #1 and #7).
+- **Taurcode** and **ReplicationVector** `project/design/backlog.md` — one
+  entry each in LRH's heading template (47 and 24 lines, as of 2026-12-15).
 - **LCATS** `lcats/project/design/backlog.md` — 1,299 lines, about 30
   entries: 27 `### ` entries grouped under source-named `## ` sections, plus
   3 standalone `## ` entries (`:354`, `:845`, `:881`), with status and
@@ -145,18 +147,32 @@ files, and the layout matches LRH's existing per-file planning artifacts.
 
 ### Decision 2: Location and lifecycle buckets
 
+A survey of the nine LRH-family repositories with local checkouts (as of
+2026-12-15) found six with backlogs, all at `project/design/backlog.md`
+(LCATS under `lcats/`) and all titled "Design Backlog", inherited from LRH's
+template. LRH also has two proposal-local `backlog.md` files, and LCATS keeps
+a second, non-design register under `lcats/project/development/`. None uses
+`project/backlog/`.
+
 Options considered:
-- `project/design/backlog/` — keeps proximity to today's file.
-- `project/backlog/` — a peer of `project/work_items/`, reflecting that
-  backlog entries are not all design matters.
+- `project/design/backlog/` — keeps the familiar "design backlog" name.
+- `project/backlog/` — a peer of `project/work_items/`.
 - A status field only, with no directory buckets.
 
-**Chosen: `project/backlog/open/` and `project/backlog/closed/`.** Entries with
-`status: open` live in `open/`; all other statuses live in `closed/`. A plain
-`ls project/backlog/open/` is a usable index without any tooling, mirroring
-work-item buckets. Closed entries are retained rather than deleted, which
-resolves LCATS's remove-versus-retain drift in favour of the observed
-practice in both LCATS and LRH.
+**Chosen: `project/backlog/open/` and `project/backlog/closed/`.** Backlog
+content is not mostly design: by a rough reading of LRH's 50 entry headings,
+about 19 are defects or stale documentation and about 7 are operations or
+dogfood notes, every prosoc entry is a card-content audit finding, and LCATS
+already files one register outside `design/`. `project/design/backlog/`
+would also sit beside the legacy `project/design/backlog.md`, so an agent
+writing to "the backlog" by habit would land one character away from the
+real location, and stray writes would be harder to detect (Decision 7).
+Entries with `status: open` or `deferred` live in `open/`; all other
+statuses live in `closed/`. A plain `ls project/backlog/open/` lists every
+live entry without any tooling, mirroring work-item buckets. Closed entries
+are retained rather than deleted, which resolves LCATS's remove-versus-retain
+drift in favour of the observed practice in both LCATS and LRH; a future
+release structure can cull them by `closed` date.
 
 ### Decision 3: Identity
 
@@ -172,22 +188,23 @@ items already use slug IDs.
 
 ### Decision 4: Frontmatter schema
 
-**Chosen: four required fields and seven optional ones; no required body
+**Chosen: four required fields and eight optional ones; no required body
 sections.**
 
 ```yaml
 ---
 id: lrh-memory-command            # required; slug; equals filename stem
 title: "lrh memory command for well-formed cross-agent writes"   # required
-status: open                      # required; open | promoted | resolved | dropped
+status: open                      # required; open | deferred | promoted | resolved | dropped
 noted: 2026-08-17                 # required; ISO date first recorded
 source: "rescue_claude_sessions memory audit"   # optional; session, PR, audit, or WI
 priority: P2                      # optional; P0-P3 (LCATS convention)
 kind: idea                        # optional; grouping, e.g. missing-forward-ref
 subject: null                     # optional; what the entry is about
-revisit_when: []                  # optional; trigger conditions for reopening
+revisit_when: []                  # optional; trigger conditions (required when deferred)
 promoted_to: null                 # optional; WI/WS/PROP ID when status is promoted
-related: []                       # optional; IDs or paths
+closed: null                      # optional; ISO date the entry left open/
+related: []                       # optional; references (see below)
 ---
 
 Free prose: what was noticed, why it was deferred, the first concrete step.
@@ -198,6 +215,16 @@ already record, plus `revisit_when` (written as prose "Revisit if…" in LRH and
 Taurworks) and `promoted_to` (which makes promotion explicit). The schema is
 deliberately small so a backlog entry does not become a lightweight work item:
 there are no owners, dependencies, acceptance criteria, or required sections.
+
+`deferred` marks an entry someone triaged and chose to wait on, as distinct
+from an `open` entry nobody has assessed yet. Deferral is already common but
+unmarked: 15 of LRH's 50 entries say "deferred", "not yet warranted", or
+"revisit" in their heading or status, and 5 LCATS headings say "decision
+need". A `deferred` entry must name its trigger in `revisit_when`, so a
+deferral cannot silently become "never"; it stays in `open/` because it is
+still live, and `lrh backlog list` hides it by default (Decision 6).
+`closed` records when an entry left `open/`, so entries closed since a given
+release can be selected without walking git history.
 
 Each `related:` item is one bare reference; any note about it belongs in the
 entry's body. Today's `**Related:**` fields mix the two: of 189 values in
@@ -240,14 +267,36 @@ regenerates today's table as a view.
 ### Decision 6: Views and indexing
 
 Options considered:
-- A committed, generated `INDEX.md`.
+- A committed, generated `INDEX.md`, regenerated on every change.
+- A committed index generated only on `main` at closeout.
+- An index rendered in CI and published, never committed.
 - On-demand views only.
 
-**Chosen: on-demand views; no committed index.** A committed generated index
-would reintroduce the merge conflicts this design removes. `lrh backlog list`
-(filters: `--status`, `--kind`, `--priority`; formats: text, table, JSON) and
-`lrh backlog search` (deterministic substring search over frontmatter and
-body, matching `lrh memory search`) provide the views.
+**Chosen: on-demand views; no committed index.** A committed index changes
+on every add, close, or retitle, on every branch that makes one. Entries
+sorted by ID merge cleanly unless two new IDs sort next to each other, but
+any summary line (counts by status) conflicts on every pair of concurrent
+changes, and an append-at-end index conflicts always. LRH already pays this
+cost for `project/sessions/index.jsonl`: closeouts pushed by concurrent
+sessions conflicted on it repeatedly, and the fix each time was to take
+`main`'s copy and regenerate rather than merge. A committed index also goes
+stale silently unless `lrh validate` enforces freshness, and enforcing it
+makes every entry edit touch the index, reintroducing the per-edit conflicts
+the per-file layout removes. What a committed index would buy, a listing
+readable on GitHub or by agents without a current `lrh`, is partly covered by
+the `open/` filenames. If that need proves real, prefer generating on `main`
+at closeout only, with a regenerate-don't-merge conflict policy and a
+staleness warning rather than an error; avoid a `merge=union` attribute,
+which duplicates lines on updates and removals.
+
+`lrh backlog list` (filters: `--status`, `--kind`, `--priority`, `--all`;
+formats: text, table, JSON) shows `open` entries by default and hides
+`deferred` and closed ones unless asked. `lrh backlog search`
+(deterministic substring search over frontmatter and body, matching
+`lrh memory search`) also searches legacy backlog files that still hold
+content beyond their pointer stub, labelling those matches `legacy`, so a
+repository mid-migration loses nothing; the prior-art check does the
+same.
 
 ### Decision 7: Validation
 
@@ -258,13 +307,21 @@ both `open/` and `closed/`, so an entry's identity stays unambiguous when it
 moves between buckets; `title` present and non-empty; `status` in the
 enumerated set; `status`/bucket agreement (warning, as for proposals);
 `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
-`(kind, subject)` unique among open entries when both are set; each
-`related:` item matches a Decision 4 shape (warning, not error, so an
-unrecognized value is flagged without blocking). These checks
+`revisit_when` non-empty when `status` is `deferred`; `closed`, when
+present, parses as a date; `(kind, subject)` unique among open entries when
+both are set; each `related:` item matches a Decision 4 shape (warning, not
+error, so an unrecognized value is flagged without blocking). These checks
 apply from the first phase, because agents create entry files directly until
 the write side exists (Decision 8). Bodies are not validated. This makes
 backlog entries a lightly formal LRH artifact, a change from today's
 explicitly informal `backlog.md`.
+
+Once `project/backlog/` exists, `lrh validate` also warns about any tracked
+`*backlog*.md` file outside it that is not a pointer stub. A stub is
+recognized by its frontmatter (`type: backlog_pointer`), not by guessing
+from its prose. This catches an agent appending to the legacy file out of
+habit, and a project-local helper (such as prosoc's) that was not
+retargeted.
 
 ### Decision 8: Read side before write side
 
@@ -278,7 +335,8 @@ files directly and `lrh validate` catches schema errors.
 ### Decision 9: Migration and legacy files
 
 **Chosen: hand-migrate each repository separately; replace each legacy file
-with a short pointer stub.** The stub follows the existing precedent of
+with a short pointer stub.** The stub carries `type: backlog_pointer` in its
+frontmatter (Decision 7) and follows the existing precedent of
 `project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md`,
 which keeps a thin pointer to the canonical location. LRH's two
 proposal-local backlogs fold into `project/backlog/` with `related:` pointing
@@ -296,7 +354,15 @@ name `project/backlog/`. Migration also rewrites `**Related:**` fields into
 Decision 4 references: multi-reference values are split, notes move into the
 entry body, "harness PR #441" becomes `PR #441`, root-level files gain a
 `./` prefix, and cross-references to other entries by title become their
-backlog entry IDs.
+backlog entry IDs. Already-resolved and obsolete entries migrate to
+`closed/` with the matching status rather than being dropped, so their
+history stays searchable until a release structure culls them.
+
+Content that later lands in a legacy file anyway is cleaned up by a sweep:
+a propose-then-confirm skill (`/lrh-backlog-sweep`) that turns stray legacy
+content into entry files and restores the stub. Because agents create entry
+files directly until the write side exists, the skill does not wait for
+`lrh backlog add`; a command form can join the write side later.
 
 ## Non-Goals
 
@@ -308,24 +374,25 @@ backlog entry IDs.
   (`lcats/project/development/gettenberg-post-adoption-backlog.md`) entry by
   entry; it is a single-topic dossier with pinned evidence and is expected to
   become one backlog entry that links to it.
-- Does not set timing for downstream migrations (Taurworks, LCATS, prosoc);
-  each repository schedules its own.
+- Does not set timing for downstream migrations (Taurworks, LCATS, prosoc,
+  Taurcode, ReplicationVector); each repository schedules its own.
 - Does not supersede prosoc's `WI-CARD-AUDIT-BACKLOG-SYNC`; that helper can
   be retargeted during prosoc's migration.
 
 ## Open Questions
 
-- Is `project/backlog/` the right location, or should entries stay under
-  `project/design/backlog/` to minimise churn in existing references?
-- Is a separate `deferred` status needed, or does `open` plus `revisit_when`
-  cover it?
-- During the transition, should the prior-art check (and `lrh backlog
-  search`) also read a legacy `project/design/backlog.md` when present, so
-  downstream repositories on the old format keep working?
-- Should already-resolved or obsolete LRH entries migrate to `closed/`, or be
-  dropped with a pointer to their git history?
-- Is a committed index ever worth its conflict cost (for example, generated
-  only at closeout)?
+None remain. Resolved in review (2026-12-15):
+
+- Location: `project/backlog/`, not `project/design/backlog/` (Decision 2).
+- A separate `deferred` status: yes, requiring `revisit_when` and hidden by
+  default in `lrh backlog list` (Decisions 4, 6, and 7).
+- Reading legacy files during the transition: yes; `lrh backlog search` and
+  the prior-art check read legacy content labelled `legacy`, `lrh validate`
+  warns about non-stub legacy files, and `/lrh-backlog-sweep` cleans them up
+  (Decisions 6, 7, and 9).
+- Resolved or obsolete LRH entries: migrate to `closed/` (Decision 9).
+- A committed index: no, for now; revisit generation on `main` at closeout
+  only if readers without `lrh` need it (Decision 6).
 
 ## Implementation Plan
 
@@ -334,15 +401,19 @@ Medium scope (multiple PRs), best tracked by a workstream:
 1. **Schema, validation, and read-only views** — define the frontmatter
    schema, add backlog checks to `lrh validate`, implement
    `lrh backlog list|search`.
-2. **Migrate LRH** — convert the 46 entries in `project/design/backlog.md`
-   and the two proposal-local backlogs; replace `backlog.md` with a pointer
-   stub; repoint skill references and the prior-art check's backlog step.
+2. **Migrate LRH** — convert the entries in `project/design/backlog.md` (50
+   as of 2026-12-15) and the two proposal-local backlogs; replace each with a
+   pointer stub; repoint skill references and the prior-art check's backlog
+   step.
 3. **Write side** — `lrh backlog add` (ID and `(kind, subject)` dedupe),
    `close`, and `organize`, once an automated writer exists (for example,
    audit-skill collation).
 4. **Downstream migrations** — Taurworks (2 entries), LCATS (about 30
-   entries plus one register pointer), and prosoc (about 43 table rows plus
-   prose sections), each as a work item in its own repository.
+   entries plus one register pointer), prosoc (about 43 table rows plus
+   prose sections), Taurcode (1 entry), and ReplicationVector (1 entry),
+   each as a work item in its own repository.
+5. **Legacy sweep** — the `/lrh-backlog-sweep` skill (Decision 9), after
+   item 1.
 
 ## Cross-References
 
@@ -351,5 +422,5 @@ Medium scope (multiple PRs), best tracked by a workstream:
 - Single-file log with per-file promotion precedent: `project/memory/decision_log.md`, `project/memory/decisions/`
 - Proposal-local backlogs: `project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md`, `project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md`
 - Prior-art check backlog step: `src/lrh/skills/_shared/prior-art-check.md:99`
-- Sibling backlogs: Taurworks `project/design/backlog.md`; LCATS `lcats/project/design/backlog.md`; prosoc `project/design/backlog.md`
+- Sibling backlogs: Taurworks `project/design/backlog.md`; LCATS `lcats/project/design/backlog.md`; prosoc `project/design/backlog.md`; Taurcode `project/design/backlog.md`; ReplicationVector `project/design/backlog.md`
 - External prior art: Backlog.md (`MrLesk/Backlog.md`)

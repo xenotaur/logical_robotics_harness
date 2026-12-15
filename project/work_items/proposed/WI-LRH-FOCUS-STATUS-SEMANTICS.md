@@ -16,7 +16,7 @@ related_roadmap: []
 related_workstreams:
 - "WS-LRH-FOCUS-MODEL"
 related_design:
-- "project/design/proposals/proposed/lrh-multi-focus-support/00_proposal.md"
+- "project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md"
 - "project/memory/decisions/precedence_semantics.md"
 depends_on:
 - "WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE"
@@ -85,7 +85,7 @@ means:
 The dashboard project summary shows the focus title with no status check
 (`src/lrh/ux/dashboard.py:377`), and the focus-scoped snapshot filters by the
 paused focus's id (`src/lrh/assist/snapshot_cli.py:607-632`). This is gap G2 in
-`project/design/proposals/proposed/lrh-multi-focus-support/00_proposal.md`
+`project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md`
 (Decisions 3 and 4); the third behavior was found by review of that proposal.
 
 Because this changes canonical resolver behavior, the change-control clause in
@@ -200,5 +200,5 @@ focus gate from `is_active_leaf` first.
 ## Related Workstream and Designs
 
 - `project/workstreams/proposed/WS-LRH-FOCUS-MODEL.md`
-- `project/design/proposals/proposed/lrh-multi-focus-support/00_proposal.md`
+- `project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md`
 - `project/memory/decisions/precedence_semantics.md`

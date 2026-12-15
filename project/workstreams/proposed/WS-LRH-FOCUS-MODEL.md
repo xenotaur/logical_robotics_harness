@@ -11,7 +11,7 @@ summary: "Make the single-focus model coherent before generalizing it: decouple 
 related_focus: []
 related_roadmap: []
 related_design:
-- "project/design/proposals/proposed/lrh-multi-focus-support/00_proposal.md"
+- "project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md"
 - "project/memory/decisions/precedence_semantics.md"
 - "project/work_items/proposed/WI-LRH-PROJECT-UPDATE-SKILL.md"
 work_items:
@@ -99,9 +99,9 @@ each one to be scheduled or explicitly dropped.
 
 ## Deferred
 
-These proposal decisions are intentionally not work items yet. Adopting,
-amending or rejecting the proposal is the owner's decision, and the planned
-focus design session may change them.
+These proposal decisions are intentionally not work items yet. The proposal
+is adopted (2026-12-15), but these decisions stay open, and the planned focus
+design session may change them.
 
 - **Decision 5:** a read-only focus registry (`focus/proposed/`) and focus
   views in `lrh serve`.

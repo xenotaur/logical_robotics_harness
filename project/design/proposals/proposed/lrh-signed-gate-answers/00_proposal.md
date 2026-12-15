@@ -232,7 +232,8 @@ signs. Gate-definition edits invalidate skip consent
 
 ## Implementation Plan
 
-Delivered by `WS-LRH-SIGNED-GATE-ANSWERS`, in order:
+Steps 1–6 are delivered by `WS-LRH-SIGNED-GATE-ANSWERS`, in order; step 7
+goes to a follow-on workstream:
 
 1. Declared valid replies and box buttons (amended `WI-GATE-CONFIRM-RENDERING`).
 2. Question record schema and publishing; steward snapshot `ask` extension.
@@ -242,8 +243,8 @@ Delivered by `WS-LRH-SIGNED-GATE-ANSWERS`, in order:
 6. Steward nudges.
 7. LRH Console approval window and own signer (Decision 2 (iii)).
 
-Decisions 2, 5 and 6 were settled on 2026-12-15; work items for steps 2–6
-may now be filed, and step 7 goes to a follow-on workstream.
+Decisions 2, 5 and 6 were settled on 2026-12-15, and work items for steps
+2–6 were filed the same day.
 
 ## Open Questions
 

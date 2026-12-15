@@ -109,17 +109,20 @@ imports `experimental/local_agent/` modules and never edits them. It is named
   `localhost:<port>` with 403. This defends against DNS rebinding; the 2018
   Transmission RPC flaw (CVE-2018-5702) is the canonical loopback example. The
   two names are two origins: the Origin check accepts both, and because
-  `sessionStorage` does not cross origins, the secret is entered once per
-  origin used.
+  `sessionStorage` does not cross origins or tabs, the secret is entered in
+  each new tab, for whichever origin that tab uses.
 - **No cookie.** Browser cookies are scoped to a host, not a port (RFC 6265).
   A cookie set by `127.0.0.1:<bench-port>` would also be sent to any other local
   server on `127.0.0.1`, which could capture it and replay it with forged
   headers. `SameSite=Strict` does not isolate loopback ports. The bench
   therefore never uses cookies for authentication.
 - **Secret delivery:** generate a per-launch random secret and print it only on
-  the bench's interactive terminal. The bench page asks for it once and keeps
-  it in `sessionStorage`. Web storage is scoped to the full origin, port
+  the bench's interactive terminal. The bench page asks for it once per tab and
+  keeps it in `sessionStorage`. Web storage is scoped to the full origin, port
   included, so no other localhost origin can read it, and it ends with the tab.
+  Every new tab therefore asks again, including each one opened from the
+  console link. Whether to trade that friction for longer-lived storage is an
+  open question.
   The secret never appears in a URL, a log file, a record, or an export. That
   rules out Jupyter's `?token=` links.
 - **Console-rule exception:** the console proposal says no secret tokens in
@@ -148,9 +151,11 @@ imports `experimental/local_agent/` modules and never edits them. It is named
 - **Threat model limit:** the Host, Origin and Fetch Metadata checks defend
   against browsers. A non-browser process running as the same local user can
   forge all three headers, so against it the per-launch secret is the only
-  defence. That secret is high-entropy and printed only on the bench's
-  terminal. OS-level isolation from same-user processes is out of scope, as it
-  is for the toys.
+  defence. That secret is high-entropy, and it exists only on the bench's
+  interactive terminal or, when stdout is not a terminal, in the mode-0600
+  file in the bench's private store. A same-user process can read that file;
+  OS-level isolation from same-user processes is out of scope, as it is for
+  the toys.
 - **Bootstrap:** `POST /auth/check` validates a pasted secret, with the same
   Host, Origin and Fetch Metadata checks and a constant-time comparison. It
   returns 204 or 403 and sets nothing. It is the only check a page makes before
@@ -266,6 +271,11 @@ chosen at that point.
   fixed documented default port?
 - Does a follow-up turn get rated with the same one-key rating as toy runs, and
   should bench ratings feed any later toy decision?
+- Secret re-entry: asking in every new tab is the safe default, since
+  `sessionStorage` dies with the tab. Would `localStorage`, which is still
+  origin-scoped and so still isolated from other ports, be acceptable for
+  convenience? It outlives the tab and the bench process unless the bench
+  rotates the secret on every launch, which it does.
 - Context budget: cap total turns, or summarize earlier turns? The toys' budgets
   allow about 24k input tokens in a 32k context (`settings.Budgets`). With a
   roughly 17.7k-token source prompt, only a few follow-ups fit before the stop

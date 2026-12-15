@@ -159,7 +159,8 @@ def generate_request(
         force = bool(getattr(args, "force", False)) or bool(include_thread_ids)
         if not has_unresolved_threads and not has_issue_comments and not force:
             return (
-                "Nothing to resolve: no unresolved review threads found for "
+                "Nothing to resolve: no unresolved review threads or top-level PR "
+                "comments found for "
                 f"{ref.owner}/{ref.repo}#{ref.number}",
                 variables,
             )

@@ -225,15 +225,21 @@ lrh request review_response <pr-url> 2>&1 | head -3
 ```
 
 If `lrh request review_response` output starts with `Nothing to resolve:`,
-there are no threads matching *this check's* definition of unresolved —
-which excludes outdated threads (a thread whose commented line moved can
+there are no threads matching *this check's* definition of unresolved and no
+top-level PR comments worth triaging. The command ignores bot status comments
+(the Codex summary, greetings, review commands), so this also says nothing
+about whether a reviewer has run. The thread definition also excludes outdated
+threads (a thread whose commented line moved can
 stay `isResolved: false` while `isOutdated: true`; see `/lrh-confirm-fixes`'s
 Step 2 note on the narrower definition). It is not a full authoritative "zero
 unresolved threads anywhere" guarantee — Step 5's `isResolved`-only check
 is what provides that. Compare `lastPush` against the current time — if the
 last commit is only seconds old, bots have not had time to run; wait and
-re-check. If enough time has passed with no threads, review is complete
-with no findings under this check → proceed to Step 5.
+re-check. If enough time has passed with no threads or comments to triage,
+this check sees no findings. A reviewer that has not run, or whose summary was
+filtered out, looks the same, so Step 5's confirm-fixes pass, which needs an
+affirmative review signal, is what establishes that review landed → proceed to
+Step 5.
 
 **This wait is a bot-response wait, not a CI wait — deliberately
 unspecified here, not an oversight.** `WI-REVIEW-WAIT-POSTURE-BOUNDED-
@@ -257,7 +263,8 @@ by `isResolved` state, `commit_id` vs. current head, and SHA-matched text
 for the no-thread issue-comment case (see `/lrh-confirm-fixes` Step 8) —
 never by comment recency.
 
-If the output contains thread data → open threads present; execute the
+If the output contains review threads or top-level PR comments → open items
+present (top-level comments have no resolved state); execute the
 review-response workflow inline (Phase 1: read `/lrh-review-response/SKILL.md`
 steps and execute them in the current session).
 
@@ -274,8 +281,9 @@ triaged in the current diff (fixed, or explicitly dismissed with rationale,
 per `/lrh-review-response`'s presence/validity/feasibility checks). Once
 every comment currently returned has been triaged — even though the thread
 list is not yet empty — proceed to Step 5, whose confirm-fixes pass is what
-actually resolves the threads and makes `Nothing to resolve:` true
-afterward.
+actually resolves the threads. Top-level PR comments are never resolved, so
+`Nothing to resolve:` can stay false on a PR that has them; the triage test
+above is the exit condition, not that string.
 
 **Step 4 completing is provisional, not authoritative.** Because
 `lrh request review_response`'s notion of unresolved excludes outdated

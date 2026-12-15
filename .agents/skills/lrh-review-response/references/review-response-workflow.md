@@ -122,8 +122,8 @@ around the block.
 ### No open comments
 
 `lrh request review_response` outputs `Nothing to resolve: no unresolved
-review threads found for <repo>#<N>` when there are no unresolved review
-threads and no top-level PR comments worth triaging. The
+review threads or top-level PR comments found for <repo>#<N>` when there are
+no unresolved review threads and no top-level PR comments worth triaging. The
 skill detects this at Step 2 and exits cleanly without touching any files or
 minting a prompt ID.
 

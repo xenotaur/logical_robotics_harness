@@ -820,7 +820,8 @@ class TestRequestCli(unittest.TestCase):
         self.assertEqual(captured.stderr.getvalue(), "")
         self.assertEqual(
             captured.stdout.getvalue(),
-            "Nothing to resolve: no unresolved review threads found for octo/repo#7\n",
+            "Nothing to resolve: no unresolved review threads or top-level "
+            "PR comments found for octo/repo#7\n",
         )
 
     def test_review_response_force_prints_full_prompt_with_no_unresolved_threads(

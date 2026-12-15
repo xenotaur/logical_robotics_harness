@@ -830,7 +830,8 @@ class TestReviewResponseTemplate(unittest.TestCase):
 
         self.assertEqual(
             rendered,
-            "Nothing to resolve: no unresolved review threads found for octo/repo#7",
+            "Nothing to resolve: no unresolved review threads or top-level "
+            "PR comments found for octo/repo#7",
         )
 
     def test_review_response_force_renders_prompt_when_no_unresolved_threads(
@@ -1097,7 +1098,8 @@ class TestReviewResponseTemplate(unittest.TestCase):
         # must not silently short-circuit to "Nothing to resolve".
         self.assertNotEqual(
             rendered,
-            "Nothing to resolve: no unresolved review threads found for octo/repo#7",
+            "Nothing to resolve: no unresolved review threads or top-level "
+            "PR comments found for octo/repo#7",
         )
         self.assertIn("This still needs a null check before dereferencing.", rendered)
         self.assertIn("author: chatgpt-codex-connector", rendered)
@@ -1184,7 +1186,8 @@ class TestReviewResponseTemplate(unittest.TestCase):
 
         self.assertEqual(
             rendered,
-            "Nothing to resolve: no unresolved review threads found for octo/repo#7",
+            "Nothing to resolve: no unresolved review threads or top-level "
+            "PR comments found for octo/repo#7",
         )
 
 

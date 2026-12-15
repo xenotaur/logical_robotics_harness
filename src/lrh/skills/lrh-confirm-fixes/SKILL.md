@@ -191,7 +191,11 @@ silently skip from Step 2 to Step 8. Mint the Step 3 prompt ID, then present a
 short gate before continuing through Steps 6 and 7:
 
 - PR URL and the current `HEAD` SHA
-- Step 2.1 result (`Nothing to resolve:` or comment summary)
+- Step 2.1 result (`Nothing to resolve:` or comment summary). If it includes
+  top-level PR comments, classify each first, per Step 3's "Top-level PR
+  comments" paragraph, and show the classification here; an actionable one
+  means this is not a routine empty batch, so the autopilot check below does
+  not apply
 - Provisional CI status from Step 2.3
 - Confirmation that no unresolved GitHub review threads remain by the
   `isResolved == false` authoritative list
@@ -243,6 +247,17 @@ For each unresolved thread, read its comment against the current `HEAD` diff
 | Ambiguous | Diff does not let this pass decide → surface; do not resolve |
 | Problematic resolution | Fix present but wrong/incomplete/introduces a new issue → surface as a finding |
 | Problematic comment | Reviewer's comment is wrong or conflicts with a documented design decision → surface with skip-rationale |
+
+**Top-level PR comments.** The Step 2.1 comment data can also include plain PR
+comments under a "Top-level PR comments" heading. They have no thread and no
+resolved state, so Step 2.2 never lists them. Classify each against the
+current `HEAD` with the same taxonomy, and read it as a possible status
+message, your own earlier reply, or an already-handled item before treating it
+as a finding. One that needs action is a non-thread finding: handle it as
+Step 8 describes (reply with `gh pr comment`, not `resolveReviewThread`). One
+the diff already satisfies, or a status message, needs nothing: there is no
+thread to resolve, so just record it. A clean-pass comment is a review signal,
+not a finding.
 
 **Never classify a thread as Clear-satisfied unless the diff plainly
 resolves it.** When uncertain, use Ambiguous — the guardrail is to be honest

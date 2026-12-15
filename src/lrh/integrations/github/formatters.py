@@ -134,6 +134,25 @@ def format_threads_review(
 _CODEX_SUMMARY_MARKER = "<!-- codex-pull-request-review-summary -->"
 # A comment that only asks a bot to review carries nothing to triage.
 _REVIEW_COMMAND_RE = re.compile(r"@(codex|copilot)\s+(security\s+)?review", re.I)
+# Fixed-form task commands sent to the Copilot coding agent from the PR page.
+_COPILOT_TASK_RE = re.compile(
+    r"@copilot\s+(resolve the merge conflicts in this pull request"
+    r"|apply changes based on the comments in \[this thread\]\(\S+\))",
+    re.I,
+)
+# Status comments from other bots that never carry a review finding. Matching
+# on the opening text, not the author, keeps a human quoting one visible.
+_NOISE_PREFIXES = (
+    "👋 Jules, reporting for duty!",
+    "You have reached your Codex usage limits",
+    "To use Codex here,",
+)
+# Copilot's short reply to the merge-conflict command is status. Its replies to
+# `@copilot review` and to free-form requests are review verdicts or outcome
+# reports and can carry a real defect, so they stay visible; the length cap
+# keeps a long reply under that same quoted command visible too.
+_COPILOT_CONFLICT_REPLY = "> @copilot resolve the merge conflicts in this pull request"
+_COPILOT_CONFLICT_REPLY_MAX_CHARS = 400
 
 _ISSUE_COMMENTS_HEADING = """
 ## Top-level PR comments
@@ -147,9 +166,17 @@ third-party input note above applies to them too."""
 def _is_actionable(comment: dict[str, object]) -> bool:
     body = comment.get("body")
     text = body.strip() if isinstance(body, str) else ""
-    if text.startswith(_CODEX_SUMMARY_MARKER):
+    # A Codex summary reporting a failed review is dropped with the rest: it is
+    # not a finding to fix, and whether a reviewer actually ran is judged by the
+    # REVIEW-LANDED check, not by this command's "Nothing to resolve".
+    if text.startswith(_CODEX_SUMMARY_MARKER) or text.startswith(_NOISE_PREFIXES):
         return False
-    return not _REVIEW_COMMAND_RE.fullmatch(text)
+    if (
+        text.startswith(_COPILOT_CONFLICT_REPLY)
+        and len(text) <= _COPILOT_CONFLICT_REPLY_MAX_CHARS
+    ):
+        return False
+    return not (_REVIEW_COMMAND_RE.fullmatch(text) or _COPILOT_TASK_RE.fullmatch(text))
 
 
 def _collect_issue_comments(data: object) -> list[dict[str, object]]:

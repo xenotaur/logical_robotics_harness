@@ -434,7 +434,7 @@ Behavior:
 
 - Prepends a fixed repair preamble and separator line.
 - Appends unresolved review threads in `lrh github unresolved` review format (including PR header and unresolved thread records).
-- Appends top-level PR comments under their own heading, leaving out the hosted Codex summary comment and bare `@codex`/`@copilot` review commands.
+- Appends top-level PR comments under their own heading, leaving out bot status comments (the hosted Codex summary, greetings, usage notices), bare `@codex`/`@copilot` review commands and Copilot's short merge-conflict replies.
 
 Example:
 

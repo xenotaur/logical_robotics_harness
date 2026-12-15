@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_20_40_05_ADOPT_EXPORT_MANIFEST_TAXONOMY_CONFIRM
 prompt_id: PROMPT(AD_HOC:ADOPT_EXPORT_MANIFEST_TAXONOMY_CONFIRM)[2026-12-14T20:40:05+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/927
-commit:
+commit: a795b60136f27677cbc39c952624e7c0ade5dfbf
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/927
 session_transcript: claude-app:fc298588-4176-48c4-97a3-fc1feb7c9d07

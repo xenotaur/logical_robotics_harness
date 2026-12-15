@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #941: report steps ask about open prerequisites (unmerged PR, blocked or open decision, unresolved depends_on) before offering the next task; canonical rule in _shared/lifecycle-chain.md, inline at seven skills'
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-LRH-NEXT-STEP-REPORTING
 title: Decide and implement a fix for agents offering downstream implementation while a prerequisite is still open
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

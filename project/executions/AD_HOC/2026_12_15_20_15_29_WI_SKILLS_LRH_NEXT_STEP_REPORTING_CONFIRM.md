@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_20_15_29_WI_SKILLS_LRH_NEXT_STEP_REPORTING_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_LRH_NEXT_STEP_REPORTING_CONFIRM)[2026-12-15T20:15:29+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_15_20_10_29_WI_SKILLS_LRH_NEXT_STEP_REPORTING
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/941
-commit:
+commit: b36868cb15b7a52d36f6df93f4344cd0a6ce46b8
 created_at: 2026-12-15T20:15:29+00:00
 agent: claude-code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/941

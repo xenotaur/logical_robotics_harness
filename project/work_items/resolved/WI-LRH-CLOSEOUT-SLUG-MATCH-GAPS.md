@@ -27,7 +27,7 @@ forbidden_actions:
   - edit_gate_definition_region
 acceptance:
   - "Step 2's Prior run under this slug classifies every landed or in_progress match the slug check lists on exit 0 as well as exit 1, not only the newest; an older source=local landed or in_progress match is shown to the user as a possible record for this PR, a planned or unrecognized match anywhere in the list stops the run for reconciliation on exit 0 as on exit 1, and the newest terminal match still becomes rerun_of"
-  - "A landed or in_progress match with source=PR#N whose remote pr: is blank or missing is shown to the user with its PR number as possibly this PR's record (for example a pending closeout PR), and is never treated as other work or silently skipped"
+  - "A landed or in_progress match with source=PR#N whose remote pr: is blank or missing is shown to the user with its PR number as possibly this PR's record (for example a pending closeout PR), and is never treated as other work before the user says it is not this PR's, nor silently skipped"
   - "The instruction to update the checkout when git merge-base --is-ancestor fails names the commands to run (fetch, then move to the latest origin/main) in SKILL.md and closeout-workflow.md"
   - "Step 2 says whether stopping on any planned or unrecognized match, not only the newest, is intentionally stricter than check-execution's own blocking rule"
   - "SKILL.md Steps 2 and 5 and closeout-workflow.md's Commands list state the same rules"

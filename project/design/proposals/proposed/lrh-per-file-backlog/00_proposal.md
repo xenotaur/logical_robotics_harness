@@ -231,23 +231,30 @@ entry's body. Today's `**Related:**` fields mix the two: of 189 values in
 LRH's `project/design/backlog.md` (as of 2026-12-14), 81 are annotated prose
 (for example `` `src/lrh/skills/lrh-land/SKILL.md` (Step 4/Step 5) ``) and
 many PR references carry notes ("harness PR #441 (round 6, Codex)", `:241`),
-so no ordering of shapes can classify them as written. Items are read by
-shape, first match wins:
+so no ordering of shapes can classify them as written.
 
-1. **URL** — has a scheme (`https://...`).
-2. **Slash command** — starts with `/` (repository paths are repo-relative
-   and never start with `/`), for example `/lrh-work-remains`.
-3. **Pull request** — `PR #<n>` for this repository, or
+An item is bare when it contains no `;` and no whitespace, apart from the
+single space in `PR #<n>`. That one check rejects both an annotation
+(`a/b.py (Step 4)`) and several references joined into one item
+(`a.py; b.py`); neither is classified further. A bare item is then read by
+shape, first match wins, and each shape must match the whole item, not a
+prefix of it:
+
+1. **URL** — a scheme followed by `://` (`https://...`).
+2. **Slash command** — `/` followed by a lowercase-kebab name, for example
+   `/lrh-work-remains` (repository paths are repo-relative and never start
+   with `/`).
+3. **Pull request** — exactly `PR #<n>` for this repository, or
    `<owner>/<repo>#<n>` for another.
-4. **Repository path** — contains `/`; root-level files are written with a
-   `./` prefix (`./README.md`). A path may end in `:<line>` or
-   `:<start>-<end>`.
+4. **Repository path** — contains `/`, optionally ending in `:<line>` or
+   `:<start>-<end>`; root-level files are written with a `./` prefix
+   (`./README.md`). A path containing whitespace cannot be referenced.
 5. **LRH artifact ID** — uppercase segments joined by hyphens, such as
    `WI-...`, `WS-...`, `PROP-...`, `DEC-...`, `FOCUS-...`, `ROADMAP-...`, or
    `EV-...`.
 6. **Backlog entry ID** — lowercase-kebab (Decision 3).
-7. **Unrecognized** — anything else; kept, but `lrh validate` warns
-   (Decision 7).
+7. **Unrecognized** — any item that is not bare or matches no shape above;
+   kept, but `lrh validate` warns (Decision 7).
 
 `lrh validate` checks only the shape, not that a reference resolves.
 
@@ -309,8 +316,9 @@ enumerated set; `status`/bucket agreement (warning, as for proposals);
 `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
 `revisit_when` non-empty when `status` is `deferred`; `closed`, when
 present, parses as a date; `(kind, subject)` unique among open entries when
-both are set; each `related:` item matches a Decision 4 shape (warning, not
-error, so an unrecognized value is flagged without blocking). These checks
+both are set; each `related:` item is bare and matches a Decision 4 shape
+(warning, not error, so an annotated, combined, or unrecognized value is
+flagged without blocking). These checks
 apply from the first phase, because agents create entry files directly until
 the write side exists (Decision 8). Bodies are not validated. This makes
 backlog entries a lightly formal LRH artifact, a change from today's

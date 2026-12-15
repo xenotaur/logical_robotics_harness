@@ -35,7 +35,7 @@ acceptance:
   - "lrh backlog list filters by --status, --kind and --priority, shows only open entries unless --status or --all says otherwise, and prints text, table and JSON"
   - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search, and also searches non-stub legacy backlog files, labelling those matches legacy"
   - "lrh validate warns about any tracked *backlog*.md outside project/backlog/ that is not a type: backlog_pointer stub"
-  - "The schema reference documents the Decision 4 related: shapes, and lrh validate warns on any related: item that matches none of them"
+  - "The schema reference documents the Decision 4 related: rule, and lrh validate warns on any related: item that is not bare or matches none of its shapes"
   - "lrh validate reports 0 errors and scripts/test passes"
 required_evidence:
   - manual_review
@@ -119,12 +119,14 @@ it.
    (`type: backlog_pointer`; Decision 9). Link it from
    `docs/reference/schemas/README.md`.
 2. Document Decision 4's `related:` rule in that reference: one bare
-   reference per item, read by shape with the first match winning (URL,
-   slash command, pull request, repository path with optional `:<line>`
-   suffix, LRH artifact ID, backlog entry ID), and anything else
-   unrecognized. Implement the shape classifier once, for the validator to
-   use. `lrh validate` does not resolve `related:` values, and
-   `list`/`search` treat them as opaque strings.
+   reference per item (no `;` and no whitespace apart from the space in
+   `PR #<n>`), read by shape with the first match winning and each shape
+   matching the whole item (URL, slash command, pull request, repository
+   path with optional `:<line>` suffix, LRH artifact ID, backlog entry ID),
+   and anything not bare or unmatched unrecognized. Implement the bare check
+   and shape classifier once, for the validator to use. `lrh validate` does
+   not resolve `related:` values, and `list`/`search` treat them as opaque
+   strings.
 3. Add backlog checks to `src/lrh/control/validator.py`, run only when
    `project/backlog/` exists, implementing every Decision 7 rule: `id`
    present, lowercase-kebab and equal to the filename stem; `id` unique across
@@ -133,10 +135,10 @@ it.
    warning; `noted` parses as a date; `promoted_to` set when `status` is
    `promoted`; `revisit_when` non-empty when `status` is `deferred`;
    `closed`, when present, parses as a date; `(kind, subject)` unique among
-   open entries when both are set; each `related:` item matches a Decision 4
-   shape (warning). Also warn about any tracked `*backlog*.md` outside
-   `project/backlog/` that is not a `type: backlog_pointer` stub. Bodies are
-   not validated.
+   open entries when both are set; each `related:` item is bare and matches
+   a Decision 4 shape (warning). Also warn about any tracked `*backlog*.md`
+   outside `project/backlog/` that is not a `type: backlog_pointer` stub.
+   Bodies are not validated.
 4. Implement `src/lrh/backlog_workflow.py` with `list` (filters `--status`,
    `--kind`, `--priority`, `--all`; `--format text|table|json`; shows only
    `open` entries by default, per Decision 6) and `search` (deterministic,
@@ -185,8 +187,9 @@ it.
 - `lrh validate` warns about any tracked `*backlog*.md` outside
   `project/backlog/` that is not a `type: backlog_pointer` stub.
 - `docs/reference/schemas/backlog-entry.md` documents Decision 4's
-  `related:` shapes, and `lrh validate` warns on a `related:` item that
-  matches none of them, with a test for each shape.
+  `related:` rule, and `lrh validate` warns on a `related:` item that is not
+  bare or matches none of its shapes, with a test for each shape, an
+  annotated item, a `;`-joined item, and a path with a trailing note.
 - `lrh validate` reports 0 errors and `scripts/test` passes.
 
 ## Validation
@@ -205,8 +208,9 @@ it.
   guard keeps repositories without `project/backlog/` unaffected, and needs
   its own test.
 - The `related:` classifier is easy to get subtly wrong at the shape
-  boundaries (`PR #<n>` versus `<owner>/<repo>#<n>` versus a path); test each
-  shape and the unrecognized case.
+  boundaries (`PR #<n>` versus `<owner>/<repo>#<n>` versus a path) and in
+  matching a prefix instead of the whole item; test each shape, the bare
+  check, and the unrecognized case.
 - Scope creep toward the write side or migration; both are later items.
 
 ## Related Workstream and Designs

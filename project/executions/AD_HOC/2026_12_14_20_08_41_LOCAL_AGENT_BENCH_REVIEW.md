@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_20_08_41_LOCAL_AGENT_BENCH_REVIEW
 prompt_id: PROMPT(AD_HOC:LOCAL_AGENT_BENCH_REVIEW)[2026-12-14T20:08:24+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_14_19_56_33_LOCAL_AGENT_BENCH_REVIEW
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/837
-commit:
+commit: fa2652089dd76b65312f1b2e85835ce1e6b93d72
 created_at: 2026-12-14T20:08:41+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/837

@@ -2,14 +2,14 @@
 execution_id: 2026_10_12_23_25_10_LOCAL_AGENT_BENCH
 prompt_id: PROMPT(AD_HOC:LOCAL_AGENT_BENCH)[2026-10-12T23:04:20+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/837
-commit:
+commit: fa2652089dd76b65312f1b2e85835ce1e6b93d72
 created_at: 2026-10-12T23:25:10+00:00
 agent: claude_app
 instruction_source: project/design/proposals/proposed/local-agent-bench/00_proposal.md
-session_transcript: pending
+session_transcript: claude-app:e29882f8-2da8-4e83-a1d9-2f5c9a5618ea
 ---
 
 # Summary

@@ -23,8 +23,8 @@ recommended_phase: scaffold
 is real and observed: `tutorials/`, `how-to/`, `reference/`, `explanations/`, and
 `conversations/` all exist, each carries a navigation README with explicit
 "what belongs here / what does not" placement rules, and migrated pages left
-compatibility stubs rather than breaking links. A scan of all 89 Markdown files
-checked 370 internal link targets and found **zero** broken.
+compatibility stubs rather than breaking links. A scan of all 90 Markdown files
+checked 372 internal link targets and found **zero** broken.
 
 The audit → organize loop is also demonstrably working. The prior audit in this
 directory, `AUDIT-DOCS-2026-08-21`, was scoped narrowly to the `lrh memory` CLI
@@ -38,7 +38,7 @@ Claude Code skills under `src/lrh/skills/`, and they are the primary way
 practitioners operate this repository. One reference page,
 `docs/reference/export-and-session-id-skills.md`, already covers 11 of them
 properly — the export and session-ID families plus their deprecated stubs. The
-remaining **21 skills have no reference page**, and **8 are named nowhere in
+remaining **21 skills have no reference page**, and **7 are named nowhere in
 `docs/` at all**. A practitioner asking "which skill lands a PR, and may an agent
 invoke it unprompted?" has no page to open.
 
@@ -61,7 +61,7 @@ documentation files were also inspected regardless of the scope argument.
 | Root | Path | Inspected |
 | --- | --- | --- |
 | Repository root | `.` | yes |
-| Docs root | `docs/` | yes — 81 Markdown files, full walk |
+| Docs root | `docs/` | yes — 82 Markdown files, full walk |
 | Control root | `project/` | yes — classified Meta; searched for planned docs work |
 | Package root | `src/lrh/` | yes — package READMEs and the skills corpus |
 | Skills corpus | `src/lrh/skills/` | yes — 33 directories, all `SKILL.md` frontmatter parsed |
@@ -75,23 +75,29 @@ no evidence the project intends to ship either).
 Alternative docs directories checked and absent: `doc/`, `documentation/`,
 `wiki/`, `pages/`, `examples/`, `notebooks/`, `demos/`, top-level `tutorials/`.
 
-CLI surface enumerated via `lrh --help`: 28 top-level subcommands.
+CLI surface enumerated via `lrh --help`: 29 top-level subcommands.
 
 All findings in this artifact were verified against `origin/main` at commit
-`f0fdd85a`, the base of the pull request that adds it.
+`29334da9`. The pull request that adds this artifact is based on the earlier
+commit `f0fdd85a`; the counts below were refreshed to `29334da9` after review
+showed that `main` had moved twice during the review period, adding
+`docs/reference/cli/check-id.md` and the top-level `lrh proposals` subcommand.
+Every count here is a measurement of one commit, not a standing fact: a consumer
+acting on N1, N5, or N6 should re-derive them at its own base rather than trust
+these figures, which go stale on the next merge to `main`.
 
 ## Current documentation inventory
 
-**Totals:** 89 Markdown files scanned — 81 under `docs/`, 8 top-level.
+**Totals:** 90 Markdown files scanned — 82 under `docs/`, 8 top-level.
 
-`docs/` breaks down as 69 content pages, 9 navigation READMEs, and 3
+`docs/` breaks down as 70 content pages, 9 navigation READMEs, and 3
 compatibility stubs.
 
 | Section | Files | Content pages |
 | --- | --- | --- |
 | `docs/tutorials/` | 4 | 3 |
 | `docs/how-to/` | 24 | 22 |
-| `docs/reference/` | 30 | 27 |
+| `docs/reference/` | 31 | 28 |
 | `docs/explanations/` | 11 | 10 |
 | `docs/conversations/` | 8 | 7 |
 | `docs/` root (README + 3 stubs) | 4 | 0 |
@@ -126,9 +132,9 @@ guidance in `documentation-structure.md`, and are not a finding.
 
 ### `docs/reference/` — 27
 
-CLI (20 pages): `agent-skills.md`, `chain-defaults.md`, `conversation.md`,
-`dependency-map.md`, `doctor.md`, `memory.md`, `meta.md`, `pii.md`,
-`pr-brief.md`, `request.md`, `secrets.md`, `serve.md`, `sessions.md`,
+CLI (21 pages): `agent-skills.md`, `chain-defaults.md`, `check-id.md`,
+`conversation.md`, `dependency-map.md`, `doctor.md`, `memory.md`, `meta.md`,
+`pii.md`, `pr-brief.md`, `request.md`, `secrets.md`, `serve.md`, `sessions.md`,
 `skills.md`, `snapshot.md`, `steward.md`, `survey.md`, `validate.md`,
 `vcs.md`, `work-items.md`.
 
@@ -195,11 +201,11 @@ Invocation tier, read mechanically from `SKILL.md` frontmatter. The partition is
 
 `argument-hint:` is present on every skill except `lrh-work-remains`.
 
-**CLI surface — 28 top-level subcommands.** 19 have a top-level reference page.
-`doctor.md` documents `lrh project doctor`, a nested subcommand, so it is
-correctly placed but does not cover a top-level command. Undocumented (9):
-`confirm-fixes`, `design`, `github`, `match`, `project`, `prompt`, `search`,
-`version`, `workstreams`.
+**CLI surface — 29 top-level subcommands.** 19 have a top-level reference page.
+`doctor.md` documents `lrh project doctor` and `check-id.md` documents the
+nested `check-id` subcommands, so both are correctly placed but neither covers a
+top-level command. Undocumented (10): `confirm-fixes`, `design`, `github`,
+`match`, `project`, `prompt`, `proposals`, `search`, `version`, `workstreams`.
 
 ## Diátaxis classification
 
@@ -207,7 +213,7 @@ correctly placed but does not cover a top-level command. Undocumented (9):
 | --- | --- | --- |
 | Tutorial | 3 | all of `docs/tutorials/` |
 | How-to | 28 | 22 in `docs/how-to/` + 6 of 7 in `docs/conversations/` |
-| Reference | 27 | all of `docs/reference/` content pages |
+| Reference | 28 | all of `docs/reference/` content pages |
 | Explanation | 11 | 10 in `docs/explanations/` + `conversation-capture-options.md` |
 | Mixed | 3 | `conversation-capture-options.md`, `README.md`, `CONTRIBUTING.md` |
 | Meta | 18 | 9 READMEs, 3 stubs, 6 top-level files |
@@ -287,10 +293,13 @@ lrh-review-response lrh-self-review     lrh-work-item       lrh-work-remains
 lrh-workstream
 ```
 
-Of those, **8 are named nowhere in `docs/`**: `lrh-create-skill`,
+Of those, **7 are named nowhere in `docs/`**: `lrh-create-skill`,
 `lrh-doc-audit`, `lrh-doc-organize`, `lrh-doc-work`, `lrh-pr-triage`,
-`lrh-readiness`, `lrh-review-response`, `lrh-workstream`. The rest appear only
+`lrh-readiness`, `lrh-review-response`. The rest appear only
 incidentally, as examples inside backend-setup or conversation-capture guides.
+`lrh-workstream` was an eighth until `docs/reference/cli/check-id.md` landed on
+`main` and named it in passing — an incidental mention, not a reference page, so
+it moves out of this list without reducing the 21-skill gap above.
 
 The three nearest pages do not close the gap:
 
@@ -351,28 +360,32 @@ and is itself linked from `docs/README.md`.
 The reverse of N3. The guide is listed in `docs/README.md` but absent from its own
 section index, so a reader entering through `how-to/README.md` cannot find it.
 
-### N5 — `docs/README.md`'s CLI index lists 9 of 20 pages
+### N5 — `docs/README.md`'s CLI index lists 9 of 21 pages
 
 It lists `conversation`, `memory`, `meta`, `request`, `serve`, `snapshot`,
-`survey`, `validate`, `work-items`. Missing: `agent-skills`, `chain-defaults`,
-`dependency-map`, `doctor`, `pii`, `pr-brief`, `secrets`, `sessions`, `skills`,
-`steward`, `vcs`. By contrast `docs/reference/cli/README.md` indexes all 20
+`survey`, `validate`, `work-items`. Missing (12): `agent-skills`,
+`chain-defaults`, `check-id`, `dependency-map`, `doctor`, `pii`, `pr-brief`,
+`secrets`, `sessions`, `skills`, `steward`, `vcs`. By contrast
+`docs/reference/cli/README.md` indexes all 21
 exactly — verified by set comparison against the directory. The landing page, not
 the subsection index, is what has fallen behind.
 
-### N6 — Nine CLI subcommands have no reference page
+### N6 — Ten CLI subcommands have no reference page
 
-`confirm-fixes`, `design`, `github`, `match`, `project`, `prompt`, `search`,
-`version`, `workstreams`.
+`confirm-fixes`, `design`, `github`, `match`, `project`, `prompt`, `proposals`,
+`search`, `version`, `workstreams`.
 
 `docs/README.md` honestly acknowledges three — "Prompt workflow commands
 (`lrh prompt`, `lrh match`, `lrh search`) are currently documented in
 [Prompt workflow] and [PROMPTS.md]" — which is a pointer, not a gap. `version` is
 trivial. The substantive gaps are **`project`, `workstreams`, `design`,
-`github`, `confirm-fixes`**. `lrh project` is the bootstrap entry point (and
-already has a page for its nested `doctor` subcommand but none for itself), and
-`workstreams` / `design` maintain artifact types that `docs/explanations/`
-discusses conceptually with no command-level counterpart.
+`proposals`, `github`, `confirm-fixes`**. `lrh project` is the bootstrap entry
+point (and already has a page for its nested `doctor` subcommand but none for
+itself), and `workstreams` / `design` / `proposals` maintain artifact types that
+`docs/explanations/` discusses conceptually with no command-level counterpart.
+`proposals` is the newest of these, added to `main` during this artifact's own
+review period, which is why a consumer must re-derive this list rather than
+treat it as fixed.
 
 ### N7 — `agent-skills-config.md` is listed as a peer of its own section index
 
@@ -413,13 +426,13 @@ claim remains in that artifact's own text; it is correctly still
 
 **Zero broken internal links.**
 
-All 89 Markdown files were scanned. Every `[text](path)` target was extracted,
+All 90 Markdown files were scanned. Every `[text](path)` target was extracted,
 `http://` / `https://` / `mailto:` and pure `#fragment` targets were skipped,
 `#section` suffixes were stripped, and each remaining path was resolved relative
 to the containing file's directory:
 
 ```text
-files=89 link_targets_checked=370 broken=0
+files=90 link_targets_checked=372 broken=0
 ```
 
 The three compatibility stubs resolve to their canonical targets. Deep relative

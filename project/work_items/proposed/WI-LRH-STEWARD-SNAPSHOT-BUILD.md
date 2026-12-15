@@ -44,7 +44,7 @@ forbidden_actions:
 acceptance:
   - "lrh steward snapshot build --sessions FILE --threads FILE [--evidence FILE] [--scan FILE] [--inbox FILE] [--judgments FILE] [--now TIME] [--run ID] [--steward-session ID] [--out FILE | --archive-root PATH] assembles a schema v1 snapshot, validates it with the D1 validator before writing anything, and exits 0 when it wrote a valid snapshot, 1 when an input or the assembled snapshot is invalid (nothing written), and 2 for a usage error, an unreadable or unparsable file, --out naming an input, a store that is missing or has no snapshots/ directory, an existing timestamped snapshot, or a write failure (on a handled failure no new snapshot file is left behind and latest.json is unchanged)"
   - "Thread assignment calls the D3 resolver on session facts derived from the session list and evidence; facts come only from the inputs, and lifecycle, triage, ask, parked, done, close_log_row, next_step, task_done, work_remains, verified, user_actions and ready_to_start come only from the judgments file; a judgment for a session not in the session list is an input error (exit 1); a session with no judgment is written as lifecycle working with triage untriaged, and a judgment that omits triage gets triage untriaged"
-  - "--archive-root PATH writes <archive-root>/claude/triage/snapshots/<YYYYMMDDTHHMMSSZ>.json, named from generated_at and published without replacing an existing file, then, while holding the store lock, replaces snapshots/latest.json atomically from its own temporary file unless the existing latest.json has a later generated_at (newer wins: the timestamped file is kept and a warning is printed), and refuses a store without a snapshots/ directory; --out writes one file atomically and replaces its target if it exists; with neither, the snapshot goes to stdout; output never contains NaN or Infinity"
+  - "--archive-root PATH writes <archive-root>/claude/triage/snapshots/<YYYYMMDDTHHMMSSZ>.json, named from generated_at and published without replacing an existing file, holding the store lock through both steps, then replaces snapshots/latest.json atomically from its own temporary file unless the existing latest.json has a later generated_at, compared as parsed datetimes (newer wins: the timestamped file is kept and a latest_newer warning is printed; an unreadable latest.json is replaced with a latest_unreadable warning), and refuses a store without a snapshots/ directory; --out writes one file atomically and replaces its target if it exists; with neither, the snapshot goes to stdout; output never contains NaN or Infinity"
   - "The session-list and judgments input formats, the field-by-field mapping from each input into the snapshot, and the subcommand are documented in docs/reference/schemas/steward-snapshot.md and docs/reference/cli/steward.md"
   - "Unit and CLI tests on synthetic fixtures cover every input's mapping, an unjudged session, a judgment for an unknown session (its own fixture file), a judgment without triage, merged work_items with AD_HOC records ignored, inbox IDs, every exit code, the --archive-root and --out writes, newer-wins on latest.json with separate files, and a build whose output lrh steward snapshot render writes to a temporary page (not --check, which stops after validation); scripts/test passes; lrh validate reports 0 errors"
 ---
@@ -238,7 +238,11 @@ sessions, rendering, publishing, and the digest skill.
         step such as `os.link`. If that name already exists (a rerun with
         the same `--now`, or two builds in one second), build exits 2.
      2. **Newer wins.** It reads the existing `snapshots/latest.json`'s
-        `generated_at`:
+        `generated_at`. Both that value and this build's `generated_at` are
+        parsed with `steward_snapshot.parse_timestamp` and compared as
+        timezone-aware datetimes, never as strings, because the schema
+        allows fractional seconds and `+HH:MM` offsets. Equal instants
+        count as not later:
         - If that is later than this build's `generated_at`, it leaves
           `latest.json` alone, keeps the timestamped file from step 1, and
           prints a `latest_newer` warning. It still exits 0.
@@ -247,9 +251,10 @@ sessions, rendering, publishing, and the digest skill.
           replaces `latest.json` with it. It never reuses the file linked in
           step 1, so the two names never share one file, and a later edit
           to `latest.json` can't change a timestamped snapshot.
-        - If `latest.json` is unreadable or has no valid `generated_at`, it
-          is treated as older and replaced, with a `latest_unreadable`
-          warning.
+        - If `latest.json` is unreadable, is not valid JSON, or its
+          `generated_at` is missing or `parse_timestamp` returns `None` for
+          it, it is treated as older and replaced, with a
+          `latest_unreadable` warning.
    - A write failure at any step (an unwritable folder, a full disk) exits
      2. On such a handled failure, the temporary files are removed, a
      timestamped file published in step 1 is removed if step 2 fails, and
@@ -289,7 +294,9 @@ sessions, rendering, publishing, and the digest skill.
      same `--now` refused with exit 2 and nothing changed.
    - Newer wins: a build whose `--now` is earlier than the existing
      `latest.json`'s `generated_at` keeps its timestamped file, leaves
-     `latest.json` unchanged and warns `latest_newer`. An unreadable
+     `latest.json` unchanged and warns `latest_newer`. One case compares
+     values that sort the other way as strings: different offsets
+     (`+05:00` against `Z`) and fractional seconds. An unreadable
      `latest.json` is replaced with a `latest_unreadable` warning. After a
      replace, `latest.json` and the timestamped file are separate files
      (different inodes).
@@ -337,20 +344,23 @@ sessions, rendering, publishing, and the digest skill.
   an input error. An unjudged session is written as `working`, `untriaged`,
   and a judgment without `triage` gets `untriaged`.
 - `--archive-root` publishes the timestamped file (named from
-  `generated_at`) without replacing an existing one. Then, holding the
-  store lock, it replaces `latest.json` from its own temporary file unless
-  the existing `latest.json` is newer (newer wins, with a `latest_newer`
-  warning). It refuses a store without `snapshots/`. A handled write
-  failure leaves no new snapshot file behind. `--out` writes one file
-  atomically and replaces its target, and stdout is the default. The
-  output never contains NaN or Infinity.
+  `generated_at`) without replacing an existing one, holding the store
+  lock through both steps. Then it replaces `latest.json` from its own
+  temporary file unless the existing `latest.json` is newer, comparing
+  parsed datetimes (newer wins, with a `latest_newer` warning). An
+  unreadable `latest.json` is replaced with a `latest_unreadable` warning.
+  It refuses a store without `snapshots/`. A handled write failure leaves
+  no new snapshot file behind. `--out` writes one file atomically and
+  replaces its target, and stdout is the default. The output never
+  contains NaN or Infinity.
 - The input formats, the mapping and the subcommand are documented in the
   schema and CLI references.
 - Tests on synthetic fixtures cover every mapping, an unjudged session, a
   judgment for an unknown session, a judgment without `triage`, merged
   `work_items` with AD_HOC records ignored, inbox IDs, every exit code,
-  both write modes, newer-wins on `latest.json`, and a real render to a temporary file. `scripts/test`
-  passes, and `lrh validate` reports 0 errors.
+  both write modes, newer-wins on `latest.json` (including mixed offsets
+  and fractional seconds), and a real render to a temporary file.
+  `scripts/test` passes, and `lrh validate` reports 0 errors.
 
 ## Validation
 

@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-SNAPSHOT-BUILD
 title: "lrh steward snapshot build: assemble a steward snapshot from session list, evidence, scan, inbox, judgments and threads"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #942: lrh steward snapshot build'
 owner: anthony
 contributors:
   - anthony

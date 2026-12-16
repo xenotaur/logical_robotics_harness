@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_20_00_24_WI_LRH_STEWARD_SCAN_GAPS
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_SCAN_GAPS)[2026-12-15T19:51:47+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/939
-commit:
+commit: ff1a8dddd7b99aee1838ed3eeeb5d8deb339c2b3
 created_at: 2026-12-15T20:00:24+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-SCAN-GAPS.md

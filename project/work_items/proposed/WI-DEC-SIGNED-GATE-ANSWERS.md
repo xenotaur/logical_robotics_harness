@@ -42,9 +42,9 @@ forbidden_actions:
 acceptance:
   - "project/memory/decisions/DEC-SIGNED-GATE-ANSWERS.md records that merge authorization is a live in-session reply or a verified signed answer under PROP-LRH-SIGNED-GATE-ANSWERS Decisions 4-6, and amends DEC-AGENT-EXECUTED-MERGE-GATE and DEC-DELIBERATE-CHAIN-INITIATION by reference"
   - "`lrh approval opt-in status|grant|revoke` stores the per-clone opt-in in git config --local, bound to the signer key fingerprint and the hash of the rule text; status reports valid, missing or stale; grant runs only on an explicit separate instruction and the skill text says so"
-  - "/lrh-land Step 6 publishes a question record when opt-in is valid and human-initiated-invocation evidence holds, still shows the summary in chat, and accepts a verified answer exactly as a typed reply: Step 6's reply classification applies, 'Merge only' never closes a workstream or adopts a proposal, and Step 7's material-divergence live ask stays; a model-initiated run never accepts one"
-  - "AGENTS.md's merge-authority section and lrh-land/SKILL.md:508-510 are updated to match, and the gate-definition edits land in one batch with a note that the maintainer re-grants skip consent once"
-  - "Tests cover opt-in status (valid, missing, stale key, stale rule text) and the Step 6 acceptance helper (it passes the hash of the plan Step 6 is presenting now and verifies in consuming mode; valid answer accepted once; each verify failure, including a stale plan, falls back to the live ask)"
+  - "/lrh-land Step 6 publishes a question record when opt-in is valid, human-initiated-invocation evidence holds and no Step 6 input is unsettled (for example a WI resolution text not yet stated; then the run stays live-only), still shows the summary in chat, and accepts a verified answer exactly as a typed reply: Step 6's reply classification applies, 'Merge only' never closes a workstream or adopts a proposal, and Step 7's material-divergence live ask stays; a model-initiated run never accepts one"
+  - "AGENTS.md's merge-authority section and lrh-land/SKILL.md:514-516 and _shared/lifecycle-chain.md:48 are updated to match, and this item's gate-definition edits land in one PR with a note that the maintainer re-grants skip consent afterwards (a second batch after WI-GATE-CONFIRM-RENDERING's, which this item depends on)"
+  - "Tests cover opt-in status (valid, missing, stale key, stale rule text) and the Step 6 acceptance helper (it passes the live repository, PR, gate, current head SHA from `gh pr view`, its own session id, and the hash of the plan Step 6 is presenting now, and verifies in consuming mode; valid answer accepted once; each verify failure, including a stale plan, falls back to the live ask)"
   - "lrh validate reports 0 errors and the test suite passes"
 required_evidence:
   - tests_pass
@@ -69,7 +69,7 @@ skip consent already requires (Decisions 5, 6, 7 and 10).
 
 ## Problem / Context
 
-Today `DEC-AGENT-EXECUTED-MERGE-GATE` and `lrh-land/SKILL.md:508-510` require a
+Today `DEC-AGENT-EXECUTED-MERGE-GATE` and `lrh-land/SKILL.md:514-516` (with `_shared/lifecycle-chain.md:48`) require a
 live in-session reply, and the desktop app marks relayed messages as not the
 user's. The 2026-12-13 acceptance test showed a session will act on a
 verified signed answer under a written project rule plus the maintainer's
@@ -77,8 +77,9 @@ opt-in, and refuses invalid ones. Decision 5 (settled 2026-12-15) chose a
 stored opt-in plus human-initiation evidence; it is per-clone and
 agent-writable, so the signature and root-owned anchor carry the authority.
 Gate-definition edits invalidate skip consent
-(`_shared/chain-defaults.md:198-203`); batch them with
-`WI-GATE-CONFIRM-RENDERING`'s edits where possible.
+(`_shared/chain-defaults.md:198-203`). This item's edits land in one PR,
+after `WI-GATE-CONFIRM-RENDERING`'s batch, so consent is re-granted twice
+across the workstream.
 
 ### Duplication search
 

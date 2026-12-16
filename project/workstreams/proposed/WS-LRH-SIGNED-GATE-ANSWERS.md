@@ -28,7 +28,7 @@ work_items:
   - WI-LRH-STEWARD-GATE-NUDGES
 exit_criteria:
   - "The phase-1 gate (/lrh-land Step 6, PROP-LRH-SIGNED-GATE-ANSWERS Decision 6) declares its valid replies, and in the Claude desktop app its next-step box buttons are exactly those replies"
-  - "lrh approval verify exists with tests covering a valid answer, a bad signature, an unknown signer, a wrong repository, PR, gate or head SHA, a changed plan hash, an expired answer and a replayed nonce, and every failure falls back to the live ask"
+  - "lrh approval verify exists with tests covering a valid answer, a bad signature, an unknown signer, a wrong namespace, a record that does not match the caller's live repository, PR, gate, head SHA or session id, a changed or stale plan hash, a reply that is not allowed, an expired answer and a replayed nonce; its default check mode never spends a nonce; and every failure falls back to the live ask"
   - "lrh approve lists pending question records, shows each record's question and full presented plan before signing, and signs only with a key that requires Touch ID or a security-key touch; the trust anchor setup is documented and root-owned"
   - "DEC-SIGNED-GATE-ANSWERS is recorded, AGENTS.md and /lrh-land Step 6 accept a verified signed answer only under the stored opt-in and human-initiated-invocation evidence, and a model-initiated run never does"
   - "At least one real PR has been merged and closed out through /lrh-land on a signed answer delivered by a steward nudge, and one deliberately invalid answer was refused, with both recorded in execution records"
@@ -92,8 +92,9 @@ Each step is useful on its own, and the live ask keeps working throughout.
 
 The proposal's open decisions were settled on 2026-12-15, and steps 2–6
 were filed the same day. Steps
-1 and 5 edit gate-definition text, which invalidates skip consent; land each
-batch of such edits together and re-grant consent once.
+1 and 5 edit gate-definition text, which invalidates skip consent. Step 5
+depends on step 1, so they are two batches: land each step's gate edits in one
+PR and re-grant consent after each.
 
 ## Exit Criteria
 

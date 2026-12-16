@@ -3,7 +3,7 @@ resolution: null
 blocked_reason: null
 blocked: false
 id: WI-GATE-QUESTION-RECORD
-title: "Gate question records: schema, canonical plan hash, and publishing from /lrh-land Step 6"
+title: "Gate question records: schema, canonical plan hash, and the publish command /lrh-land Step 6 will use"
 type: deliverable
 status: proposed
 owner: anthony
@@ -68,7 +68,7 @@ gate accept signed answers.
 
 `PROP-LRH-SIGNED-GATE-ANSWERS` Decision 1, as amended in PR #921 after
 Copilot review: a plan hash alone cannot stand in for `/lrh-land` Step 6's
-preview (`src/lrh/skills/lrh-land/SKILL.md:445-459`), so the record carries
+preview (`src/lrh/skills/lrh-land/SKILL.md:448-465`), so the record carries
 the plan itself. Records live in a user-level directory so one tool can scan
 across worktrees; they carry no authority, so agent-writable storage is
 acceptable. The steward snapshot's `ask` (`docs/reference/schemas/steward-snapshot.md`,

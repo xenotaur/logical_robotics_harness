@@ -826,6 +826,33 @@ def _escape_cell(value: str) -> str:
 def _find_table(lines: list[str], first_header: str) -> tuple[list[str], int] | None:
     """Header cells and the insertion index of the first matching table."""
 
+    found = _locate_table(lines, first_header)
+    if found is None:
+        return None
+    header, _, end = found
+    return header, end
+
+
+def read_table(text: str, first_header: str) -> tuple[list[str], list[list[str]]]:
+    """Header and data-row cells of the first table whose first column matches.
+
+    Finds the table exactly as ``inbox add`` does (the first column header,
+    ignoring case). Returns ``([], [])`` when there is no such table.
+    """
+
+    lines = text.splitlines()
+    found = _locate_table(lines, first_header)
+    if found is None:
+        return [], []
+    header, start, end = found
+    return header, [_split_cells(line) for line in lines[start:end]]
+
+
+def _locate_table(
+    lines: list[str], first_header: str
+) -> tuple[list[str], int, int] | None:
+    """Header cells, first data-row index and end index of the matching table."""
+
     for index in range(len(lines) - 1):
         line = lines[index]
         if not line.lstrip().startswith("|") or not _SEPARATOR_RE.match(
@@ -838,7 +865,7 @@ def _find_table(lines: list[str], first_header: str) -> tuple[list[str], int] | 
         end = index + 2
         while end < len(lines) and lines[end].lstrip().startswith("|"):
             end += 1
-        return header, end
+        return header, index + 2, end
     return None
 
 
@@ -862,6 +889,12 @@ def _append_row(
     row = "| " + " | ".join(cells) + " |"
     lines.insert(end, row + newline)
     return "".join(lines), row
+
+
+def column(header: list[str], prefix: str) -> int | None:
+    """Index of the first header cell starting with ``prefix`` (any case)."""
+
+    return _column(header, prefix)
 
 
 def _column(header: list[str], prefix: str) -> int | None:

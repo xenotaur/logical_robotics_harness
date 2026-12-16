@@ -1,0 +1,27 @@
+# Synthetic thread map for `lrh steward snapshot build` tests.
+threads:
+  - id: alpha
+    title: Alpha project
+    match:
+      repos: [example-org/alpha]
+  - id: alpha-tools
+    title: Alpha tooling
+    parent: alpha
+    match:
+      workstreams: [WS-EXAMPLE-TOOLS]
+  - id: alpha-tools-cli
+    title: Alpha CLI
+    parent: alpha-tools
+    match:
+      work_items: [WI-EXAMPLE-CLI]
+  - id: beta
+    title: Beta project
+    match:
+      repos: [example-org/beta]
+      work_items: [WI-EXAMPLE-SHARED]
+  - id: gamma
+    title: Gamma project
+    match:
+      work_items: [WI-EXAMPLE-SHARED]
+pins:
+  local_00000000-0000-4000-8000-000000000007: beta

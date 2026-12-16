@@ -6,8 +6,9 @@ live in the steward store (`<archive-root>/claude/triage/`), never in a
 repository. The design is `PROP-LRH-WORK-DASHBOARD`, Decisions 1–4.
 
 A snapshot is derived and recomputable; it is never a source of truth. The
-hand-run steward writes snapshots now; a later `lrh steward snapshot build`
-will write the same format.
+hand-run steward can write one by hand, and `lrh steward snapshot build`
+assembles one from the steward's input files (see
+[Snapshot build](#snapshot-build)).
 
 Check a file with:
 
@@ -238,7 +239,8 @@ The pilot's action batch maps onto the snapshot like this:
 ## Files
 
 - `snapshots/<UTC-timestamp>.json`, plus `snapshots/latest.json`, in the
-  steward store. `lrh steward init` creates `snapshots/`.
+  steward store. `lrh steward init` creates `snapshots/`, and
+  `lrh steward snapshot build --archive-root` writes both.
 - The work dashboard page is rendered from a snapshot by
   [`lrh steward snapshot render`](../cli/steward.md#snapshot-render); it is
   derived output, not part of the store's contract.
@@ -362,6 +364,144 @@ tried in order, and the **first rule that yields any candidate decides**:
 
 The resolved `thread` object has exactly the snapshot's `sessions[].thread`
 shape, so it can be copied into a snapshot as is.
+
+## Snapshot build
+
+`lrh steward snapshot build` writes a snapshot from the files the steward
+already has. See [`lrh steward`](../cli/steward.md#snapshot-build) for the
+options, writes and exit codes. Build reads only the files it is given: it
+makes no network, git or `gh` calls, so it never runs `evidence` or `scan`
+itself.
+
+Facts and judgments are kept apart. Facts come only from the session list,
+evidence, scan and inbox. Every judgment (`lifecycle`, `triage`, `ask`,
+`parked`, `done`, `close_log_row`, `next_step`, `task_done`, `work_remains`,
+`verified`, `user_actions` and `ready_to_start`) comes only from the
+judgments file. Build never turns a hard stop or a merged PR into a
+lifecycle.
+
+### Session list
+
+The session-list dump the steward skill writes from the app's session list.
+Each entry is a superset of a [session-facts](#session-facts) entry; unknown
+fields are ignored.
+
+```json
+{
+  "fetched_at": "2026-12-12T23:50:00Z",
+  "sessions": [
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000001",
+      "title": "Build the CLI parser",
+      "folder": "/work/alpha/.claude/worktrees/cli-parser",
+      "branch": "feat/cli-parser",
+      "repo": "example-org/alpha",
+      "app_state": "needs_input",
+      "sidebar_group": "Alpha work",
+      "last_activity_at": "2026-12-12T23:40:00Z",
+      "work_items": ["WI-EXAMPLE-CLI"]
+    }
+  ]
+}
+```
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `fetched_at` | yes | timestamp | When the list was read; becomes `app.list_sessions`'s `fetched_at`. |
+| `sessions` | yes | list | One entry per session, checked by the session-facts rules. |
+| `sessions[].folder` | no | string | The worktree folder; not copied into the snapshot. |
+| `sessions[].app_state` | no | string | The app's own state, copied raw. |
+| `sessions[].last_activity_at` | no | timestamp | The session's last activity. |
+| other fields | | | As in [Session facts](#session-facts). |
+
+### Judgments
+
+The steward writes one judgment per session it has judged:
+
+```json
+{
+  "sessions": {
+    "local_00000000-0000-4000-8000-000000000001": {
+      "lifecycle": "waiting_on_user",
+      "triage": "verified",
+      "ask": {"kind": "simple_yes", "gate": "merge", "question": "Merge it?", "ready_reply": "Yes, merge it."}
+    }
+  },
+  "user_actions": [],
+  "ready_to_start": []
+}
+```
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `sessions` | no | object | Judgments keyed by session id. Every key must be in the session list. |
+| `sessions[id].lifecycle` | yes | string | See [Lifecycle](#lifecycle). |
+| `sessions[id].triage` | no | string | Default `untriaged`. |
+| `sessions[id].ask`, `parked`, `done`, `work_remains`, `verified` | no | object | Copied as is; shapes as in [`sessions[]`](#sessions). |
+| `sessions[id].close_log_row`, `next_step` | no | string | Copied as is. |
+| `sessions[id].task_done` | no | boolean | Copied as is. |
+| `user_actions`, `ready_to_start` | no | list | Copied as is; `[]` when absent. |
+
+A session with no judgment is written as `lifecycle: working` with
+`triage: untriaged`. The dashboard keys on `untriaged`, so it is never read
+as a verified "working"; the build report gives the unjudged count.
+
+### Mapping
+
+| Snapshot field | Source |
+|---|---|
+| `schema`, `schema_version` | Always `lrh.steward.snapshot`, `1`. |
+| `generated_at` | `--now`, or the build time (UTC, whole seconds). |
+| `generator` | `{kind: lrh-steward, tool_version, run_id: --run, steward_session: --steward-session}`. |
+| `sources[]` | One per input read, in this order: `app.list_sessions` (the list's own `fetched_at`), then `lrh.steward.evidence`, `lrh.steward.scan`, `triage/inbox.md`, `judgments` and `threads.yaml`, which carry no timestamp of their own and get `generated_at`. That overstates their freshness, so the digest should run evidence, scan and build together. |
+| `threads[]` | `id`, `title` and `parent` of each thread in `threads.yaml`; match rules are not copied. |
+| `sessions[].session_id`, `title`, `app_state`, `sidebar_group`, `last_activity_at`, `repo`, `branch` | The session list. |
+| `sessions[].repo` | Otherwise evidence `repository.name`. |
+| `sessions[].last_activity_at` | Otherwise scan `last_activity_at`. |
+| `sessions[].work_items` | The list's `work_items`, then the work item ids from evidence's matched execution-record paths (`project/executions/<WI-id>/...`; `AD_HOC` and other buckets are ignored), without duplicates. |
+| `sessions[].prs`, top-level `prs` | Only an evidence `pr` with `status: matched`. The key is `owner/repo#n` from its `url`; the entry is `{state, head_sha: head_oid, checked_at: generated_at}`. Sessions that saw one PR differently drop it (`pr_conflict`). |
+| `sessions[].hard_stops`, `review_flags` | Scan findings as `"<code>: <detail>"` (or `<code>` alone when there is no detail), only when the scan's `status` is `ok`. |
+| `sessions[].inbox` | IDs of open inbox rows whose `Source` or `Where` names the session. Only the ID is stored. |
+| `sessions[].thread` | [Thread resolution](#thread-resolution) on facts from the list and evidence (the merged `work_items` and `repo`). |
+| `sessions[].lifecycle`, `triage` and the judgment fields | The judgments file; defaults above. |
+| `user_actions`, `ready_to_start` | The judgments file, or `[]`. |
+| top-level `prs` | `{}` when no session has a matched PR. |
+
+The inbox is read as `lrh steward inbox add` reads it: the first table
+whose first column is `ID`, columns matched by case-insensitive header
+prefix (so "Item and evidence" is `item`). A row is open when its `Status`
+is `open`, ignoring case and outer spaces.
+
+### Build input errors and warnings
+
+Input errors stop the build (exit 1, nothing written). The session list is
+checked by the [session-facts](#session-facts-errors-and-resolve-warnings)
+rules and `threads.yaml` by its own; these are added:
+
+| Code | Kind | Rule |
+|---|---|---|
+| `missing_field` | error | The session list has no `fetched_at`, a judgment has no `lifecycle`, or an evidence or scan entry has no `session_id`. |
+| `timestamp` | error | The session list's `fetched_at` is not a timestamp. |
+| `wrong_type` | error | A session's `folder` or `app_state`, or a judgment field, has the wrong type; the judgments file is not an object (`null` included); an evidence or scan entry is not an object. |
+| `vocabulary` | error | A judgment's `lifecycle` or `triage` is outside its vocabulary. |
+| `unknown_session` | error | A judgment names a session that is not in the session list. |
+| `not_a_list` | error | An evidence or scan file is not a JSON list (for example the single object these commands print without `--input`, or `null`). |
+| `duplicate_session` | error | An evidence or scan file has two entries for one session. |
+| `unlisted_session` | warning | An evidence or scan entry names a session not in the list; it is ignored. |
+| `missing_evidence`, `missing_scan` | warning | A listed session has no evidence or scan entry. |
+| `evidence_status`, `scan_status` | warning | The entry's `folder_status` or `status` is not `ok`. |
+| `pr_url` | warning | A matched PR's `url` is not a GitHub pull-request URL; no `prs` entry. |
+| `pr_incomplete` | warning | A matched PR has no `state` or `head_oid`; no `prs` entry. |
+| `pr_conflict` | warning | Two sessions' evidence saw one PR with different `state` or `head_oid`. Neither is kept: the PR gets no `prs` entry and is left out of every session's `prs`. A judgment's `ask.locks` naming that PR then fails as `unknown_lock_pr` (exit 1), so a merge ask is never pinned to a head that may be stale. |
+| `inbox_no_table` | warning | The inbox has no table whose first column is `ID`. |
+| `inbox_no_status` | warning | The inbox table has no `Status` column, so no row is read as open. |
+| `inbox_no_id` | warning | An open inbox row has an empty `ID` cell. |
+| `inbox_unplaced` | warning | An open inbox row names no listed session. |
+| `stale_pin` | warning | `threads.yaml` pins a session that is not in the list. |
+| `latest_newer`, `latest_unreadable` | warning | From an `--archive-root` write; see [`lrh steward`](../cli/steward.md#snapshot-build). |
+
+Then the assembled snapshot is checked by the [snapshot rules](#snapshot-errors);
+an error there also exits 1 and writes nothing.
 
 ## Validation rules
 

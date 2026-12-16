@@ -193,6 +193,15 @@ focus registry before supporting several active foci. Status: `adopted` /
 `WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE`; focus-status semantics, the registry and
 the deferred decisions remain under `WS-LRH-FOCUS-MODEL`).
 
+[`adopted/lrh-per-file-backlog/`](adopted/lrh-per-file-backlog/)
+— Replaces single-file backlogs such as `project/design/backlog.md` with one
+Markdown file per entry under `project/backlog/{open,closed}/`, with minimal
+validated frontmatter (including a `deferred` status and quoted, shape-checked
+`related:` references), a stray-legacy-file check, and read-only
+`lrh backlog list|search` views first. Status: `adopted` / `not_started`
+(implementation tracked by `WS-PER-FILE-BACKLOG`, first item
+`WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`).
+
 [`adopted/lrh-pii-scan/`](adopted/lrh-pii-scan/)
 — Sets LRH's approach to detecting personally identifiable information and
 misplaced documents, as distinct from credential findings, and introduces `lrh
@@ -349,12 +358,6 @@ template to survey open work across git state, work-item hygiene, stale
 planning documents, and untracked audit follow-ups, composing existing audits
 and adding `lrh git audit` and `lrh audits list-followups`. Status: `proposed`
 / `not_started`.
-
-[`proposed/lrh-per-file-backlog/`](proposed/lrh-per-file-backlog/)
-— Proposes replacing single-file backlogs such as `project/design/backlog.md`
-with one Markdown file per entry under `project/backlog/{open,closed}/`, with
-minimal validated frontmatter and read-only `lrh backlog list|search` views
-first. Status: `proposed` / `not_started`.
 
 [`proposed/lrh-profiles/`](proposed/lrh-profiles/)
 — Proposes named, isolated LRH profiles: separate Meta config, state, and

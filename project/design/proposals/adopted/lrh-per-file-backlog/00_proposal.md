@@ -2,9 +2,9 @@
 id: PROP-LRH-PER-FILE-BACKLOG
 type: design_proposal
 title: "Per-File Backlog Entries — One Markdown File per Entry with Minimal Frontmatter"
-status: proposed
+status: adopted
 created_on: 2026-11-12
-updated_on: 2026-12-15
+updated_on: 2026-12-16
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -185,7 +185,10 @@ Options considered:
 renumbered.** Sequential numbering computed as "global max + 1" has already
 collided across concurrent sessions in LCATS (`backlog.md:178`), and
 Backlog.md needed cross-branch ID tracking for the same reason. LRH work
-items already use slug IDs.
+items already use slug IDs. A slug contains at least one letter, so every
+entry can be referenced from `related:` (Decision 4 reads a digits-only
+value as unrecognized), and should not be 7 to 40 hexadecimal characters
+with no hyphen (`deadbeef`), which `related:` would read as a commit.
 
 ### Decision 4: Frontmatter schema
 
@@ -216,6 +219,9 @@ already record, plus `revisit_when` (written as prose "Revisit if…" in LRH and
 Taurworks) and `promoted_to` (which makes promotion explicit). The schema is
 deliberately small so a backlog entry does not become a lightweight work item:
 there are no owners, dependencies, acceptance criteria, or required sections.
+An optional field set to `null`, an empty string, or an empty list counts as
+absent, so the example's `subject: null`, `promoted_to: null`, and
+`closed: null` are valid.
 
 `deferred` marks an entry someone triaged and chose to wait on, as distinct
 from an `open` entry nobody has assessed yet. Deferral is already common but
@@ -263,11 +269,14 @@ optional leading dot, as in `.github`, then dot-separated words, so `.`,
    references, and longer ones are unrecognized.
 3. **Pull request** — exactly `PR #<n>` for this repository, or
    `<seg>/<seg>#<n>` (`<owner>/<repo>#<n>`) for another.
-4. **Repository path** — `./<seg>` for a root-level file or directory, or
-   `<seg>(/<seg>)+` for anything deeper, optionally followed by `/` for a
-   directory or by `:<line>` or `:<start>-<end>` for a file. Paths are
-   repo-relative, so a path never starts with `/`, and a root-level name
-   always carries the `./` prefix (`./README.md`, `./docs/`). A `#anchor` is
+4. **Repository path** — `./<seg>(/<seg>)*` or `<seg>(/<seg>)+`,
+   optionally followed by `/` for a directory or by `:<line>` or
+   `:<start>-<end>` for a file. Paths are repo-relative, so a path never
+   starts with `/`; a root-level name always carries the `./` prefix
+   (`./README.md`, `./docs/`), and a deeper path may carry it
+   (`./src/lrh/cli/main.py`). A path in another repository cannot be told
+   apart from one in this repository, so it is written as a URL instead
+   (Decision 9). A `#anchor` is
    not part of the shape: heading anchors drift the same way heading text
    does (Decision 9), so a section is named in the body instead. A path
    containing whitespace or a character outside `<seg>` cannot be
@@ -347,24 +356,40 @@ nothing; the prior-art check does the same.
 ### Decision 7: Validation
 
 **Chosen: `lrh validate` checks backlog frontmatter only, and only when
-`project/backlog/` exists.** Checks: `id` present, lowercase-kebab (the
-Decision 3 slug syntax), and equal to the filename stem; `id` unique across
-both `open/` and `closed/`, so an entry's identity stays unambiguous when it
-moves between buckets; `title` present and non-empty; `status` in the
-enumerated set; `status`/bucket agreement (warning, as for proposals);
-`noted` parses as a date; `promoted_to` set when `status` is `promoted`;
-`revisit_when` non-empty when `status` is `deferred`; `closed`, when
-present, parses as a date; `closed` present for every entry in `closed/`
-(warning); `(kind, subject)` unique among entries whose `status` is `open`
-or `deferred`, when both are set; each `related:` item is a string, is bare,
-and matches a Decision 4 shape (warning, not error, so an unquoted,
-annotated, combined, or unrecognized value is flagged without blocking);
-and any `.md` file under `project/backlog/` that is not directly inside
-`open/` or `closed/` (warning, since it gets none of these checks). These checks
-apply from the first phase, because agents create entry files directly until
-the write side exists (Decision 8). Bodies are not validated. This makes
-backlog entries a lightly formal LRH artifact, a change from today's
-explicitly informal `backlog.md`.
+`project/backlog/` exists.** Each check is either an error or a warning.
+
+Errors (the entry is malformed or breaks a uniqueness rule):
+- `id` present, lowercase-kebab with at least one letter (Decision 3), and
+  equal to the filename stem;
+- `id` unique across both `open/` and `closed/`, so an entry's identity
+  stays unambiguous when it moves between buckets;
+- `title` present and non-empty;
+- `status` in the enumerated set;
+- `noted` parses as a date;
+- `promoted_to` set when `status` is `promoted`;
+- `revisit_when` non-empty when `status` is `deferred`;
+- `closed`, when set, parses as a date;
+- `(kind, subject)` unique among entries whose `status` is `open` or
+  `deferred`, when both are set (the dedupe key, Decision 5).
+
+Warnings (the entry is usable but something is likely wrong):
+- `status`/bucket disagreement, as for proposals;
+- an entry in `closed/` without `closed` set;
+- `priority`, when set, not one of `P0`, `P1`, `P2`, `P3`, so it would
+  silently fall out of `lrh backlog list --priority`;
+- an `id` of 7 to 40 hexadecimal characters with no hyphen (Decision 3);
+- a `related:` item that is not a string, not bare, or matches no
+  Decision 4 shape, so an unquoted, annotated, combined, or unrecognized
+  value is flagged without blocking;
+- any `.md` file under `project/backlog/` that is not directly inside
+  `open/` or `closed/`, since it gets none of these checks;
+- stray legacy backlog files (below).
+
+Optional fields set to `null`, `""`, or `[]` count as absent throughout.
+These checks apply from the first phase, because agents create entry files
+directly until the write side exists (Decision 8). Bodies are not
+validated. This makes backlog entries a lightly formal LRH artifact, a
+change from today's explicitly informal `backlog.md`.
 
 Once `project/backlog/` exists, `lrh validate` also warns about stray
 legacy backlog files. It looks only inside the project directory it is
@@ -382,8 +407,9 @@ A candidate is left alone if it is a pointer stub or is exempt. A pointer
 stub has frontmatter `type: backlog_pointer` and a body (everything after
 the frontmatter) that is prose only: at most one heading, which must be the
 first non-blank line and start with `# `; no other line starting with `#`;
-no table rows (lines starting `|`) or list items (lines starting `- `,
-`* `, or `<n>. `); and at most 20 non-blank lines in total. An agent
+no table rows or list items (lines that, after any leading whitespace,
+start with `|`, `- `, `* `, `+ `, or `<n>. `); and at most 20 non-blank
+lines in total. An agent
 appending to the legacy file out of habit leaves the frontmatter intact, so
 the body test is what catches it: a new entry brings a heading, a field
 list, or length, and a helper such as prosoc's that was not retargeted
@@ -426,8 +452,10 @@ name `project/backlog/`. Migration also rewrites `**Related:**` fields into
 Decision 4 references, each quoted: multi-reference values are split,
 backticks are stripped, notes move into the entry body, a pull request in this
 repository ("harness PR #441") becomes `"PR #441"` and one in another
-repository ("prosoc PR #148") becomes `"xenotaur/prosoc#148"`, root-level
-files and directories gain a `./` prefix, and cross-references to other
+repository ("prosoc PR #148") becomes `"xenotaur/prosoc#148"`, a file in
+another repository (`prosoc/packet/assemble.py`, `backlog.md:1342`) becomes
+its GitHub URL or moves into the body, root-level files and directories gain
+a `./` prefix, and cross-references to other
 entries by title become their backlog entry IDs. Already-resolved and obsolete
 entries migrate to `closed/` with the matching status and a `closed` date (the
 resolution date the entry records, or else the date of the commit that

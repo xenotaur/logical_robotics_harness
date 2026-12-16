@@ -20,6 +20,7 @@ related_design:
 depends_on: []
 blocked_by: []
 expected_actions:
+- "create_file"
 - "edit_file"
 - "run_tests"
 - "create_pr"
@@ -41,7 +42,7 @@ required_evidence:
 artifacts_expected:
 - "src/lrh/meta/profiles.py"
 - "tests/meta_tests/profiles_test.py"
-- "tests/meta_tests/fixtures/profile_layout.json"
+- "tests/fixtures/meta/profile_layout.json"
 ---
 
 # Add the lrh.meta.profiles resolver
@@ -92,7 +93,7 @@ The profiles root is `$XDG_CONFIG_HOME/lrh/profiles`, by default
    directory, filling profile-scoped defaults, and rejecting any path that
    resolves outside the profile directory.
 3. Describe the layout in the module docstring as a language-neutral contract,
-   and add `tests/meta_tests/fixtures/profile_layout.json`, which the Console's
+   and add `tests/fixtures/meta/profile_layout.json`, which the Console's
    Rust tests will read in the Console stage.
 4. Add unit tests, including invalid names (path separators, upper case, a
    trailing newline), a relative `XDG_CONFIG_HOME`, and a symlink escape.

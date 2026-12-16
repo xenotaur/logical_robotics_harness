@@ -1,0 +1,63 @@
+{
+  "description": "Profile layout contract shared by lrh.meta.profiles and, later, LRH Console's Rust tests. Paths use a root that does not exist, so no symlink changes them.",
+  "profiles": [
+    {
+      "case": "named profile under an absolute XDG_CONFIG_HOME",
+      "name": "work",
+      "environ": {"HOME": "/lrh-fixture/home", "XDG_CONFIG_HOME": "/lrh-fixture/config"},
+      "root": "/lrh-fixture/config/lrh/profiles/work",
+      "config_path": "/lrh-fixture/config/lrh/profiles/work/config.toml",
+      "state_dir": "/lrh-fixture/config/lrh/profiles/work/state",
+      "cache_dir": "/lrh-fixture/config/lrh/profiles/work/cache",
+      "templates_dir": "/lrh-fixture/config/lrh/profiles/work/templates"
+    },
+    {
+      "case": "named profile without XDG_CONFIG_HOME",
+      "name": "scratch-2",
+      "environ": {"HOME": "/lrh-fixture/home"},
+      "root": "/lrh-fixture/home/.config/lrh/profiles/scratch-2",
+      "config_path": "/lrh-fixture/home/.config/lrh/profiles/scratch-2/config.toml",
+      "state_dir": "/lrh-fixture/home/.config/lrh/profiles/scratch-2/state",
+      "cache_dir": "/lrh-fixture/home/.config/lrh/profiles/scratch-2/cache",
+      "templates_dir": "/lrh-fixture/home/.config/lrh/profiles/scratch-2/templates"
+    },
+    {
+      "case": "named profile ignores a relative XDG_CONFIG_HOME",
+      "name": "0_a",
+      "environ": {"HOME": "/lrh-fixture/home", "XDG_CONFIG_HOME": "relative/config"},
+      "root": "/lrh-fixture/home/.config/lrh/profiles/0_a",
+      "config_path": "/lrh-fixture/home/.config/lrh/profiles/0_a/config.toml",
+      "state_dir": "/lrh-fixture/home/.config/lrh/profiles/0_a/state",
+      "cache_dir": "/lrh-fixture/home/.config/lrh/profiles/0_a/cache",
+      "templates_dir": "/lrh-fixture/home/.config/lrh/profiles/0_a/templates"
+    },
+    {
+      "case": "default profile keeps the XDG locations",
+      "name": "default",
+      "environ": {
+        "HOME": "/lrh-fixture/home",
+        "XDG_CONFIG_HOME": "/lrh-fixture/config",
+        "XDG_STATE_HOME": "/lrh-fixture/state",
+        "XDG_CACHE_HOME": "/lrh-fixture/cache"
+      },
+      "root": null,
+      "config_path": "/lrh-fixture/config/lrh/config.toml",
+      "state_dir": "/lrh-fixture/state/lrh/private/state",
+      "cache_dir": "/lrh-fixture/cache/lrh/cache",
+      "templates_dir": "/lrh-fixture/config/lrh/templates"
+    }
+  ],
+  "valid_names": ["a", "7", "work", "scratch-2", "a_b-c", "abcdefghijklmnopqrstuvwxyz012345"],
+  "invalid_names": [
+    "Work",
+    "-a",
+    "_a",
+    "a b",
+    "a/b",
+    "..",
+    "a.b",
+    "a\n",
+    "é",
+    "abcdefghijklmnopqrstuvwxyz0123456"
+  ]
+}

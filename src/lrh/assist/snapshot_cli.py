@@ -594,11 +594,8 @@ def list_work_items(project_dir: pathlib.Path) -> list[pathlib.Path]:
     return sorted(work_items_dir.glob("**/WI-*.md"))
 
 
-def _scalar_value(value: object) -> object:
-    """A frontmatter scalar without its quotes or trailing comment.
-
-    Focus filtering compares values, and ``parse_frontmatter`` keeps both.
-    """
+def _unquoted(value: object) -> object:
+    """A summary-parser scalar without its quotes or trailing comment."""
 
     if not isinstance(value, str):
         return value
@@ -610,13 +607,41 @@ def _scalar_value(value: object) -> object:
     return stripped.split(" #", maxsplit=1)[0].rstrip()
 
 
+def _filter_frontmatter(path: pathlib.Path) -> dict[str, object]:
+    """Frontmatter values for focus filtering.
+
+    Read with the control-plane parser, as the loader reads them, so core state
+    and this snapshot agree. A file that parser rejects falls back to the
+    summary parser, with quotes and trailing comments removed.
+    """
+
+    text = read_text_if_exists(path) or ""
+    try:
+        return control_parser.parse_markdown_text(text).frontmatter
+    except ValueError:
+        return {
+            key: (
+                [_unquoted(item) for item in value]
+                if isinstance(value, list)
+                else _unquoted(value)
+            )
+            for key, value in parse_frontmatter(text)[0].items()
+        }
+
+
+def _as_text(value: object) -> object:
+    """Compare ids as text, so ``id: 7`` matches however it was written."""
+
+    return value if value is None or isinstance(value, str) else str(value)
+
+
 def relevant_work_items(project_dir: pathlib.Path) -> tuple[list[pathlib.Path], str]:
     focus_path = project_dir / "focus" / "current_focus.md"
     if not focus_path.exists():
         raise FileNotFoundError(f"Missing required file: {focus_path}")
-    focus_meta, _ = parse_frontmatter(read_text_if_exists(focus_path) or "")
-    focus_id = _scalar_value(focus_meta.get("id"))
-    status = _scalar_value(focus_meta.get("status"))
+    focus_meta = _filter_frontmatter(focus_path)
+    focus_id = _as_text(focus_meta.get("id"))
+    status = focus_meta.get("status")
     items = list_work_items(project_dir)
 
     if focus_meta and not control_models.is_active_focus_status(status):
@@ -630,10 +655,9 @@ def relevant_work_items(project_dir: pathlib.Path) -> tuple[list[pathlib.Path], 
 
     matching: list[pathlib.Path] = []
     for item_path in items:
-        meta, _ = parse_frontmatter(read_text_if_exists(item_path) or "")
-        related_focus = meta.get("related_focus")
+        related_focus = _filter_frontmatter(item_path).get("related_focus")
         if isinstance(related_focus, list) and focus_id in [
-            _scalar_value(value) for value in related_focus
+            _as_text(value) for value in related_focus
         ]:
             matching.append(item_path)
 

@@ -127,6 +127,35 @@ class TestSnapshotCliDesignProposals(unittest.TestCase):
         self.assertEqual([item.stem for item in items], ["WI-LINKED"])
         self.assertIn("`FOCUS-1`", note)
 
+    def test_focus_status_is_read_as_the_loader_reads_it(self) -> None:
+        for status in (">-\n  active", '"act\\u0069ve"'):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                project_dir = _write_snapshot_project_scaffold(Path(tmp))
+                _write_focus_and_two_work_items(project_dir, status=status)
+
+                items, note = snapshot_cli.relevant_work_items(project_dir)
+
+                self.assertEqual([item.stem for item in items], ["WI-LINKED"])
+                self.assertIn("`FOCUS-1`", note)
+
+    def test_numeric_focus_id_still_filters(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            project_dir = _write_snapshot_project_scaffold(Path(tmp_dir))
+            (project_dir / "focus" / "current_focus.md").write_text(
+                "---\nid: 7\ntitle: Focus\nstatus: active\n---\n", encoding="utf-8"
+            )
+            for work_item_id, focus_id in (("WI-LINKED", "7"), ("WI-OTHER", "8")):
+                (
+                    project_dir / "work_items" / "active" / f"{work_item_id}.md"
+                ).write_text(
+                    f"---\nid: {work_item_id}\nrelated_focus:\n  - {focus_id}\n---\n",
+                    encoding="utf-8",
+                )
+
+            items, _ = snapshot_cli.relevant_work_items(project_dir)
+
+        self.assertEqual([item.stem for item in items], ["WI-LINKED"])
+
     def test_project_context_includes_no_design_proposals_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_dir = _write_snapshot_project_scaffold(Path(tmp_dir))

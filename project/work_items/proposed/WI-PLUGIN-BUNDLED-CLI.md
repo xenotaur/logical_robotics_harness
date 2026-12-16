@@ -81,8 +81,9 @@ script, no install, no clone, and no repository settings.
 ## Problem / Context
 
 The plugin syncs skills but not the CLI they call. A setup-script install
-works, but it has to be configured for each environment and can lag the
-skills by up to about two days because setup is cached. A mid-session
+works, but it has to be configured for each environment and lags the
+skills: by up to about two days unpinned, because setup is cached, and
+until the pin is bumped when pinned. A mid-session
 clone triggers the classifier (audit §1.1–1.2).
 
 Three documented facts shape the design (audit §1.1–1.2):

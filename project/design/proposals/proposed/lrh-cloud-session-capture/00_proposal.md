@@ -126,9 +126,10 @@ Options considered:
 - **A setup script only.** It's documented, and the classifier never sees
   it: setup runs before Claude Code launches, and `github.com` and
   `pypi.org` are on the default allowlist. But every environment has to
-  configure it. Its snapshot cache expires after roughly two days, so the
-  CLI can lag the skills by up to about two days. And it does nothing for a user who hasn't
-  set it up.
+  configure it. Its snapshot cache expires after roughly two days, so an
+  unpinned install can lag the skills by up to about two days, and a
+  pinned one until the pin is bumped. And it does nothing for a user who
+  hasn't set it up.
 - **The skill clones and bootstraps LRH itself.** This triggers the
   classifier's "Code from External" denial. It also turns an export command
   into a hidden clone.
@@ -219,8 +220,9 @@ Options considered:
   4. otherwise, stop and print the setup-script line and the docs anchor.
 
   The launcher comes before `lrh` on PATH because it ships from the same
-  commit as the plugin's skills, while a setup-script install can lag them
-  by up to about two days. Putting PATH first would let that stale
+  commit as the plugin's skills, while a setup-script install lags them:
+  by up to about two days unpinned, and until the pin is bumped when
+  pinned. Putting PATH first would let that stale
   install shadow the bundle and undo Decision 1. Because the launcher is
   called by path, not found on PATH, skill text controls this order. The
   order has two costs:
@@ -372,15 +374,17 @@ Options considered:
     server-managed allow rules.
   - Multi-repo sessions, and cloud threads in a project, apply none of
     its rules.
-  - It covers only the `lrh conversation …` form, which is the
-    setup-script route. Inside an LRH checkout, Decision 2 runs
+  - Its allow rules cover only the `lrh conversation …` form, which is
+    the setup-script route. Inside an LRH checkout, Decision 2 runs
     `PYTHONPATH=src python3 -m lrh.cli.main …`, which these rules don't
-    match.
-  - It doesn't cover the plugin launcher. `Bash()` rules match the whole
-    command line, and the launcher runs by an absolute path that contains
-    the account ID in cloud. The skill's own `allowed-tools` covers that
-    route instead. LRH won't publish a repository rule with a wildcard for
-    the account segment: a `*` "matches any text, including spaces"
+    match. The `--force` ask rule is the exception: it starts with a
+    wildcard so it matches every form.
+  - Its allow rules don't cover the plugin launcher. `Bash()` rules match
+    the whole command line, and the launcher runs by an absolute path that
+    contains the account ID in cloud. The skill's own `allowed-tools`
+    covers that route instead. LRH won't publish a repository allow rule with a
+    wildcard for the account segment (a wildcard in an ask rule only adds
+    a prompt, so it is safe): a `*` "matches any text, including spaces"
     (`permissions.md`), so the rule would approve any file with the
     launcher's name, and claude.ai's skills guide warns that "a wildcard
     before the path would approve more than you intend".

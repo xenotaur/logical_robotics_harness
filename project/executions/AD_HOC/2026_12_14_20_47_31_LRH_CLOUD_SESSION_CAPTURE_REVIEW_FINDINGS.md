@@ -62,6 +62,26 @@ editing:
    seven facts; the proposal's Non-Goals point to
    `WI-CLAUDE-PROJECTS-SESSION-EXPORT-DESIGN` for Project cloud threads.
 
+Second-round fixes, 2026-12-16: the substitute self-review of `1e37f255`
+(`2026_12_16_04_13_31_LRH_CLOUD_SESSION_CAPTURE_REVIEW_FINDINGS_SELFREVIEW`)
+found four non-blocking gaps where this change's own fixes weren't carried
+through. All four are fixed:
+
+- The repository rules are now described as *allow* rules that cover only
+  the `lrh conversation …` form, with the wildcard-led `--force` ask rule
+  named as the exception, in `WI-EXPORT-ALLOWLIST-READY` (acceptance and
+  Step 3), the proposal's docs limits and the audit.
+- The unpinned/pinned drift split is now stated wherever the lag appears:
+  proposal Decisions 1 and 2, audit §2 and its alternatives table,
+  `WI-LRH-CLI-RESOLUTION-REFERENCE`'s acceptance, and
+  `WI-PLUGIN-BUNDLED-CLI`'s context.
+- The audit's hosted-cloud bullet lists the skill's `allowed-tools` rules
+  first and mentions server-managed settings in its own sentence. It also
+  says launcher rules ship in the plugin copy only.
+- `WI-CLOUD-SESSION-PROBE` now says loading account plugins in cloud is
+  documented, and only `${CLAUDE_PLUGIN_ROOT}` substitution and running
+  plugin scripts there are not.
+
 # Validation
 
 - `lrh validate`: 0 errors, 1 warning (pre-existing on `main`:

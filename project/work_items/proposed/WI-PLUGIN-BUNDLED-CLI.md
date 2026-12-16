@@ -42,11 +42,12 @@ acceptance:
   - "lrh skills export --target claude-plugin writes a bootstrap (plugins/lrh/scripts/lrh_cli.py, or a name recorded in the execution record) and a copy of the lrh package under plugins/lrh/scripts/, from the same source tree; it writes no top-level bin/, and the exporter's existing refusal of a top-level bin/ (exporter.py:596-597) and its test stay in place"
   - "The launcher path ${CLAUDE_PLUGIN_ROOT}/scripts/lrh_cli.py appears in each consuming SKILL.md body (the line WI-LRH-CLI-RESOLUTION-REFERENCE adds), never only in a references/ file, because Claude Code substitutes it only in SKILL.md content and allowed-tools rules; skills run the CLI as python3 -I <that path> <subcommand> ..., so nothing depends on the executable bit, and nothing is installed, cloned, or downloaded at run time"
   - "The bootstrap puts the copied package first on sys.path from inside Python, computed from its own resolved location; it never relies on PYTHONPATH, which -I ignores. Tests show it imports the copy, not another lrh, when the working directory contains its own lrh/ package and when PYTHONPATH points at a different lrh"
-  - "If the probe confirmed the grant holds in cloud auto mode for a rule ending in a trailing ' *' (probe skill E, the shape shipped here), lrh-export-claude's frontmatter declares allowed-tools rules for exactly python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/lrh_cli.py conversation followed by current-claude-session-id *, export-claude-session * and inspect-export *, written in the quoting form the probe showed matches the SKILL.md command; the skill's --force and model-initiated confirmation gates are unchanged; the docs say the grant lasts until the user's next message, so it covers a user-typed invocation without --force, while a run that waits for confirmation (model-initiated, including the closeout and work-remains refresh offer, or any --force) goes to the classifier in auto mode; if the probe showed the grant doesn't hold, no launcher rules are added, and the docs say that in a hosted cloud session no pre-approval channel remains for the launcher, while a local trusted session can use the setup-script route's repository rules"
+  - "If the probe confirmed the grant holds in cloud auto mode for a rule ending in a trailing ' *' (probe skill E, the shape shipped here), lrh-export-claude's frontmatter declares allowed-tools rules for exactly python3 -I ${CLAUDE_PLUGIN_ROOT}/scripts/lrh_cli.py conversation followed by current-claude-session-id *, export-claude-session * and inspect-export *, written in the quoting form the probe showed matches the SKILL.md command; the skill's --force and model-initiated confirmation gates are unchanged; the docs say the grant lasts until the user's next message, so it covers a user-typed invocation without --force, while a run that waits for confirmation (model-initiated, including the closeout and work-remains refresh offer, or any --force) goes to the classifier in auto mode; if the probe showed the grant doesn't hold, no launcher rules are added, and the docs say that in a hosted cloud session on a personal account no pre-approval channel remains for the launcher (an organization's server-managed allow rules can't practically name its account-specific path either), while a local trusted session can use the setup-script route's repository rules"
   - "WI-EXPORT-ALLOWLIST-READY has landed, so lrh-export-claude Step 4 runs the export as one plain command with no '( umask 077 ... )' subshell; Claude Code splits compound commands on newlines and requires every subcommand to be allowed (permissions.md, Compound commands), so the subshell form would not match the launcher rule"
   - "The plugin export keeps allowed-tools in the plugin copy of lrh-export-claude (only the portable-bundle target strips it, exporter.py:36-48), shown by a test"
+  - "The project-installed Claude copy (.claude/skills) doesn't carry the launcher rules: Claude Code substitutes ${CLAUDE_PLUGIN_ROOT} only in plugin skills, so there the rule would name an unsubstituted path; the item strips the launcher rules (keeping the lrh conversation rules) for that target, shown by a test, or records why the literal rule is harmless"
   - "The Codex (.agents) and Antigravity (.gemini) copies of lrh-export-claude don't carry the Claude-only allowed-tools rules: the renderers copy frontmatter unchanged today (lrh-self-review's disallowed-tools appears in all four copies), so the item either strips allowed-tools for those targets, shown by a test, or records why leaving the literal placeholder there is harmless for each client"
-  - "The execution record confirms or revises Decision 2's order (launcher before lrh on PATH), stating both trade-offs: the launcher also beats a newer local install on desktop, and in a local trusted session a team with lrh on PATH and the repository allow rules loses pre-approval for confirmed runs (model-initiated or --force), because those rules match only lrh conversation ... and the skill grant has cleared by then (a hosted cloud session never applies those rules); it records the file names and the PyYAML decision (bundle it or rely on the image)"
+  - "The execution record confirms or revises Decision 2's order (launcher before lrh on PATH), stating all three costs: the launcher also beats a newer local install on desktop; in a local trusted session a team with lrh on PATH and the repository allow rules loses pre-approval for confirmed runs (model-initiated or --force), because those rules match only lrh conversation ... and the skill grant has cleared by then; and in a hosted cloud session an organization relying on server-managed allow rules for lrh conversation ... loses the same pre-approval, because account plugins load in cloud and the skill picks the launcher; it records the file names and the PyYAML decision (bundle it or rely on the image)"
   - "The packaging test fails when the committed plugin's copied CLI differs from src/lrh, the export stays within claude.ai's 5,000-file and 200 MB limits, and claude plugin validate passes"
   - "A manual cloud-session check runs /lrh:lrh-export-claude's resolution step with no setup script, shows it reaching the bundled launcher through the SKILL.md path line (not falling through to PATH or stop), and records whether the export commands ran without a permission prompt or classifier check, both for a user-typed invocation and for a model-initiated one run after the user's confirming reply"
 required_evidence:
@@ -80,8 +81,9 @@ script, no install, no clone, and no repository settings.
 ## Problem / Context
 
 The plugin syncs skills but not the CLI they call. A setup-script install
-works, but it has to be configured for each environment and can lag the
-skills by up to about two days because setup is cached. A mid-session
+works, but it has to be configured for each environment and lags the
+skills: by up to about two days unpinned, because setup is cached, and
+until the pin is bumped when pinned. A mid-session
 clone triggers the classifier (audit §1.1–1.2).
 
 Three documented facts shape the design (audit §1.1–1.2):
@@ -186,16 +188,21 @@ a cloud session.
      a design decision. That's an open question in the proposal, and a
      re-invocation must never count as its own confirmation.
    - A repository ask rule for `--force` still prompts, since rules
-     evaluate deny, then ask, then allow.
+     evaluate deny, then ask, then allow, but only if it matches the
+     launcher form. `WI-EXPORT-ALLOWLIST-READY` publishes it with a
+     leading wildcard for that reason; check that it matches the launcher
+     command the skill runs.
    - Confirm with a test that the plugin export keeps `allowed-tools`.
      Only the portable-bundle target strips it (`exporter.py:36-48`).
    - Add the rules only if probe skill E showed that a rule ending in
      ` *` runs without review. The shipped rules need that trailing
      wildcard, because the export's arguments vary. If only the exact
      rules (skills A and B) worked, or the grant doesn't hold at all, add
-     no launcher rules. Say in the docs that a hosted cloud session then
-     has no pre-approval for the launcher, since the repository's allow
-     rules don't apply there, and that a local trusted session can use the
+     no launcher rules. Say in the docs that a hosted cloud session on a
+     personal account then has no pre-approval for the launcher, since the
+     repository's allow rules don't apply there, and an organization's
+     server-managed allow rules can't practically name the launcher's
+     account-specific path; and that a local trusted session can use the
      setup-script route's repository rules.
    - Add the launcher rules next to the `lrh conversation …` rules that
      `WI-EXPORT-ALLOWLIST-READY` may already have added; don't replace
@@ -207,6 +214,13 @@ a cloud session.
      `WI-EXPORT-ALLOWLIST-READY` already strips `allowed-tools` for those
      targets, reuse that; otherwise strip it here with a test, or record
      per client why the literal rule is harmless.
+   - Keep the launcher rules out of the project-installed Claude copy
+     (`.claude/skills`, from `lrh skills install`) as well. Claude Code
+     substitutes `${CLAUDE_PLUGIN_ROOT}` "only in plugin skills"
+     (`skills.md`), and the claude target copies frontmatter unchanged, so
+     that copy would carry a rule naming an unsubstituted path. Strip only
+     the launcher rules there, keeping the `lrh conversation …` rules,
+     with a test.
 4. Decide and record:
    - the bootstrap and vendor-folder names;
    - whether to bundle PyYAML, informed by the probe's image findings.
@@ -219,14 +233,16 @@ a cloud session.
      step treat a launcher that fails to import as unavailable, and test
      that path;
    - whether Decision 2's order (launcher before `lrh` on PATH) stands,
-     given two costs, both local. On desktop, the launcher also beats a
-     newer local install. And in a local session in a trusted repository,
+     given three costs. On desktop, the launcher also beats a newer local
+     install. In a local session in a trusted repository,
      a team with `lrh` on PATH and the published repository allow rules
      loses pre-approval for confirmed runs: those rules match only
      `lrh conversation …`, the skill picks the launcher instead, and the
      skill grant has cleared by the time a model-initiated or `--force`
-     run goes ahead. A hosted cloud session never applies those rules, so
-     the order costs nothing there.
+     run goes ahead. And in a hosted cloud session, where account plugins
+     load, an organization relying on server-managed allow rules for
+     `lrh conversation …` loses the same pre-approval, because the skill
+     picks the launcher.
 5. Extend `tests/skills_exporter_test.py` and
    `tests/packaging_tests/skills_claude_plugin_sync_test.py` so they catch
    drift in the copied CLI and check the size and file limits. Keep the

@@ -52,7 +52,7 @@ artifacts_expected:
 
 ## Summary
 
-Run a real Claude Code cloud session and record six facts that
+Run a real Claude Code cloud session and record seven facts that
 `PROP-LRH-CLOUD-SESSION-CAPTURE` relies on but Claude Code's documentation
 doesn't settle:
 
@@ -81,8 +81,10 @@ The proposal's Decision 1 bundles the CLI under the plugin's `scripts/`,
 and skills call it as `${CLAUDE_PLUGIN_ROOT}/scripts/…`. A top-level `bin/`
 is ruled out because claude.ai won't install a plugin that has one (audit
 §1.1). Claude Code documents substituting `${CLAUDE_PLUGIN_ROOT}` in skill
-content. A 2026-10-26 probe saw it resolve once in a synced cloud plugin,
-but cloud behavior for synced plugins isn't documented. Decisions 3 and 4
+content. A 2026-10-26 probe saw it resolve once in a synced cloud plugin.
+Loading an account plugin in cloud is now documented (`plugins/install.md`),
+but substituting `${CLAUDE_PLUGIN_ROOT}` there and running its scripts
+isn't. Decisions 3 and 4
 assume behavior that is documented in general but has never been checked in
 a cloud session. `project/audits/2026-11-06-cloud-session-export-audit.md`
 lists these as open questions. A probe is cheap, and it stops two

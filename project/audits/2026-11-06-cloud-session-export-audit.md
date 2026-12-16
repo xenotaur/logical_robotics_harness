@@ -53,9 +53,11 @@ does not guess.
     whole command line", and that "a wildcard before the path would approve
     more than you intend"
     (<https://claude.com/docs/skills/how-to#add-scripts>).
-  - The synced plugin loading in cloud sessions at all is still
-    undocumented but observed (`docs/how-to/use-lrh-with-agent-assistants.md`
-    §5).
+  - Loading an account plugin in cloud sessions is now documented: add it
+    at claude.ai/customize/plugins, "then start a new session"
+    (<https://code.claude.com/docs/en/plugins/install.md>, Cloud session
+    tab, re-read 2026-12-14). An earlier draft called this undocumented but
+    observed (`docs/how-to/use-lrh-with-agent-assistants.md` §5).
   - Directory submission, which LRH doesn't use, would add a 512-file and
     256 KiB-per-file review threshold
     (<https://claude.com/docs/plugins/pre-submission-checklist>). A bundled
@@ -130,12 +132,24 @@ does not guess.
   has).
   Ask rules always prompt, even in auto mode
   (<https://code.claude.com/docs/en/auto-mode-config.md#add-a-human-checkpoint>).
-- **Only one settings file reaches a cloud session.** User
+- **Only one settings file in the repository reaches a cloud session.** User
   `~/.claude/settings.json` and `.claude/settings.local.json` are not read
   there. The repo's shared `.claude/settings.json` is read only in
   single-repo sessions, and cloud threads in a project apply none of its
   permission rules, "however many repositories the project has"
   (<https://code.claude.com/docs/en/settings.md#settings-in-cloud-sessions>).
+- **Server-managed settings do reach cloud sessions.** The "What carries
+  over" table says an organization's server-managed settings carry over
+  (`cloud-environments.md`, re-read 2026-12-14), and they can set
+  `permissions` rules (`server-managed-settings.md`). So on Team and
+  Enterprise plans an Owner's managed allow rules are a cloud
+  pre-approval channel that a repository can't provide. In practice they
+  can name only the `lrh conversation …` form: a rule for every member
+  can't name the plugin launcher, whose cloud path contains each user's
+  account ID, without the wildcard rejected in §2. A personal account has
+  no such channel. Endpoint-managed settings don't reach cloud
+  sessions (same page). LRH can document this for organizations but can't
+  configure it.
 - **Its allow rules don't apply in a hosted cloud session.** In an
   Anthropic-hosted environment, the repo's `.claude/settings.json` `allow`
   rules don't carry over: "These need workspace trust, which the session
@@ -215,7 +229,9 @@ does not guess.
     path plus a trailing ` *`, resembles two of these, so the probe tests
     it.
   - Rules evaluate deny, then ask, then allow (`permissions.md`), so a
-    repository's ask rule still prompts.
+    repository's ask rule still prompts, if it matches the launcher
+    command. An ask rule scoped to `lrh conversation …` wouldn't, so the
+    published `--force` ask rule starts with a wildcard.
   - An earlier draft of this audit said there was no documented way for a
     plugin to declare permissions. A substitute review on 2026-11-13
     corrected that.
@@ -268,10 +284,11 @@ does not guess.
   so a cloud session has no `claude-cloud:`-style pointer.
 - **`CLAUDE_CODE_REMOTE_ENVIRONMENT_TYPE` is undocumented.** Don't use it.
 - **A cloud session gets a fresh VM, and git is the only documented
-  persistence**: "each session gets a fresh virtual machine", and "Anything
-  you commit to the repo is available"
-  (`cloud-environments.md#whats-available-in-cloud-sessions`,
-  `#what-carries-over-from-your-setup`). Whether files survive after the VM
+  persistence**: "each session gets a fresh virtual machine", and "To make
+  your own configuration available in cloud sessions, commit it to the
+  repo" (`cloud-environments.md#whats-available-in-cloud-sessions`,
+  `#what-carries-over-from-your-setup`, re-read 2026-12-14; an earlier
+  draft quoted wording the page no longer has). Whether files survive after the VM
   is reclaimed is undocumented. The default archive
   (`~/.local/share/lrh/session-archive`, `prompt_workflow_sessions.py:645`)
   should be treated as lost when the session ends.
@@ -331,8 +348,11 @@ does not guess.
 
 ### 1.5 Snapshot timing
 
-- **A SessionEnd hook can't be relied on.** "SessionEnd hooks share a
-  1.5-second budget", raisable "up to 60 seconds" (<https://code.claude.com/docs/en/hooks.md>).
+- **A SessionEnd hook can't be relied on.** SessionEnd hooks "share a
+  1.5-second budget". Per-hook `timeout` values raise it "up to 60
+  seconds", and `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` overrides it
+  with no stated cap (<https://code.claude.com/docs/en/hooks.md>,
+  re-read 2026-12-14). The budget isn't the deciding problem.
   Whether a SessionEnd hook can finish writing before a cloud VM is torn down
   is undocumented. Even if it could, a file left in the container is lost
   (1.3).
@@ -404,8 +424,10 @@ Make re-export safe without `--force`.**
      `allowed-tools`, using `${CLAUDE_PLUGIN_ROOT}`, can (§1.2, §2.3), but
      current docs say the classifier can still block a command it lists,
      so in auto mode it may only remove the prompt, not the review.
-   - Document a setup-script install pinned to a ref, with the roughly
-     roughly two-day cache drift stated. It is the route whose commands can be
+   - Document a setup-script install and its drift. An unpinned `@main`
+     install lags the plugin by up to roughly two days, the cache expiry.
+     A pinned tag or SHA lags until someone bumps the pin, with no bound.
+     It is the route whose commands can be
      pre-approved, and the fallback if the probe fails.
 2. **Missing-CLI recovery never discovers or clones on its own.** Replace the
    three copied "Running `lrh`" sections with one shared reference:
@@ -415,8 +437,8 @@ Make re-export safe without `--force`.**
      SKILL.md, because `references/` files aren't substituted. Outside the
      plugin the placeholder isn't substituted either, so the test fails and
      the order falls through. It comes before PATH because a setup-script
-     install can lag the plugin by about two days, and should not shadow
-     the bundle.
+     install lags the plugin, by up to about two days unpinned and until
+     the pin is bumped when pinned, and should not shadow the bundle.
    - Else use `lrh` when it is on PATH.
    - Else stop, and print the exact setup-script line and the docs anchor. A
      one-time bootstrap clone is allowed only as an explicit, separately
@@ -434,17 +456,21 @@ Make re-export safe without `--force`.**
      `lrh conversation current-claude-session-id *`,
      `lrh conversation export-claude-session *` and
      `lrh conversation inspect-export *`, plus an `ask` rule matching
-     `--force`. The allow rules apply only once the repository is trusted.
+     `--force` that starts with a wildcard, so it also matches the
+     launcher form. The allow rules apply only once the repository is
+     trusted.
    - `/lrh-config-skills`, or a sibling command, can offer to write the
      snippet, with confirmation.
    - Hosted cloud sessions: the repo's allow rules don't apply there, but
-     its `ask` rule for `--force` does. Pre-approval can only come from
-     `lrh-export-claude`'s own `allowed-tools`, pending the probe: rules
-     for the three `lrh conversation …` commands, which a project-installed
-     copy (`lrh skills install`) or the plugin copy carries, and, for the
-     plugin launcher, matching launcher rules. In auto mode the classifier
-     may still review them, and the grant covers only a user-typed
-     invocation without `--force`.
+     its `ask` rule for `--force` does. On a personal account, pre-approval
+     can only come from `lrh-export-claude`'s own `allowed-tools`, pending
+     the probe: rules for the three `lrh conversation …` commands, which a
+     project-installed copy (`lrh skills install`) or the plugin copy
+     carries, and, in the plugin copy only, matching launcher rules. In
+     auto mode the classifier may still review them, and the grant covers
+     only a user-typed invocation without `--force`. An organization can
+     also put allow rules for the `lrh conversation …` form in
+     server-managed settings; they can't practically name the launcher.
    - Once the launcher comes first, the repository rules stop matching in
      a local trusted session, so a team that relied on them there loses
      pre-approval for confirmed runs, which run after the skill grant has
@@ -454,9 +480,13 @@ Make re-export safe without `--force`.**
        Multi-repo cloud sessions and cloud threads in a project don't apply
        its permission rules at all.
      - A plugin's `settings.json` can't declare permissions.
-     - The repository rules cover only the `lrh conversation …` form. They
-       don't match the `PYTHONPATH=src python3 -m lrh.cli.main` checkout
-       form, or the plugin launcher's absolute, account-specific path.
+     - The repository allow rules cover only the `lrh conversation …`
+       form. They don't match the `PYTHONPATH=src python3 -m lrh.cli.main`
+       checkout form, or the plugin launcher's absolute, account-specific
+       path. The `--force` ask rule is the exception: it starts with a
+       wildcard so it matches both forms the skill runs. Abbreviations
+       such as `--forc` would slip past it while the export parser
+       accepts them, so `WI-EXPORT-ALLOWLIST-READY` turns them off.
 4. **Cloud detection lives in the CLI, not the skill.**
    `current-claude-session-id --format json` gains two metadata-only fields:
    - `cloud_session` (from `CLAUDE_CODE_REMOTE == "true"`)
@@ -516,7 +546,7 @@ Make re-export safe without `--force`.**
 |---|---|
 | Publish to PyPI | Not published, and publishing is explicitly unsupported (`scripts/publish`). It still drifts from auto-synced skills. Revisit when LRH is published. |
 | Repository allow rules as the cloud pre-approval | They need workspace trust, which a hosted cloud session starts without, so they don't apply there (`cloud-environments.md`). Kept for local, trusted sessions; in cloud only the repo's `ask` rule applies. |
-| Setup script only | Documented and classifier-free. But each environment must configure it, it drifts up to about 2 days behind the snapshot, and nothing helps a user who hasn't set it up. Keep it as the fallback. |
+| Setup script only | Documented and classifier-free. But each environment must configure it, it drifts behind the plugin (up to about 2 days unpinned, until the pin is bumped when pinned), and nothing helps a user who hasn't set it up. Keep it as the fallback. |
 | Skill does a one-time scratchpad clone and bootstrap | Triggers "Code from External". A read-only-sounding export step would be quietly cloning. Allowed only as an explicit, confirmed, honestly named step. |
 | SessionEnd hook auto-export | 1.5 s default budget, teardown behavior undocumented, and the output would land in the ephemeral container. |
 | Commit exports to a private branch for durability | Violates "never commit exports". |

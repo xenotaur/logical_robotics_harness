@@ -37,11 +37,12 @@ forbidden_actions:
 acceptance:
   - "export-claude-session creates any missing output and archive parent directories with mode 0700, regardless of the process umask, and leaves existing directories' modes unchanged; a unit test covers a permissive umask (022)"
   - "The export file is still created 0600 from the first write, with the existing os.open(..., 0o600) behavior unchanged"
+  - "export-claude-session's argument parser rejects abbreviated options (allow_abbrev=False), so --forc or --f can't act as --force without matching the published ask rule; a unit test shows an abbreviation is rejected"
   - "lrh-export-claude Step 4 runs plain 'lrh conversation export-claude-session ...' commands with no '( umask 077 ... )' subshell"
-  - "Documentation publishes a client-repo .claude/settings.json snippet that allows exactly lrh conversation current-claude-session-id *, lrh conversation export-claude-session * and lrh conversation inspect-export *, plus an ask rule that matches --force, and states that its allow rules apply only in a trusted repository: an Anthropic-hosted cloud session doesn't apply them, because they need workspace trust, though it does apply the ask rule; multi-repo cloud sessions and cloud threads in a project apply none of the repo's permission rules; and a plugin's settings.json can't grant permissions"
-  - "If WI-CLOUD-SESSION-PROBE showed that a project skill's or the plugin skill's allowed-tools grant runs an lrh conversation command without a denial in a hosted cloud session, lrh-export-claude's frontmatter declares allowed-tools rules for exactly lrh conversation current-claude-session-id *, lrh conversation export-claude-session * and lrh conversation inspect-export *; its --force and model-initiated confirmation gates are unchanged; the docs say the grant covers only a user-typed invocation without --force and that the classifier may still review the commands in auto mode; if the probe showed no grant holds in cloud, no rules are added and the docs say hosted cloud sessions have no pre-approval for these commands"
+  - "Documentation publishes a client-repo .claude/settings.json snippet that allows exactly lrh conversation current-claude-session-id *, lrh conversation export-claude-session * and lrh conversation inspect-export *, plus an ask rule that matches --force in both the lrh conversation ... form and the plugin launcher form (so it starts with a wildcard, which auto mode drops only for allow rules), and states that its allow rules apply only in a trusted repository: an Anthropic-hosted cloud session doesn't apply them, because they need workspace trust, though it does apply the ask rule; multi-repo cloud sessions and cloud threads in a project apply none of the repo's permission rules; a plugin's settings.json can't grant permissions; and an organization's server-managed settings do reach cloud sessions, so on Team and Enterprise plans an Owner can add these allow rules there"
+  - "If WI-CLOUD-SESSION-PROBE showed that a project skill's or the plugin skill's allowed-tools grant runs an lrh conversation command without a denial in a hosted cloud session, lrh-export-claude's frontmatter declares allowed-tools rules for exactly lrh conversation current-claude-session-id *, lrh conversation export-claude-session * and lrh conversation inspect-export *; its --force and model-initiated confirmation gates are unchanged; the docs say the grant covers only a user-typed invocation without --force and that the classifier may still review the commands in auto mode; if the probe showed no grant holds in cloud, no rules are added and the docs say hosted cloud sessions on a personal account have no pre-approval for these commands, while an organization can use server-managed allow rules"
   - "If rules are added, the Codex (.agents) and Antigravity (.gemini) copies of lrh-export-claude don't carry them: the item strips allowed-tools for those targets, shown by a test, or records per client why the rules are harmless there"
-  - "The documented snippet states that its repository rules match only the lrh conversation ... command form (the setup-script route): they don't match the PYTHONPATH=src python3 -m lrh.cli.main form used inside an LRH checkout, or the plugin launcher (WI-PLUGIN-BUNDLED-CLI), which runs by an absolute, account-specific path and is covered by the skill's own allowed-tools instead"
+  - "The documented snippet states that its repository allow rules match only the lrh conversation ... command form (the setup-script route), while its --force ask rule starts with a wildcard and matches every form: the allow rules don't match the PYTHONPATH=src python3 -m lrh.cli.main form used inside an LRH checkout, or the plugin launcher (WI-PLUGIN-BUNDLED-CLI), which runs by an absolute, account-specific path and is covered by the skill's own allowed-tools instead"
   - "If /lrh-config-skills, or a sibling skill, offers to write the snippet, it shows the exact diff and writes only after explicit confirmation; otherwise the item documents the snippet only"
   - "lrh validate, scripts/test, scripts/lint and scripts/format --check --diff pass, and rendered skill copies are regenerated without --force"
 required_evidence:
@@ -80,8 +81,9 @@ apply: they need workspace trust, "which the session starts without"
 (`cloud-environments.md`). Its `ask` and `deny` rules still apply. A
 project skill's `allowed-tools`, by contrast, applies "even in a `-p` run
 in a folder you've never trusted" (`skills.md`), so the skill's own grant
-is the only candidate cloud channel; `WI-CLOUD-SESSION-PROBE` tests it
-(audit §1.2). Locally, in a trusted repository, the allow rules work.
+is the only candidate cloud channel LRH controls; `WI-CLOUD-SESSION-PROBE`
+tests it (audit §1.2). An organization's server-managed settings also reach
+cloud sessions and can carry allow rules, but LRH can only document that. Locally, in a trusted repository, the allow rules work.
 
 Either way, the skill wraps the export in a multi-line `( umask 077 … )`
 subshell, which an exact `Bash(lrh conversation export-claude-session *)`
@@ -119,7 +121,12 @@ follows the umask. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decision 3.
 1. In `src/lrh/conversations/claude_export.py`, create missing parent
    directories with mode 0700. Use a helper that creates each missing level
    with an explicit mode and chmods only the directories it created, so a
-   permissive umask can't widen them. `WI-CLAUDE-EXPORT-LOCAL-IMPORT` also
+   permissive umask can't widen them. In the same module, build the
+   `export-claude-session` parser with `allow_abbrev=False`: argparse
+   accepts unambiguous prefixes by default
+   (`src/lrh/conversations/claude_export.py:387`), so `--forc` acts as
+   `--force` without matching the `--force` ask rule. Test that an
+   abbreviation is rejected. `WI-CLAUDE-EXPORT-LOCAL-IMPORT` also
    creates 0700 folders in this module: share one helper. If that item
    landed first, reuse its helper. Add tests in
    `tests/conversations_tests/claude_export_test.py`.
@@ -131,8 +138,9 @@ follows the umask. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decision 3.
 3. Document the settings snippet in
    `docs/how-to/use-lrh-with-agent-assistants.md` §5 (and, if it fits there,
    `docs/reference/cli/conversation.md`), with its limits stated. Exact
-   Bash rules match the whole command line, so say that the rules cover
-   the `lrh conversation …` form only. They don't cover:
+   Bash rules match the whole command line, so say that the allow rules
+   cover the `lrh conversation …` form only (the `--force` ask rule below
+   is written to match every form). The allow rules don't cover:
    - the `PYTHONPATH=src python3 -m lrh.cli.main` form that Decision 2
      uses inside an LRH checkout;
    - the plugin launcher from `WI-PLUGIN-BUNDLED-CLI`. It runs as
@@ -147,6 +155,17 @@ follows the umask. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decision 3.
      cloud session starts without workspace trust, so it doesn't apply
      them (`cloud-environments.md`, What carries over from your setup).
      It does apply the `ask` rule for `--force`.
+   - Write the `ask` rule so it matches the plugin launcher form as well
+     as `lrh conversation …`. Step 1 also turns off argparse
+     abbreviations, so `--forc` can't slip past it. For example
+     `Bash(*export-claude-session*--force*)`. A rule scoped to the
+     `lrh conversation …` prefix wouldn't match
+     `python3 -I <path>/lrh_cli.py conversation export-claude-session … --force`.
+     Auto mode drops wildcard-led allow rules, not ask rules
+     (`permission-modes.md`).
+   - On Team and Enterprise plans, an Owner can put the same allow rules
+     in server-managed settings, which do reach cloud sessions
+     (`cloud-environments.md`, `server-managed-settings.md`).
    - Multi-repo cloud sessions, and cloud threads in a project, apply
      none of a repo's `.claude/settings.json` permission rules
      (`settings.md`, Settings in cloud sessions).
@@ -169,7 +188,8 @@ follows the umask. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decision 3.
      why the rules are harmless. `WI-PLUGIN-BUNDLED-CLI` later adds the
      launcher rules beside these and reuses the stripping.
    - If no grant held in cloud, add no rules, and say in the docs that a
-     hosted cloud session has no pre-approval for these commands.
+     hosted cloud session on a personal account has no pre-approval for
+     these commands; an organization can use server-managed allow rules.
 5. Optional, decided at implementation time: have `/lrh-config-skills`
    offer to add the snippet, behind a confirm gate that shows the exact
    diff.

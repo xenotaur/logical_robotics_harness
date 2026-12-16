@@ -2,10 +2,10 @@
 execution_id: 2026_12_14_20_47_31_LRH_CLOUD_SESSION_CAPTURE_REVIEW_FINDINGS
 prompt_id: PROMPT(AD_HOC:LRH_CLOUD_SESSION_CAPTURE_REVIEW_FINDINGS)[2026-12-14T20:47:30+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/930
-commit:
+commit: 1123f8a9801f2d0728e4a7f454cd3ba1984cfd49
 created_at: 2026-12-14T20:47:31+00:00
 agent: claude-code
 instruction_source: 'Ad-hoc user request: revise PROP-LRH-CLOUD-SESSION-CAPTURE planning docs for the seven non-blocking findings recorded in 2026_12_12_19_51_21_LRH_CLOUD_SESSION_CAPTURE_CLOSEOUT_NOTE'

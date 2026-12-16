@@ -117,9 +117,8 @@ as the first step of a two-part layout migration (see
 ## Risk Notes
 
 - `unittest` discovery (`python -m unittest discover -s tests -p '*_test.py'`,
-  as used by `scripts/test`) recurses into subdirectories by default, so the
-  new `tests/cli_tests/main_tests/` directory should be discovered automatically.
-  Verify after the move that `scripts/test` still finds and runs the relocated file.
-- The `__init__.py` is required for consistency with all other test
-  subdirectories; omitting it causes `unittest` to fail to import test modules
-  that use package-relative imports.
+  as used by `scripts/test`) recurses only into subdirectories that contain an
+  `__init__.py`. Verify after the move that `scripts/test` still finds and runs
+  the relocated file.
+- Omitting the `__init__.py` does not raise an error: discovery silently skips
+  the directory and the suite still reports success without running its tests.

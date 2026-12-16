@@ -639,7 +639,10 @@ def _work_item_states(
     loaded_project: control_models.ProjectState,
     planning: control_planning_tree.PlanningTreeIndex,
 ) -> tuple[WorkItemState, ...]:
-    current_focus_id = loaded_project.current_focus.id
+    focus = loaded_project.current_focus
+    current_focus_id = (
+        focus.id if control_models.is_active_focus_status(focus.status) else None
+    )
     states = []
     for item in loaded_project.work_items:
         child_ids = tuple(sorted(planning.children_of(item.id)))

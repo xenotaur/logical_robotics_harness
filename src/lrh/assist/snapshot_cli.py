@@ -594,30 +594,47 @@ def list_work_items(project_dir: pathlib.Path) -> list[pathlib.Path]:
     return sorted(work_items_dir.glob("**/WI-*.md"))
 
 
-def current_focus_frontmatter(
-    project_dir: pathlib.Path,
-) -> tuple[dict[str, object], str]:
-    focus_path = project_dir / "focus" / "current_focus.md"
-    focus_text = read_text_if_exists(focus_path)
-    if focus_text is None:
-        raise FileNotFoundError(f"Missing required file: {focus_path}")
-    return parse_frontmatter(focus_text)
+def _scalar_value(value: object) -> object:
+    """A frontmatter scalar without its quotes or trailing comment.
+
+    Focus filtering compares values, and ``parse_frontmatter`` keeps both.
+    """
+
+    if not isinstance(value, str):
+        return value
+    stripped = value.strip()
+    if stripped[:1] in ("'", '"'):
+        end = stripped.find(stripped[0], 1)
+        if end != -1:
+            return stripped[1:end]
+    return stripped.split(" #", maxsplit=1)[0].rstrip()
 
 
 def relevant_work_items(project_dir: pathlib.Path) -> tuple[list[pathlib.Path], str]:
-    focus_meta, _ = current_focus_frontmatter(project_dir)
-    focus_id = focus_meta.get("id")
+    focus_path = project_dir / "focus" / "current_focus.md"
+    if not focus_path.exists():
+        raise FileNotFoundError(f"Missing required file: {focus_path}")
+    focus_meta, _ = parse_frontmatter(read_text_if_exists(focus_path) or "")
+    focus_id = _scalar_value(focus_meta.get("id"))
+    status = _scalar_value(focus_meta.get("status"))
     items = list_work_items(project_dir)
+
+    if focus_meta and not control_models.is_active_focus_status(status):
+        return items, (
+            f"No active focus (current focus status is `{status or 'missing'}`); "
+            "including all work items."
+        )
 
     if not isinstance(focus_id, str):
         return items, "Focus id not detected; including all work items."
 
     matching: list[pathlib.Path] = []
     for item_path in items:
-        text = read_text_if_exists(item_path) or ""
-        meta, _ = parse_frontmatter(text)
+        meta, _ = parse_frontmatter(read_text_if_exists(item_path) or "")
         related_focus = meta.get("related_focus")
-        if isinstance(related_focus, list) and focus_id in related_focus:
+        if isinstance(related_focus, list) and focus_id in [
+            _scalar_value(value) for value in related_focus
+        ]:
             matching.append(item_path)
 
     if matching:

@@ -459,6 +459,13 @@ A focus document defines the active near-term operational charter for the projec
 - `completed`
 - `abandoned`
 
+Only a focus with status `active` counts as the active focus. Any other status
+means there is no active focus: precedence resolution does not narrow by it,
+no work item counts as focus-related, and the focus-scoped snapshot includes all
+work items. To say "no active focus right now", set `current_focus.md` to
+`status: paused` rather than removing the file, which LRH requires. See
+`project/memory/decisions/precedence_semantics.md`.
+
 #### Example
 
 ```yaml

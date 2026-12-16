@@ -8,6 +8,16 @@ from pathlib import Path
 from lrh.control import execution_readiness
 
 
+def is_active_focus_status(status: object) -> bool:
+    """Return whether a focus with this status counts as the active focus.
+
+    Any other status (for example ``paused``) means there is no active focus,
+    for every consumer; see ``precedence_semantics.md``.
+    """
+
+    return status == "active"
+
+
 @dataclass(frozen=True)
 class Focus:
     """Current focus artifact loaded from project/focus/current_focus.md."""

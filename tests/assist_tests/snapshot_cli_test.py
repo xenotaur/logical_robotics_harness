@@ -89,6 +89,44 @@ class TestSnapshotCliHarnessMetadata(unittest.TestCase):
 
 
 class TestSnapshotCliDesignProposals(unittest.TestCase):
+    def test_non_active_focus_includes_all_work_items_in_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            project_dir = _write_snapshot_project_scaffold(Path(tmp_dir))
+            _write_focus_and_two_work_items(project_dir, status="paused")
+
+            items, note = snapshot_cli.relevant_work_items(project_dir)
+
+        self.assertEqual([item.stem for item in items], ["WI-LINKED", "WI-OTHER"])
+        self.assertIn("No active focus", note)
+        self.assertIn("`paused`", note)
+
+    def test_active_focus_still_filters_when_values_are_quoted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            project_dir = _write_snapshot_project_scaffold(Path(tmp_dir))
+            _write_focus_and_two_work_items(project_dir, status='"active"')
+
+            items, note = snapshot_cli.relevant_work_items(project_dir)
+
+        self.assertEqual([item.stem for item in items], ["WI-LINKED"])
+        self.assertIn("`FOCUS-1`", note)
+
+    def test_quoted_values_compare_in_files_with_invalid_yaml(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            project_dir = _write_snapshot_project_scaffold(Path(tmp_dir))
+            _write_focus_and_two_work_items(project_dir, status='"active"  # now')
+            focus_file = project_dir / "focus" / "current_focus.md"
+            focus_file.write_text(
+                focus_file.read_text(encoding="utf-8").replace(
+                    "title: Focus", "title: a: b"
+                ),
+                encoding="utf-8",
+            )
+
+            items, note = snapshot_cli.relevant_work_items(project_dir)
+
+        self.assertEqual([item.stem for item in items], ["WI-LINKED"])
+        self.assertIn("`FOCUS-1`", note)
+
     def test_project_context_includes_no_design_proposals_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             project_dir = _write_snapshot_project_scaffold(Path(tmp_dir))
@@ -525,6 +563,18 @@ def _write_snapshot_project_scaffold(root: Path) -> Path:
         encoding="utf-8",
     )
     return project_dir
+
+
+def _write_focus_and_two_work_items(project_dir: Path, *, status: str) -> None:
+    (project_dir / "focus" / "current_focus.md").write_text(
+        f'---\nid: "FOCUS-1"\ntitle: Focus\nstatus: {status}\n---\n# Focus\n',
+        encoding="utf-8",
+    )
+    for work_item_id, focus_id in (("WI-LINKED", '"FOCUS-1"'), ("WI-OTHER", "F-2")):
+        (project_dir / "work_items" / "active" / f"{work_item_id}.md").write_text(
+            f"---\nid: {work_item_id}\nrelated_focus:\n  - {focus_id}\n---\n",
+            encoding="utf-8",
+        )
 
 
 def _write_workstream(

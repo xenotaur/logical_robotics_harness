@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import dataclasses
 
+from lrh.control import models as control_models
+
 
 @dataclasses.dataclass(frozen=True)
 class RuntimeInvocation:
@@ -85,10 +87,11 @@ def _resolve_active_focus(
         return None
 
     focus_id = _focus_id(focus)
+    active_focus = (
+        focus if control_models.is_active_focus_status(focus.get("status")) else None
+    )
     if invocation.focus_id is None:
-        if focus.get("status") == "active":
-            return focus
-        return None
+        return active_focus
 
     if focus_id is None:
         consistency_issues.append(
@@ -102,9 +105,10 @@ def _resolve_active_focus(
         )
         # Runtime invocation may narrow scope but cannot widen or override
         # repository-loaded focus authority. Keep the loaded focus active.
-        return focus if focus.get("status") == "active" else None
+        return active_focus
 
-    return focus
+    # A matching runtime id cannot make a non-active focus active.
+    return active_focus
 
 
 def _resolve_work_items(

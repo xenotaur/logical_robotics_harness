@@ -9,6 +9,9 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+# Test fixtures may use a folder named build/ (for example the
+# `lrh steward snapshot build` fixtures); keep those tracked.
+!tests/fixtures/**/build/
 develop-eggs/
 dist/
 downloads/

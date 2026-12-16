@@ -184,6 +184,15 @@ index entry in step, read and search commands, export, import, and transfer
 between corpora, and `lrh memory sync` into the durable session archive.
 Status: `adopted` / `implemented`.
 
+[`adopted/lrh-multi-focus-support/`](adopted/lrh-multi-focus-support/)
+— Reviews gaps in LRH's single-focus model (inconsistent focus status, two
+definitions of active leaf, an unused precedence resolver, and little focus
+display in `lrh serve`) and recommends closing them and adding a read-only
+focus registry before supporting several active foci. Status: `adopted` /
+`partial` (active-leaf decoupling is implemented via
+`WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE`; focus-status semantics, the registry and
+the deferred decisions remain under `WS-LRH-FOCUS-MODEL`).
+
 [`adopted/lrh-pii-scan/`](adopted/lrh-pii-scan/)
 — Sets LRH's approach to detecting personally identifiable information and
 misplaced documents, as distinct from credential findings, and introduces `lrh
@@ -333,13 +342,6 @@ model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). S
 `partial` (the proposal PR itself was documentation-only; the docs and `lrh validate` schema
 changes it called for have since landed via `WI-EXEC-SESSIONS-DOCS` and `WI-EXEC-SESSIONS-SCHEMA`;
 session-discovery CLI commands remain deferred).
-
-[`proposed/lrh-multi-focus-support/`](proposed/lrh-multi-focus-support/)
-— Reviews gaps in LRH's single-focus model (inconsistent focus status, two
-definitions of active leaf, an unused precedence resolver, and little focus
-display in `lrh serve`) and recommends closing them and adding a read-only
-focus registry before supporting several active foci. Status: `proposed` /
-`not_started`.
 
 [`proposed/lrh-open-work/`](proposed/lrh-open-work/)
 — Proposes the `/lrh-open-work` skill and companion `lrh request open-work`

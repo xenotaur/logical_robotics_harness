@@ -2,11 +2,12 @@
 id: PROP-LRH-MULTI-FOCUS-SUPPORT
 type: design_proposal
 title: "Focus Model Gaps and Multi-Focus Support: Options and Recommendation"
-status: proposed
+status: adopted
 created_on: 2026-10-11
-updated_on: 2026-10-28
-implementation_status: not_started
-implemented_by: []
+updated_on: 2026-12-15
+implementation_status: partial
+implemented_by:
+  - "WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE"
 supersedes: []
 superseded_by: null
 related_design:

@@ -16,7 +16,7 @@ related_roadmap: []
 related_workstreams:
 - "WS-LRH-FOCUS-MODEL"
 related_design:
-- "project/design/proposals/proposed/lrh-multi-focus-support/00_proposal.md"
+- "project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md"
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -73,7 +73,7 @@ The ungated planning-tree definition feeds `planning.active_leaf_ids`
 A downstream project (LCATS) hit this: its `current_focus.md` was stale for a
 new thread of work, so new work items without a link to that focus never
 appeared as active work. This is gap G1 in
-`project/design/proposals/proposed/lrh-multi-focus-support/00_proposal.md`
+`project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md`
 (Decision 2).
 
 ### Prior Art Check
@@ -158,4 +158,4 @@ edit `src/lrh/core_state.py` near lines 642-676.
 ## Related Workstream and Designs
 
 - `project/workstreams/proposed/WS-LRH-FOCUS-MODEL.md`
-- `project/design/proposals/proposed/lrh-multi-focus-support/00_proposal.md`
+- `project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md`

@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_07_03_39_ADOPT_PROP_LRH_MULTI_FOCUS_SUPPORT
 prompt_id: PROMPT(AD_HOC:ADOPT_PROP_LRH_MULTI_FOCUS_SUPPORT)[2026-12-15T07:03:27+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/936
-commit:
+commit: 4f2bf3db1240191f4c32fb27f39413d62962f3f5
 created_at: 2026-12-15T07:03:39+00:00
 agent: claude_app
 instruction_source: project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md

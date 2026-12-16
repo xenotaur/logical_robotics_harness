@@ -3,8 +3,8 @@ execution_id: 2026_12_16_22_21_54_WI_TEST_LAYOUT_SUBDIRECTORY_CONVENTION_SELFREV
 prompt_id: PROMPT(AD_HOC:WI_TEST_LAYOUT_SUBDIRECTORY_CONVENTION_SELFREVIEW)[2026-12-16T22:21:54+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
-pr:
+rerun_of: 2026_12_16_22_28_15_WI_TEST_LAYOUT_SUBDIRECTORY_CONVENTION
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/958
 commit:
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-TEST-LAYOUT-SUBDIRECTORY-CONVENTION.md

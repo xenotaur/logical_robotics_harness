@@ -18,7 +18,7 @@ work_items:
 execution_records: []
 evidence: []
 exit_criteria:
-- "PROP-LRH-PROFILES is reviewed and merged (as proposed), with its remaining open questions (profiles root, spike results) resolved or recorded as evidence."
+- "PROP-LRH-PROFILES is reviewed and merged (as proposed), with its remaining open questions (spike results) resolved or recorded as evidence."
 - "Under an LRH_CONSOLE_* override, Settings shows the saved configuration and warns before a Save, with tests (WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD)."
 - "A profile resolver is used by resolve_meta_workspace, meta init, serve, and the assist template resolver, and the default profile resolves to today's paths unchanged."
 - "LRH Console runs two profiles side by side with isolated app config and Meta, with webview-store isolation and the second-profile launch verified on macOS, or the limit recorded as evidence."
@@ -83,7 +83,7 @@ In proposed order:
 ## Exit Criteria
 
 - PROP-LRH-PROFILES is reviewed and merged (as proposed), with its remaining
-  open questions (profiles root, spike results) resolved or recorded as evidence.
+  open questions (spike results) resolved or recorded as evidence.
 - Under an `LRH_CONSOLE_*` override, Settings shows the saved configuration and
   warns before a Save, with tests (`WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD`).
 - The resolver is used by `resolve_meta_workspace`, `meta init`, `serve`, and the

@@ -82,6 +82,27 @@ through. All four are fixed:
   documented, and only `${CLAUDE_PLUGIN_ROOT}` substitution and running
   plugin scripts there are not.
 
+Third-round fixes, 2026-12-16: the substitute self-review of `00d91d8b`
+(`2026_12_16_04_56_36_LRH_CLOUD_SESSION_CAPTURE_REVIEW_FINDINGS_SELFREVIEW`)
+found four non-blocking issues. Two came from this change's own first
+round. All four are fixed:
+
+- Server-managed allow rules are now described as practical only for the
+  `lrh conversation …` form, in the audit, the proposal and
+  `WI-PLUGIN-BUNDLED-CLI`, which no longer offers one for the launcher.
+- Decision 2 now lists three costs of the launcher-first order, adding the
+  hosted-cloud case of an organization relying on managed rules for
+  `lrh conversation …`. `WI-PLUGIN-BUNDLED-CLI`'s acceptance and Required
+  Changes match.
+- `WI-EXPORT-ALLOWLIST-READY` now turns off argparse abbreviations for
+  `export-claude-session` (`allow_abbrev=False`, with a test and an
+  acceptance item), so `--forc` can't slip past the `--force` ask rule.
+  The audit and proposal say the ask rule matches both forms the skill
+  runs, not "every form".
+- The proposal's `updated_on` is 2026-12-15, and
+  `WI-LRH-CLI-RESOLUTION-REFERENCE`'s docs step also corrects §5's claim
+  that loading account plugins in cloud is undocumented.
+
 # Validation
 
 - `lrh validate`: 0 errors, 1 warning (pre-existing on `main`:

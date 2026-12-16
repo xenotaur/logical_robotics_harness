@@ -143,8 +143,11 @@ does not guess.
   (`cloud-environments.md`, re-read 2026-12-14), and they can set
   `permissions` rules (`server-managed-settings.md`). So on Team and
   Enterprise plans an Owner's managed allow rules are a cloud
-  pre-approval channel that a repository can't provide. A personal
-  account has no such channel. Endpoint-managed settings don't reach cloud
+  pre-approval channel that a repository can't provide. In practice they
+  can name only the `lrh conversation …` form: a rule for every member
+  can't name the plugin launcher, whose cloud path contains each user's
+  account ID, without the wildcard rejected in §2. A personal account has
+  no such channel. Endpoint-managed settings don't reach cloud
   sessions (same page). LRH can document this for organizations but can't
   configure it.
 - **Its allow rules don't apply in a hosted cloud session.** In an
@@ -466,7 +469,8 @@ Make re-export safe without `--force`.**
      carries, and, in the plugin copy only, matching launcher rules. In
      auto mode the classifier may still review them, and the grant covers
      only a user-typed invocation without `--force`. An organization can
-     also put allow rules in server-managed settings.
+     also put allow rules for the `lrh conversation …` form in
+     server-managed settings; they can't practically name the launcher.
    - Once the launcher comes first, the repository rules stop matching in
      a local trusted session, so a team that relied on them there loses
      pre-approval for confirmed runs, which run after the skill grant has
@@ -480,7 +484,9 @@ Make re-export safe without `--force`.**
        form. They don't match the `PYTHONPATH=src python3 -m lrh.cli.main`
        checkout form, or the plugin launcher's absolute, account-specific
        path. The `--force` ask rule is the exception: it starts with a
-       wildcard so it matches every form.
+       wildcard so it matches both forms the skill runs. Abbreviations
+       such as `--forc` would slip past it while the export parser
+       accepts them, so `WI-EXPORT-ALLOWLIST-READY` turns them off.
 4. **Cloud detection lives in the CLI, not the skill.**
    `current-claude-session-id --format json` gains two metadata-only fields:
    - `cloud_session` (from `CLAUDE_CODE_REMOTE == "true"`)

@@ -37,6 +37,7 @@ forbidden_actions:
 acceptance:
   - "export-claude-session creates any missing output and archive parent directories with mode 0700, regardless of the process umask, and leaves existing directories' modes unchanged; a unit test covers a permissive umask (022)"
   - "The export file is still created 0600 from the first write, with the existing os.open(..., 0o600) behavior unchanged"
+  - "export-claude-session's argument parser rejects abbreviated options (allow_abbrev=False), so --forc or --f can't act as --force without matching the published ask rule; a unit test shows an abbreviation is rejected"
   - "lrh-export-claude Step 4 runs plain 'lrh conversation export-claude-session ...' commands with no '( umask 077 ... )' subshell"
   - "Documentation publishes a client-repo .claude/settings.json snippet that allows exactly lrh conversation current-claude-session-id *, lrh conversation export-claude-session * and lrh conversation inspect-export *, plus an ask rule that matches --force in both the lrh conversation ... form and the plugin launcher form (so it starts with a wildcard, which auto mode drops only for allow rules), and states that its allow rules apply only in a trusted repository: an Anthropic-hosted cloud session doesn't apply them, because they need workspace trust, though it does apply the ask rule; multi-repo cloud sessions and cloud threads in a project apply none of the repo's permission rules; a plugin's settings.json can't grant permissions; and an organization's server-managed settings do reach cloud sessions, so on Team and Enterprise plans an Owner can add these allow rules there"
   - "If WI-CLOUD-SESSION-PROBE showed that a project skill's or the plugin skill's allowed-tools grant runs an lrh conversation command without a denial in a hosted cloud session, lrh-export-claude's frontmatter declares allowed-tools rules for exactly lrh conversation current-claude-session-id *, lrh conversation export-claude-session * and lrh conversation inspect-export *; its --force and model-initiated confirmation gates are unchanged; the docs say the grant covers only a user-typed invocation without --force and that the classifier may still review the commands in auto mode; if the probe showed no grant holds in cloud, no rules are added and the docs say hosted cloud sessions on a personal account have no pre-approval for these commands, while an organization can use server-managed allow rules"
@@ -120,7 +121,12 @@ follows the umask. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decision 3.
 1. In `src/lrh/conversations/claude_export.py`, create missing parent
    directories with mode 0700. Use a helper that creates each missing level
    with an explicit mode and chmods only the directories it created, so a
-   permissive umask can't widen them. `WI-CLAUDE-EXPORT-LOCAL-IMPORT` also
+   permissive umask can't widen them. In the same module, build the
+   `export-claude-session` parser with `allow_abbrev=False`: argparse
+   accepts unambiguous prefixes by default
+   (`src/lrh/conversations/claude_export.py:387`), so `--forc` acts as
+   `--force` without matching the `--force` ask rule. Test that an
+   abbreviation is rejected. `WI-CLAUDE-EXPORT-LOCAL-IMPORT` also
    creates 0700 folders in this module: share one helper. If that item
    landed first, reuse its helper. Add tests in
    `tests/conversations_tests/claude_export_test.py`.
@@ -150,7 +156,8 @@ follows the umask. `PROP-LRH-CLOUD-SESSION-CAPTURE` Decision 3.
      them (`cloud-environments.md`, What carries over from your setup).
      It does apply the `ask` rule for `--force`.
    - Write the `ask` rule so it matches the plugin launcher form as well
-     as `lrh conversation …`, for example
+     as `lrh conversation …`. Step 1 also turns off argparse
+     abbreviations, so `--forc` can't slip past it. For example
      `Bash(*export-claude-session*--force*)`. A rule scoped to the
      `lrh conversation …` prefix wouldn't match
      `python3 -I <path>/lrh_cli.py conversation export-claude-session … --force`.

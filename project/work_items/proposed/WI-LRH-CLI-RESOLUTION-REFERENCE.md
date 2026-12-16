@@ -116,7 +116,10 @@ snapshot-cache drift (audit §1.1).
 3. Update `docs/how-to/use-lrh-with-agent-assistants.md` §5's setup-script
    section: state the drift for both forms. An unpinned `@main` install
    lags by up to roughly two days; a pinned tag or SHA lags until the pin
-   is bumped, which is safer to review but unbounded.
+   is bumped, which is safer to review but unbounded. Also correct the
+   same section's claim that loading synced plugins in cloud is
+   undocumented: `plugins/install.md` (Cloud session tab) now documents
+   it.
 4. Regenerate the rendered skill copies and the plugin tree.
 
 ## Non-Goals

@@ -4,7 +4,7 @@ type: design_proposal
 title: "Transcript capture from Claude Code cloud sessions"
 status: proposed
 created_on: 2026-11-06
-updated_on: 2026-12-14
+updated_on: 2026-12-15
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -225,7 +225,7 @@ Options considered:
   pinned. Putting PATH first would let that stale
   install shadow the bundle and undo Decision 1. Because the launcher is
   called by path, not found on PATH, skill text controls this order. The
-  order has two costs:
+  order has three costs:
   - In a desktop session with the plugin enabled, the launcher also beats
     a newer local install.
   - In a local session in a trusted repository, a team with the plugin,
@@ -234,11 +234,15 @@ Options considered:
     `lrh conversation …`, so once the skill picks the launcher they never
     fire. A model-initiated or `--force` run waits for the user's reply,
     which clears the skill grant, so in auto mode it goes to the
-    classifier. In a hosted cloud session this cost doesn't arise: the
-    repository's allow rules don't apply there either way.
+    classifier.
+  - In a hosted cloud session the repository's allow rules don't apply
+    either way, but an organization that relies on server-managed allow
+    rules for `lrh conversation …` loses pre-approval for confirmed runs
+    the same way: account plugins load in cloud, so the skill picks the
+    launcher and those rules never fire.
 
-  `WI-PLUGIN-BUNDLED-CLI` confirms or revises the order and records both
-  trade-offs.
+  `WI-PLUGIN-BUNDLED-CLI` confirms or revises the order and records all
+  three costs.
 
 A one-time bootstrap clone stays possible, but only as its own step that
 the user confirms, named for what it does ("clone LRH into the
@@ -266,7 +270,10 @@ Facts this decision rests on (sources in the audit, §1.2):
 - An organization's server-managed settings do reach cloud sessions and
   can set `permissions` rules (`cloud-environments.md`,
   `server-managed-settings.md`). On Team and Enterprise plans that is a
-  second cloud channel, which LRH can document but not configure.
+  second cloud channel, which LRH can document but not configure. It can
+  practically name only the `lrh conversation …` form: a rule for every
+  member can't name the launcher's account-specific path without the
+  rejected wildcard.
 - A plugin's `settings.json` can't declare permissions, but a skill's
   `allowed-tools` frontmatter can. It pre-approves the listed tools
   without a prompt, and the grant clears when the user sends a message
@@ -378,7 +385,9 @@ Options considered:
     the setup-script route. Inside an LRH checkout, Decision 2 runs
     `PYTHONPATH=src python3 -m lrh.cli.main …`, which these rules don't
     match. The `--force` ask rule is the exception: it starts with a
-    wildcard so it matches every form.
+    wildcard so it matches both forms the skill runs. Abbreviations such
+    as `--forc` would slip past it while the export parser accepts them,
+    so `WI-EXPORT-ALLOWLIST-READY` turns them off.
   - Its allow rules don't cover the plugin launcher. `Bash()` rules match
     the whole command line, and the launcher runs by an absolute path that
     contains the account ID in cloud. The skill's own `allowed-tools`

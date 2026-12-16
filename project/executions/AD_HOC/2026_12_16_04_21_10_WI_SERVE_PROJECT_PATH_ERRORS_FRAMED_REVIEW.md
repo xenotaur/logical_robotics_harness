@@ -2,14 +2,14 @@
 execution_id: 2026_12_16_04_21_10_WI_SERVE_PROJECT_PATH_ERRORS_FRAMED_REVIEW
 prompt_id: PROMPT(AD_HOC:WI_SERVE_PROJECT_PATH_ERRORS_FRAMED_REVIEW)[2026-12-15T19:56:00+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_14_20_43_49_WI_SERVE_PROJECT_PATH_ERRORS_FRAMED
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/928
-commit:
+commit: b8fa6f3b76995d1055d787f8a004dfb98984ab08
 created_at: 2026-12-16T04:21:10+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/928
-session_transcript: pending
+session_transcript: claude-app:c94e499e-da6e-4e3f-a979-5876278e9f67
 ---
 # Summary
 

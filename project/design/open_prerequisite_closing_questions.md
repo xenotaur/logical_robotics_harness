@@ -146,6 +146,13 @@ open decision. A new desktop session was told to end its turn with a box asking
 - The retry's buttons were guesses ("two guessed buttons", in Claude's words).
   The reason text steers the new question, so a real hook's reason must quote
   the work item's `blocked_reason` word for word.
+- A wrong deny ends the turn without a question. In a second turn the user
+  answered the fixtures question, but the test hook's reason was fixed text, so
+  it denied the `/lrh-execute` offer again. Claude did not ask the settled
+  question again. It called `wrap_up` with a recap only (allowed, no question)
+  and said in its text that the hook was blocking a settled item. Again no loop.
+  So a real hook must read live state on every call, or a stale deny leaves the
+  user with no question box.
 - The `~/.claude/CLAUDE.md` rule "Closing questions ask the open item" was in
   that session's context and may have helped the retry. A session without it
   has only the reason text.

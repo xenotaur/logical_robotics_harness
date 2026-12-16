@@ -2641,7 +2641,9 @@ work item is blocked, with the reason shown to Claude.
 Deny tested 2026-12-16 in a scratch folder: the denied call never reached the app;
 Claude got an `is_error` tool result carrying the reason, retried once with a
 question built from the reason, and that box was shown. No loop, no turn
-without a box. Details in the design note's D5.
+without a box. When the deny was stale (decision already settled), Claude
+ended the turn with a recap and no question, and said why. Details in the
+design note's D5.
 
 **Deferred because:** it needed the blocked flag first
 (`WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`, `WI-EXECUTE-BLOCKED-WI-STOP`,

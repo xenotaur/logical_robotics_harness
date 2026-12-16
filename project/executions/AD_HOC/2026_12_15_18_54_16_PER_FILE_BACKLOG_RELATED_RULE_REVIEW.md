@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_18_54_16_PER_FILE_BACKLOG_RELATED_RULE_REVIEW
 prompt_id: PROMPT(AD_HOC:PER_FILE_BACKLOG_RELATED_RULE_REVIEW)[2026-12-15T18:54:16+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/929
-commit:
+commit: bc3ea09481a63bbf801f696487d62e9753b89eb9
 created_at: 2026-12-15T18:54:16+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/929#discussion_r4920018701

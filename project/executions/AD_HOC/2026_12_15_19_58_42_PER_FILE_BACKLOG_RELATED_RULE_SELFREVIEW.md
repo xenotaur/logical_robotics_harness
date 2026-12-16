@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_19_58_42_PER_FILE_BACKLOG_RELATED_RULE_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:PER_FILE_BACKLOG_RELATED_RULE_SELFREVIEW)[2026-12-15T19:58:42+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/929
-commit:
+commit: bc3ea09481a63bbf801f696487d62e9753b89eb9
 created_at: 2026-12-15T19:58:42+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/929
@@ -90,6 +90,15 @@ all findings ("Fix all").
    included, and legacy-only when `project/backlog/` is absent.
 7. "15 of 50" deferred is now "about 15".
 
+Round 3 (head `5a75048b`, a fresh cold-context reviewer): no BLOCKING
+findings. It ran about 75 `related:` values through the Decision 4 patterns
+with `re.fullmatch` and found every proposal example classified as stated;
+on the current `project/` the stray check flags exactly the three intended
+legacy files; figures and line references matched `origin/main`. Its 10
+NON-BLOCKING findings are recorded in
+`2026_12_16_07_01_30_PER_FILE_BACKLOG_RELATED_RULE_CLOSEOUT_NOTE` under the agreed
+stop condition, not fixed in this PR.
+
 # Validation
 
 - `lrh validate`: 0 errors, 1 pre-existing unrelated warning.
@@ -99,4 +108,5 @@ all findings ("Fix all").
 
 # Follow-up
 
-- Round 3 self-review of the fixed head before the merge ask.
+- None; round 3 cleared the merge ask. Non-blocking findings carry to the
+  closeout note.

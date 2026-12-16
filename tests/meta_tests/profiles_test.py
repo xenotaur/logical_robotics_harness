@@ -172,6 +172,20 @@ class TestNamedProfilePaths(unittest.TestCase):
         with self.assertRaisesRegex(profiles.MetaProfileError, "must not be a symlink"):
             profiles.resolve_profile("linked", self.environ)
 
+    def test_a_symlink_loop_above_the_profile_is_rejected(self) -> None:
+        loop = self.base / "loop"
+        loop.symlink_to(loop)
+        lrh_loop = self.base / "other" / "lrh"
+        lrh_loop.parent.mkdir()
+        lrh_loop.symlink_to(lrh_loop)
+
+        for config_home in (loop, lrh_loop.parent):
+            with self.subTest(config_home=config_home):
+                with self.assertRaisesRegex(profiles.MetaProfileError, "unusable"):
+                    profiles.resolve_profile(
+                        "work", {"XDG_CONFIG_HOME": str(config_home)}
+                    )
+
     def test_a_symlinked_config_home_is_followed(self) -> None:
         link = self.base / "config-link"
         link.symlink_to(self.base / "config")

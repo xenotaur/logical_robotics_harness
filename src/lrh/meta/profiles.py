@@ -83,7 +83,10 @@ def resolve_profile(name: str | None, environ: dict[str, str]) -> ProfilePaths:
             "digits, '-' or '_', starting with a letter or digit"
         )
 
-    profiles_dir = workspace._normalize_path(_config_home(environ) / "lrh" / "profiles")
+    try:
+        profiles_dir = _resolve(_config_home(environ) / "lrh" / "profiles")
+    except (OSError, RuntimeError, ValueError) as error:
+        raise MetaProfileError(f"profiles directory is unusable: {error}") from error
     root = profiles_dir / name
     if root.is_symlink():
         raise MetaProfileError(f"profile directory must not be a symlink: {root}")
@@ -163,13 +166,23 @@ def _config_home(environ: dict[str, str]) -> pathlib.Path:
     return home / ".config"
 
 
+def _resolve(path: pathlib.Path) -> pathlib.Path:
+    """Return ``path`` with symlinks resolved, or raise if it cannot be."""
+    resolved = workspace._normalize_path(path)
+    # A resolved path has no symlinks left in it. Python 3.13 and later leave a
+    # symlink loop in place instead of raising.
+    if any(part.is_symlink() for part in (resolved, *resolved.parents)):
+        raise RuntimeError(f"symlink loop at {resolved}")
+    return resolved
+
+
 def _inside(
     root: pathlib.Path, path: pathlib.Path, *, key: str | None = None
 ) -> pathlib.Path:
     """Return ``path`` resolved, if it stays within the profile ``root``."""
     what = key or path.name
     try:
-        resolved = workspace._normalize_path(path)
+        resolved = _resolve(path)
     except (OSError, RuntimeError, ValueError) as error:
         raise _unusable(root, what, error) from error
     if not resolved.is_relative_to(root):
@@ -177,11 +190,6 @@ def _inside(
             f"profile path {what} leads outside the profile directory {root}: "
             f"{resolved}"
         )
-    # A resolved path has no symlinks left in it. Python 3.13 and later leave a
-    # symlink loop in place instead of raising.
-    inner = (resolved, *resolved.parents)
-    if any(part.is_symlink() for part in inner if part.is_relative_to(root)):
-        raise _unusable(root, what, "symlink loop")
     return resolved
 
 

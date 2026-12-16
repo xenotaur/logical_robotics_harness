@@ -201,7 +201,7 @@ In the Claude desktop app the closing question box is that structured
 choice: its question is the gate's ask and its buttons are exactly the
 declared replies, so the maintainer answers with one click instead of
 typing. Where one reply must answer two questions (a merge plus a workstream
-exit-criteria question, `src/lrh/skills/lrh-land/SKILL.md:489-506`), the
+exit-criteria question, `src/lrh/skills/lrh-land/SKILL.md:494-512`), the
 replies say so ("Merge, criteria met" / "Merge only"). The same list later
 becomes the valid answers in a signed-answer question record. `/lrh-land` is
 added to `artifacts_expected` for this reason.

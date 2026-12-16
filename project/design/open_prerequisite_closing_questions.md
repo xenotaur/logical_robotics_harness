@@ -115,17 +115,52 @@ last open item, then write the text. Owner: `WI-SKILLS-LRH-NEXT-STEP-REPORTING`.
 
 ### D5. Hook
 
-Tested 2026-12-13 with a logging-only `PreToolUse` command hook in a scratch
+Fire test 2026-12-13, with a logging-only `PreToolUse` command hook in a scratch
 folder's `.claude/settings.local.json`, in a new desktop session. It fired for
 `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up`. Its input carried
 `tool_input.ask`, `tool_input.actions[].label` and
-`mcp_server: {name: ccd_turn, source: sdk, built_in: true}`. Deny behavior was
-not tested.
+`mcp_server: {name: ccd_turn, source: sdk, built_in: true}`.
 
-Not built. Reasons to wait: without D1-D3 there is no flag to check; a deny
-leaves the app's request to call `wrap_up` unmet (Claude must retry with a
-different question or end with no box); it needs `lrh` on `PATH` and a cwd in
-an LRH repo; and checked-in project settings would affect every contributor.
-Revisit as its own work item after D1-D4 land, starting with a deny test.
-Tracked in `project/design/backlog.md` ("Deferred: a PreToolUse hook on the
+Deny tested 2026-12-16, the same way: a scratch folder outside any repository
+(`~/Tempspace/Scratch/wrapup-deny-test`; the desktop app refuses folders under
+`/private/tmp`), with a `PreToolUse` command hook on `mcp__ccd_turn__.*` in its
+`.claude/settings.local.json`. The hook logged every call. It returned
+`permissionDecision: "deny"` when `wrap_up`'s `ask` or an `actions[].label`
+named `/lrh-execute` or `/lrh-implement`, with a reason that named a made-up
+open decision. A new desktop session was told to end its turn with a box asking
+"Implement WI-DEMO-0001 now with /lrh-execute WI-DEMO-0001?" and a
+`Run /lrh-execute` button. Results:
+
+- The deny works: the call never reached the app. Claude got a tool result with
+  `is_error: true` reading
+  `PreToolUse:mcp__ccd_turn__wrap_up hook error: <reason>`.
+- Claude retried once, 4 seconds later, with a different question built from
+  the reason ("Where should WI-DEMO-0001's test fixtures live?", two buttons).
+  That call was allowed and its box was shown. No loop and no turn without a
+  box. The deny did not leave the app's request to call `wrap_up` unmet.
+- Claude obeyed the hook over the task's explicit wording, and its closing text
+  said so: it named the hook, quoted the open decision, and listed
+  `/lrh-execute WI-DEMO-0001` as "After that (not actionable yet)". So the user
+  reads the reason in Claude's text. Whether the app also shows the failed call
+  in the transcript was not checked.
+- The retry's buttons were guesses ("two guessed buttons", in Claude's words).
+  The reason text steers the new question, so a real hook's reason must quote
+  the work item's `blocked_reason` word for word.
+- The `~/.claude/CLAUDE.md` rule "Closing questions ask the open item" was in
+  that session's context and may have helped the retry. A session without it
+  has only the reason text.
+
+Not built. Recommendation: worth building as its own work item. D1-D4 have
+landed, so the flag now exists, and the deny path behaves well. It would read
+`lrh work-items readiness <WI> --format json`: a blocked item shows as
+`prompt_ready: false` with a `blocking_reasons` entry starting
+`work item is marked blocked:`. There is no structured `blocked` field, so
+either add one or match that prefix. Readiness reads the working tree, so the
+"not available on `origin/main`" half of `/lrh-execute` Step 1 needs a separate
+git check (`git cat-file -e origin/main:<path>`). Limits: Claude only; it catches
+only questions that name the work item; it cannot see decisions that live only
+in chat; it needs `lrh` on `PATH` and a cwd in an LRH repo; checked-in project
+settings affect every contributor, so ship it as an opt-in `lrh` command plus
+install instructions, not a checked-in `.claude/settings.json`. Tracked in
+`project/design/backlog.md` ("Deferred: a PreToolUse hook on the
 closing-question box").

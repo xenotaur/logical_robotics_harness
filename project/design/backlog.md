@@ -2638,15 +2638,20 @@ work item is blocked, with the reason shown to Claude.
 **Evidence:** a logging-only hook in a scratch folder fired on
 `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up`; its input carried
 `tool_input.ask`, `tool_input.actions[].label` and `mcp_server.source: sdk`.
-Deny behavior is untested.
+Deny tested 2026-12-16 in a scratch folder: the denied call never reached the app;
+Claude got an `is_error` tool result carrying the reason, retried once with a
+question built from the reason, and that box was shown. No loop, no turn
+without a box. Details in the design note's D5.
 
-**Deferred because:** it needs the blocked flag first
-(`WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`, `WI-EXECUTE-BLOCKED-WI-STOP`);
-a deny leaves the app's request to call `wrap_up` unmet; it is Claude-only,
-needs `lrh` on `PATH`, and checked-in project settings would affect every
-contributor.
+**Deferred because:** it needed the blocked flag first
+(`WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`, `WI-EXECUTE-BLOCKED-WI-STOP`,
+both landed) and a deny test (done; deny behaves well). Remaining limits: it
+is Claude-only, catches only questions that name the work item, needs `lrh` on
+`PATH` and an LRH repo as cwd, and checked-in project settings would affect
+every contributor.
 
-**Next step:** after those items and `WI-SKILLS-LRH-NEXT-STEP-REPORTING` land,
-run a deny test, then decide whether to file a work item.
+**Next step:** decide whether to file a work item for an opt-in hook that
+reads `lrh work-items readiness <WI> --format json` plus a git check for
+`origin/main` (recommended in D5).
 
 **Status:** Open.

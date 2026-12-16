@@ -32,7 +32,7 @@ forbidden_actions:
 - "deploy_remote_service"
 acceptance:
 - "A registered project whose explicit project_dir is a symlink loop returns a 409 with error project_path_unreadable on the dependency-map, work-item detail, and work-item prompt HTML routes (framed page), HEAD, and /api/project/<id>/dependency-maps/<view> (JSON), instead of a dropped connection."
-- "A registered project whose bound checkout, or the target of its project-directory symlink, cannot be read (permission denied) returns the same framed 409 project_path_unreadable on those routes instead of a dropped connection."
+- "A registered project whose bound checkout, or the target of its project-directory symlink, cannot be read (permission denied) returns the same framed 409 project_path_unreadable on those routes instead of a dropped connection. This includes a project directory that passes is_dir() but lacks read or search access, such as a symlink target whose own mode is 000."
 - "The page and the JSON message name the path and say why it cannot be used (symlink loop, or permission denied), and give lrh meta set <name> --project-dir DIR, plus lrh meta set <name> --local-repo-path PATH when the checkout itself is unreadable."
 - "Existing outcomes are unchanged: the main fallback, project_not_found 404, no_local_checkout 409, no_project_directory 409 (including the unset-project_dir symlink-loop case), and the existing pages and payloads."
 - "docs/reference/cli/serve.md replaces the not-yet-handled sentence for an explicit project_dir symlink loop and documents the new error."
@@ -79,6 +79,14 @@ loop is "not yet handled by these routes".
    re-raises `PermissionError` (`EACCES`). The unguarded
    `resolved_path.is_dir()` (`src/lrh/serve.py:2922`) then escapes. Meta's
    own resolve or exists calls can raise the same way.
+3. **A directory that exists but cannot be read.** Catching exceptions is
+   not enough on its own. If a project directory, or a symlink target, has
+   mode `000` while its parents are searchable, `resolve()`, `exists()`, and
+   `is_dir()` all succeed. Later reads then fail with `PermissionError`, and
+   the routes use the project as though it were valid. This was confirmed on
+   Python 3.11.16 for a `<repo>/project` symlink to a `000` directory:
+   `os.access(path, R_OK | X_OK)` was False, and `iterdir()` raised
+   `PermissionError`.
 
 The server's `handle_error` (`src/lrh/serve.py:4077`) reports the exception,
 but no response is written. The browser, or LRH Console, sees a dropped
@@ -106,7 +114,8 @@ against a real `serve` HTTP server, on the PR branch and on `main`.
 - In `_config_for_project_selector`, catch `OSError` and `RuntimeError` from:
   - the registry inspection;
   - the project-directory `is_dir()` check.
-- Map both to a new 409 `ProjectSelectorError` with
+- After `is_dir()` passes, check read and search access explicitly.
+- Map all of these to a new 409 `ProjectSelectorError` with
   `error: project_path_unreadable` and a framed page.
 - Add tests and update the docs.
 
@@ -125,7 +134,12 @@ against a real `serve` HTTP server, on the PR branch and on `main`.
    When the registry lookup itself raised, the record isn't available yet.
    Read the registry name from a plain registry listing
    (`list_registered_projects_in_workspace`), or fall back to the selector.
-2. Set next actions with the existing `next_actions` mechanism:
+2. After `resolved_path.is_dir()` passes, also check
+   `os.access(resolved_path, os.R_OK | os.X_OK)`. If that fails, raise the
+   same `project_path_unreadable` error, with "permission denied" as the
+   reason. Keep this guard narrow: it covers only the project directory,
+   right before the scoped config is returned.
+3. Set next actions with the existing `next_actions` mechanism:
    - `lrh meta set <name> --project-dir DIR` for a project-directory
      problem;
    - add `lrh meta set <name> --local-repo-path PATH` when the checkout
@@ -133,25 +147,28 @@ against a real `serve` HTTP server, on the PR branch and on `main`.
 
    Keep the existing `no_local_checkout` and `no_project_directory` payloads
    unchanged.
-3. Add a `project_path_unreadable` branch to
+4. Add a `project_path_unreadable` branch to
    `render_project_selector_error_page` (`src/lrh/serve.py:3045`). Its title
    is "Project path can't be used", and it shows the message and the
    commands.
-4. Make HEAD return the same status and content type as GET. The existing
+5. Make HEAD return the same status and content type as GET. The existing
    selector pre-checks should cover this; verify it in tests.
-5. Add tests in `tests/cli_tests/serve_test.py`:
+6. Add tests in `tests/cli_tests/serve_test.py`:
    - An explicit `project_dir` symlink loop returns 409
      `project_path_unreadable`, for both `project` and a custom `control`.
      Check all four HTML routes, HEAD, and JSON.
    - A checkout directory with mode `000` returns the same.
    - A `<repo>/project` symlink into an unreadable directory returns the
      same.
+   - A `<repo>/project` symlink whose target directory itself has mode
+     `000`, with searchable parents, returns the same. This is the case that
+     passes `is_dir()` and needs the access check.
    - Skip the permission tests where they can't fail: when running as root,
      or on Windows. Restore permissions in cleanup so the temporary
      directory can still be removed.
    - Regression: an unset `project_dir` symlink loop still gets
      `no_project_directory`.
-6. In `docs/reference/cli/serve.md`, replace the "not yet handled" sentence
+7. In `docs/reference/cli/serve.md`, replace the "not yet handled" sentence
    and document `project_path_unreadable`.
 
 ## Non-Goals
@@ -168,7 +185,9 @@ against a real `serve` HTTP server, on the PR branch and on `main`.
 - An explicit `project_dir` symlink loop gets a framed 409
   `project_path_unreadable` on the HTML routes, HEAD, and JSON. The
   connection is not dropped.
-- An unreadable checkout or symlink target gets the same treatment.
+- An unreadable checkout or symlink target gets the same treatment,
+  including a target directory that exists but lacks read or search
+  access.
 - The message names the path and the reason, and the commands are the
   relevant `lrh meta set` repairs.
 - Every existing selector outcome and payload is unchanged, including the
@@ -195,6 +214,8 @@ against a real `serve` HTTP server, on the PR branch and on `main`.
 - Permission tests are environment-sensitive. Skip them under root, and
   restore the mode in `addCleanup` before the temporary directory is
   removed.
+- `os.access` checks the real uid, so it always succeeds as root. The
+  permission tests must still skip when running as root.
 - Python 3.13 changed `Path.resolve` and `is_dir` error behavior. Test the
   outcome (the status and error code), not which exception type was raised.
 

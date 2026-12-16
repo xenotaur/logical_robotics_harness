@@ -39,6 +39,7 @@ artifacts_expected:
   - src/lrh/conversations/export_manifest.py
   - tests/conversations_tests/export_manifest_test.py
   - tests/conversations_tests/export_inspector_test.py
+  - tests/assist_tests/prompt_workflow_sessions_test.py
   - project/design/proposals/proposed/lrh-conversations-storage-interop/README.md
 ---
 
@@ -106,6 +107,9 @@ pairwise check (Decision 1, Implementation Plan step 1) and the two comments
    with `tests/assist_tests/prompt_workflow_sessions_test.py` (around line 501),
    and add tests in `tests/conversations_tests/export_manifest_test.py` and
    `export_inspector_test.py` for every valid pair and every mismatched pair.
+   The `wrong_tool.md` fixture in that test file mismatches `kind` and
+   `source_tool` on purpose: keep it a mismatched file, but write its text
+   without the constructor, which will refuse to build it.
 
 ## Non-Goals
 

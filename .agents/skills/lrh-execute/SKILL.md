@@ -645,6 +645,29 @@ inside `After that`, as inline prose marked not yet actionable. For a
 blocked stop, the Immediate next action is settling what `blocked_reason`
 names; ask the user that decision rather than offering to run the WI.
 
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+
+If the report names the workstream's next candidate, check it the same way.
+
 Report to the user:
 - The resolved `WI-ID` (and, if input was a `WS-ID`, which WI it resolved
   to and why).

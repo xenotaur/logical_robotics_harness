@@ -1,0 +1,55 @@
+{
+  "sessions": {
+    "local_00000000-0000-4000-8000-000000000001": {
+      "lifecycle": "waiting_on_user",
+      "triage": "verified",
+      "ask": {
+        "kind": "simple_yes",
+        "gate": "merge",
+        "question": "Merge example-org/alpha#12 at 1111111?",
+        "ready_reply": "Yes, merge example-org/alpha#12 at 1111111.",
+        "locks": [
+          {"pr": "example-org/alpha#12", "head_sha": "1111111111111111111111111111111111111111"}
+        ]
+      },
+      "verified": {"at": "2026-12-12T23:55:00Z", "by": "steward", "method": "read the PR"}
+    },
+    "local_00000000-0000-4000-8000-000000000002": {
+      "lifecycle": "working",
+      "triage": "verified",
+      "next_step": "Planning the tooling milestones",
+      "verified": {"at": "2026-12-12T23:55:00Z", "by": "steward", "method": "read the transcript"}
+    },
+    "local_00000000-0000-4000-8000-000000000003": {
+      "lifecycle": "done",
+      "done": {"reason": "completed", "evidence": "example-org/alpha#15 merged"}
+    },
+    "local_00000000-0000-4000-8000-000000000004": {
+      "lifecycle": "parked",
+      "triage": "verified",
+      "parked": {"waits_on": "the 2.0 release", "trigger": "release tag pushed", "fired": false}
+    },
+    "local_00000000-0000-4000-8000-000000000005": {
+      "lifecycle": "cleanup",
+      "triage": "stale",
+      "next_step": "Delete the merged branch"
+    },
+    "local_00000000-0000-4000-8000-000000000006": {
+      "lifecycle": "ready_to_archive",
+      "triage": "verified",
+      "task_done": true,
+      "work_remains": {"verdict": "nothing remains", "checked_at": "2026-12-12T23:00:00Z"}
+    },
+    "local_00000000-0000-4000-8000-000000000007": {
+      "lifecycle": "archived",
+      "triage": "verified",
+      "close_log_row": "| 2026-12-10 | Old archived session | steward | | | yes | yes | 20261201T000000Z-abcd |"
+    }
+  },
+  "user_actions": [
+    {"id": "UA-1", "text": "Approve the contributor's CI run", "url": "https://github.com/example-org/beta/actions", "unblocks": ["local_00000000-0000-4000-8000-000000000004"]}
+  ],
+  "ready_to_start": [
+    {"task": "Implement the beta exporter", "pointer": "WI-EXAMPLE-EXPORT", "why_ready": "its dependencies are resolved"}
+  ]
+}

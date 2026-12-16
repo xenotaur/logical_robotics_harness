@@ -120,6 +120,36 @@ If Step 2 surfaced any category with real outstanding work, state the single
 most logical next step to address it. If everything is clean, say so
 plainly — do not manufacture a next step where none exists.
 
+When item 5 (open PRs not yet merged) and item 14 (open work items) name the
+same item, or an open work item is `blocked: true` or has an unresolved
+`depends_on`, the next step is the prerequisite (land that PR, make that
+decision), never implementing the item.
+
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+
+This skill never offers to act (Step 5): the rule decides which next step
+Step 4 names, and Step 4 states it as a finding, never as an offer to run
+it.
+
 ### Step 5 — Report
 
 Present the Step 1 summary, the full per-category results from Step 2 (all

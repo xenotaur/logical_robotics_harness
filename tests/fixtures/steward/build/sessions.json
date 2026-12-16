@@ -1,0 +1,62 @@
+{
+  "fetched_at": "2026-12-12T23:50:00Z",
+  "sessions": [
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000001",
+      "title": "Build the CLI parser",
+      "folder": "/work/alpha/.claude/worktrees/cli-parser",
+      "branch": "feat/cli-parser",
+      "repo": "example-org/alpha",
+      "app_state": "needs_input",
+      "sidebar_group": "Alpha work",
+      "last_activity_at": "2026-12-12T23:40:00Z",
+      "work_items": ["WI-EXAMPLE-CLI"]
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000002",
+      "title": "Plan the tooling stream",
+      "folder": "/work/alpha",
+      "branch": "main",
+      "workstreams": ["WS-EXAMPLE-TOOLS"]
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000003",
+      "title": "Fix a docs typo",
+      "branch": "docs/typo",
+      "repo": "example-org/alpha",
+      "app_state": "idle"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000004",
+      "title": "Wait for the release",
+      "repo": "example-org/beta"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000005",
+      "title": "Clean up the beta branch",
+      "repo": "example-org/beta",
+      "branch": "chore/cleanup"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000006",
+      "title": "Ready to close",
+      "repo": "example-org/beta",
+      "last_activity_at": "2026-12-11T10:00:00Z"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000007",
+      "title": "Old archived session",
+      "repo": "example-org/alpha"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000008",
+      "title": "Shared work item",
+      "work_items": ["WI-EXAMPLE-SHARED"]
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000009",
+      "title": "New exploration",
+      "note": "unknown fields are ignored"
+    }
+  ]
+}

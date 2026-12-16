@@ -4,7 +4,7 @@ type: design_proposal
 title: "Signed Gate Answers — Answering LRH Gates from One Place with a Verifiable Signature"
 status: proposed
 created_on: 2026-12-13
-updated_on: 2026-12-13
+updated_on: 2026-12-15
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -118,11 +118,18 @@ through an SSH agent app such as Secretive; (ii) a FIDO key
 (`ed25519-sk -O verify-required`); (iii) an LRH signer that holds a Secure
 Enclave key and shows the payload in its own prompt.
 
-**Chosen: start with (i) or (ii); move to (iii) with the Console stage**
-(Decision 8). Only (iii) gives true what-you-see-is-what-you-sign: the Touch
-ID dialog's reason text is supplied by the caller (`LAContext.h:153`), so with
-(i) or (ii) an agent can raise a prompt the maintainer did not start. Rule
-until (iii): never touch a prompt you did not start. *Open: (i) vs (ii).*
+**Chosen: (i) now; move to (iii) with the Console stage** (Decision 8;
+settled 2026-12-15). (i) needs no extra hardware on a Mac with Touch ID and
+works with the system `ssh`; (ii) needs a security key plus a FIDO-capable
+OpenSSH build, since the macOS `ssh-keygen` has no FIDO provider
+(`ssh-keygen -t ed25519-sk` fails with "No FIDO SecurityKeyProvider
+specified"). (ii) stays the fallback for answering from more than one machine.
+The signer work item must check what (i) does when Touch ID is unreachable
+(for example a docked laptop with its lid closed). Only (iii) gives true
+what-you-see-is-what-you-sign: the Touch ID dialog's reason text is supplied by
+the caller (`LAContext.h:153`), so with (i) or (ii) an agent can raise a prompt
+the maintainer did not start. Rule until (iii): never touch a prompt you did
+not start.
 
 ### Decision 3: The trust anchor is root-owned
 
@@ -147,17 +154,23 @@ same approved action) and expiry is short (default 2 hours).
 Options: (a) per run, typed in the invocation; (b) a stored opt-in;
 (c) a stored opt-in plus the human-initiated-invocation evidence that skip
 consent already requires (`_shared/chain-defaults.md:155-179`).
-**Chosen: (c).** The opt-in is user-local (`git config --local`), bound to the
-signer key's fingerprint and the hash of the rule text, granted only on an
-explicit separate instruction. A model-initiated run never accepts signed
-answers. *Open: confirm (c).*
+**Chosen: (c)** (settled 2026-12-15). The opt-in is stored per clone
+(`git config --local`, in that clone's `.git/config`), bound to the signer
+key's fingerprint and the hash of the rule text, granted only on an explicit
+separate instruction. A model-initiated run never accepts signed answers.
+Limit: the opt-in is agent-writable, like skip consent. An agent that turns it
+on still cannot forge a signature, so the opt-in guards only against a valid
+signed answer being acted on in a clone where the maintainer did not expect
+it; the signature and the root-owned anchor (Decision 3) carry the
+authority.
 
 ### Decision 6: Phase 1 covers `/lrh-land` Step 6 only
 
 Signed answers first apply to `/lrh-land` Step 6, the merge-plus-closeout
 single ask (`DEC-SINGLE-ASK-RUN-GATES`); one answer covers both halves.
 Later candidates, each by amendment: `/lrh-closeout` Step 4 on divergence,
-`/lrh-implement` Step 4, `/lrh-review-response` Step 4. *Open: confirm scope.*
+`/lrh-implement` Step 4, `/lrh-review-response` Step 4. Settled 2026-12-15;
+review-fix approvals stay with `WI-REVIEW-RESPONSE-BATCH-SURVEY`.
 
 ### Decision 7: The session merges; delivery is a file plus a nudge
 
@@ -229,13 +242,11 @@ Delivered by `WS-LRH-SIGNED-GATE-ANSWERS`, in order:
 6. Steward nudges.
 7. LRH Console approval window and own signer (Decision 2 (iii)).
 
-Work items for steps 2–7 are filed after the open questions are settled.
+Decisions 2, 5 and 6 were settled on 2026-12-15; work items for steps 2–6
+may now be filed, and step 7 goes to a follow-on workstream.
 
 ## Open Questions
 
-- Decision 2: Secure Enclave through an SSH agent app, or a FIDO key?
-- Decision 5: confirm the stored opt-in plus human-initiation evidence.
-- Decision 6: confirm phase 1 covers only `/lrh-land` Step 6.
 - Whether the acceptance result holds across models and long sessions; to be
   rechecked when step 5 is dogfooded.
 

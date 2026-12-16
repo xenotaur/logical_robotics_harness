@@ -1135,7 +1135,8 @@ def main() -> None:
         action="append",
         default=[],
         help=(
-            "Step 3 taxonomy bucket for one unresolved thread (repeatable); "
+            "Step 3 taxonomy bucket for one unresolved thread or PR comment "
+            "(repeatable); "
             "omit entirely for the empty-batch case"
         ),
     )

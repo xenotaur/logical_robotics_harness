@@ -190,7 +190,9 @@ silently skip from Step 2 to Step 8. Mint the Step 3 prompt ID, then present a
 short gate before continuing through Steps 6 and 7:
 
 - PR URL and the current `HEAD` SHA
-- Step 2.1 result (`Nothing to resolve:` or comment summary)
+- Step 2.1 result (`Nothing to resolve:` or comment summary). If it includes
+  top-level PR comments, classify each first, per Step 3's "Top-level PR
+  comments" paragraph, and show the classification here
 - Provisional CI status from Step 2.3
 - Confirmation that no unresolved GitHub review threads remain by the
   `isResolved == false` authoritative list
@@ -200,11 +202,13 @@ short gate before continuing through Steps 6 and 7:
 
 **This is the empty-batch case of the same `confirm_fixes_batch` autopilot
 check Step 4 runs** (`WI-LRH-CHAIN-DEFAULTS-INCREMENT-2`) — run it here too,
-with no `--bucket` flags at all, rather than treating "nothing to resolve"
-as exempt from the check:
+with no thread buckets, rather than treating "nothing to resolve" as exempt
+from the check. Pass one `--bucket` for each top-level PR comment that states a
+finding, exactly as Step 4 does (none if there are no such comments):
 
 ```bash
 lrh confirm-fixes check-batch-routine \
+  --bucket <bucket-for-top-level-finding> ... \
   $([ "$CI_FAILING" = true ] && echo --ci-failing) \
   $([ "$HAD_PRIOR_EXCEPTION" = true ] && echo --prior-exception)
 ```
@@ -220,7 +224,7 @@ reason included in the presentation.
 
 **Wait for explicit confirmation** (unless the autopilot check above just
 resolved this run without one) before proceeding to Step 6. Step 6 records the
-empty-thread green verdict, Step 7 creates and pushes the `_CONFIRM` execution
+empty-thread verdict (green only if no top-level finding is open), Step 7 creates and pushes the `_CONFIRM` execution
 record, and Step 8 then re-checks CI and review coverage against that
 post-record `HEAD`. This gate is required even when there are no threads to
 resolve, because Step 8 still makes the merge-readiness decision and may
@@ -242,6 +246,17 @@ For each unresolved thread, read its comment against the current `HEAD` diff
 | Ambiguous | Diff does not let this pass decide → surface; do not resolve |
 | Problematic resolution | Fix present but wrong/incomplete/introduces a new issue → surface as a finding |
 | Problematic comment | Reviewer's comment is wrong or conflicts with a documented design decision → surface with skip-rationale |
+
+**Top-level PR comments.** The Step 2.1 comment data can also include plain PR
+comments under a "Top-level PR comments" heading. They have no thread and no
+resolved state, so Step 2.2 never lists them. Classify each against the
+current `HEAD` with the same taxonomy, and read it as a possible status
+message, your own earlier reply, or an already-handled item before treating it
+as a finding. One that needs action is a non-thread finding: handle it as
+Step 8 describes (reply with `gh pr comment`, not `resolveReviewThread`). One
+the diff already satisfies, or a status message, needs nothing: there is no
+thread to resolve, so just record it. A clean-pass comment is a review signal,
+not a finding.
 
 **Never classify a thread as Clear-satisfied unless the diff plainly
 resolves it.** When uncertain, use Ambiguous — the guardrail is to be honest
@@ -317,6 +332,8 @@ Before resolving any thread, show the user a single batch summary:
 - **Surfaced exceptions**, grouped by bucket (Unaddressed / Partial /
   Ambiguous / Problematic resolution / Problematic comment), each with a
   one-line rationale
+- **Top-level PR comments** — each one that states a finding, with its Step 3
+  bucket
 - Provisional CI status (from Step 2)
 - Minted prompt ID
 
@@ -344,12 +361,15 @@ Pass one `--bucket` per thread in the authoritative (`isResolved == false`)
 list from Step 2.2 — never the narrower `lrh request review_response`
 filter, which real evidence showed can undercount by excluding
 outdated-but-unresolved threads (`WI-LRH-CHAIN-DEFAULTS-INCREMENT-2`'s own
-execution record cites the specific PRs). **Use the exact Step 3 taxonomy
+execution record cites the specific PRs). Also pass one `--bucket` for each
+top-level PR comment that states a finding, using its Step 3 bucket, so an
+open one is never auto-approved past (status messages and clean passes get
+none). **Use the exact Step 3 taxonomy
 value as-is** (`Clear-satisfied`, `Unaddressed`, `Partial`, `Ambiguous`,
 `Problematic resolution`, `Problematic comment`, or their `snake_case`
 machine-token equivalents) — the CLI normalizes case, spaces, and hyphens
 internally, so either form works; do not invent a different spelling.
-Omit `--bucket` entirely for the empty-thread case. Derive `--ci-failing`
+Omit `--bucket` entirely only when there are no threads and no such comments. Derive `--ci-failing`
 from Step 2.3's provisional CI read (any required check currently
 `FAILURE`). Derive `--prior-exception` by checking whether any earlier
 `_CONFIRM` execution record for this same PR recorded a non-Clear-satisfied
@@ -395,7 +415,9 @@ confirm gate; this skill does not chain into it.
 ### Step 6 — Compute thread-resolution verdict
 
 Compute the thread component of the verdict: **green** iff every verifiable
-thread was resolved in Step 5 and no exceptions remain open; otherwise
+thread was resolved in Step 5 and no exceptions remain open, counting any
+top-level PR comment finding not yet settled (fixed in the diff, or dismissed
+with a rationale the user accepted at the gate and posted as a reply); otherwise
 **not green**, with the exception list as the reason. This component does
 not depend on CI and is not affected by the Step 7 push.
 

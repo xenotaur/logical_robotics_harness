@@ -131,6 +131,54 @@ class GithubIntegrationTest(unittest.TestCase):
             "",
         )
 
+    def test_issue_comments_skip_other_bot_status_comments(self) -> None:
+        noise = [
+            "👋 Jules, reporting for duty! I'm here to lend a hand with this pull",
+            "You have reached your Codex usage limits for code reviews. You can see",
+            "To use Codex here, [create a Codex account and connect to github](http",
+            "@copilot resolve the merge conflicts in this pull request\r\n",
+            "@copilot apply changes based on the comments in "
+            "[this thread](https://github.com/o/r/pull/1#discussion_r1)",
+        ]
+        for body in noise:
+            with self.subTest(body=body[:40]):
+                self.assertFalse(formatters.has_issue_comments([{"body": body}]))
+
+    def test_issue_comments_keep_copilot_replies_that_can_carry_findings(
+        self,
+    ) -> None:
+        for body in (
+            "> @copilot review\n\nFound a bug: the null check is missing.",
+            "> @copilot looks like a merge error broke lint\n\nFixed in abc1234.",
+            "\n> @copilot resolve the merge conflicts in this pull request\n\n"
+            "Resolved, but the merge removed the null check.",
+        ):
+            with self.subTest(body=body[:40]):
+                self.assertTrue(formatters.has_issue_comments([{"body": body}]))
+
+    def test_issue_comments_keep_human_instructions_to_copilot(self) -> None:
+        for body in (
+            "@copilot looks like a merge error broke lint and unit tests",
+            "@copilot resolve the merge conflicts in this pull request, then "
+            "re-run lint",
+        ):
+            with self.subTest(body=body[:40]):
+                self.assertTrue(formatters.has_issue_comments([{"body": body}]))
+
+    def test_issue_comments_keep_codex_clean_pass_and_failed_summary_dropped(
+        self,
+    ) -> None:
+        self.assertTrue(
+            formatters.has_issue_comments(
+                [{"body": "Codex Review: Didn't find any major issues. Hooray!"}]
+            )
+        )
+        failed_summary = (
+            "<!-- codex-pull-request-review-summary -->\n"
+            '<!-- codex-review-state:v1 {"code_review":{"status":"failed"}} -->'
+        )
+        self.assertFalse(formatters.has_issue_comments([{"body": failed_summary}]))
+
     def test_issue_comments_keep_findings_that_mention_review_commands(
         self,
     ) -> None:

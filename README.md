@@ -615,13 +615,13 @@ Notes:
 
 ### `lrh request review_response`
 
-Use the assist template to generate a review-response drafting prompt from unresolved review threads:
+Use the assist template to generate a review-response drafting prompt from unresolved review threads and top-level PR comments:
 
 ```bash
 # Use a PR URL.
 lrh request review_response https://github.com/owner/repo/pull/123
 
-# Force full prompt emission even when unresolved threads are empty.
+# Force full prompt emission even when there are no unresolved threads or top-level PR comments.
 lrh request review_response --force https://github.com/owner/repo/pull/123
 
 # Save the generated prompt to a file for later use.
@@ -631,7 +631,7 @@ lrh request review_response https://github.com/owner/repo/pull/123 > /tmp/review
 lrh request review_response https://github.com/owner/repo/pull/123 | tee /tmp/review_response_prompt.md
 ```
 
-This command emits the full prompt when unresolved review threads or top-level PR comments exist (the hosted Codex summary comment and bare review commands are ignored). If there are neither, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
+This command emits the full prompt when unresolved review threads or top-level PR comments exist (bot status comments such as the hosted Codex summary, greetings, usage notices and bare review commands and fixed-form `@copilot` task commands are ignored). If there are neither, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
 ### Project bootstrap templates
 
 Start with diagnostics before scaffolding:

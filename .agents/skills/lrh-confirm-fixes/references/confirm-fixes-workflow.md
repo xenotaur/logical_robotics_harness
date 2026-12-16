@@ -555,7 +555,7 @@ for the normal "verify again after another review round" flow.
 
 A re-run in this state is a clean no-op after the empty-thread gate: Step 2's
 thread list is empty, Step 6's thread-resolution verdict is green with nothing
-to do, Step 7 writes the `_CONFIRM` execution record, and Step 8 reports
+to do (unless a top-level PR comment finding is still open), Step 7 writes the `_CONFIRM` execution record, and Step 8 reports
 "already ready to merge" with the post-record `HEAD` SHA. No execution record
 content changes meaningfully, but the record is still created for audit
 continuity (each run's `_CONFIRM` record documents what was checked and when).

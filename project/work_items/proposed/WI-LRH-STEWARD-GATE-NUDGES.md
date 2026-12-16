@@ -101,8 +101,11 @@ See frontmatter `acceptance`.
 
 ## Validation
 
+- `scripts/version tools`
 - `lrh validate`
-- `python -m unittest discover -s tests -p '*_test.py'`
+- `scripts/format --check --diff`
+- `scripts/lint`
+- `scripts/test`
 - Dogfood evidence in execution records.
 
 ## Risk Notes

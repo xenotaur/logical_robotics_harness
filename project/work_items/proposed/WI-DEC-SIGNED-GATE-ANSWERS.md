@@ -44,7 +44,7 @@ acceptance:
   - "`lrh approval opt-in status|grant|revoke` stores the per-clone opt-in in git config --local, bound to the signer key fingerprint and the hash of the rule text; status reports valid, missing or stale; grant runs only on an explicit separate instruction and the skill text says so"
   - "/lrh-land Step 6 publishes a question record when opt-in is valid and human-initiated-invocation evidence holds, still shows the summary in chat, and accepts a verified answer exactly as a typed reply: Step 6's reply classification applies, 'Merge only' never closes a workstream or adopts a proposal, and Step 7's material-divergence live ask stays; a model-initiated run never accepts one"
   - "AGENTS.md's merge-authority section and lrh-land/SKILL.md:508-510 are updated to match, and the gate-definition edits land in one batch with a note that the maintainer re-grants skip consent once"
-  - "Tests cover opt-in status (valid, missing, stale key, stale rule text) and the Step 6 acceptance helper (valid answer accepted; each verify failure falls back to the live ask)"
+  - "Tests cover opt-in status (valid, missing, stale key, stale rule text) and the Step 6 acceptance helper (it passes the hash of the plan Step 6 is presenting now and verifies in consuming mode; valid answer accepted once; each verify failure, including a stale plan, falls back to the live ask)"
   - "lrh validate reports 0 errors and the test suite passes"
 required_evidence:
   - tests_pass
@@ -112,8 +112,11 @@ See frontmatter `acceptance`.
 
 ## Validation
 
+- `scripts/version tools`
 - `lrh validate`
-- `python -m unittest discover -s tests -p '*_test.py'`
+- `scripts/format --check --diff`
+- `scripts/lint`
+- `scripts/test`
 - `lrh chain-defaults status` shows the expected staleness after the edit
 
 ## Risk Notes

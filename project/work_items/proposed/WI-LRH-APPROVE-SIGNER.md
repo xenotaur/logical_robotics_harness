@@ -37,10 +37,10 @@ forbidden_actions:
   - accept_signed_answers_in_any_gate
 acceptance:
   - "`lrh approve` lists pending, unexpired question records; for the chosen one it prints the question and the full presented plan from the record, then the valid replies, and signs only the reply the maintainer picks interactively"
-  - "Signing uses `ssh-keygen -Y sign -n lrh-gate-answer` with a key held by an SSH agent (Secretive Secure Enclave key, created with authentication required); the answer file is written next to its record and self-checked with lrh approval verify before reporting success"
+  - "Signing uses `ssh-keygen -Y sign -n lrh-gate-answer` with a key held by an SSH agent (Secretive Secure Enclave key, created with authentication required); the answer file is written next to its record and self-checked with lrh approval verify in its non-consuming check mode before reporting success, so the nonce stays unspent for the waiting session"
   - "lrh approve refuses to run without an interactive terminal on stdin and stdout, and never accepts the reply as a command-line argument"
   - "The how-to guide documents creating the Secretive key with authentication required, adding its public key to /etc/lrh/allowed_signers, and what happens when Touch ID is unreachable (for example a docked laptop with its lid closed), as observed on the maintainer's Mac"
-  - "Tests cover listing, expiry filtering, the TTY refusal, and the sign-then-verify path with a throwaway key"
+  - "Tests cover listing, expiry filtering, the TTY refusal, and an end-to-end path with a throwaway key: sign, self-check, then one consuming gate acceptance succeeds and a replay is rejected"
   - "lrh validate reports 0 errors and the test suite passes"
 required_evidence:
   - tests_pass
@@ -81,7 +81,7 @@ guard, not a security boundary — the Touch ID press is.
 
 ## Scope
 
-- `lrh approve` list, show, choose, sign, self-verify.
+- `lrh approve` list, show, choose, sign, self-check (non-consuming).
 - Key setup and lid-closed behaviour in the how-to guide.
 
 ## Required Changes
@@ -102,8 +102,11 @@ See frontmatter `acceptance`.
 
 ## Validation
 
+- `scripts/version tools`
 - `lrh validate`
-- `python -m unittest discover -s tests -p '*_test.py'`
+- `scripts/format --check --diff`
+- `scripts/lint`
+- `scripts/test`
 - Manual: sign one answer on the maintainer's Mac with Touch ID, lid open
   and lid closed.
 

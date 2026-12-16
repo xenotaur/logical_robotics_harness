@@ -34,10 +34,10 @@ forbidden_actions:
   - write_or_change_etc_lrh_allowed_signers
   - accept_signed_answers_in_any_gate
 acceptance:
-  - "`lrh approval verify <answer>` runs `ssh-keygen -Y verify` with namespace lrh-gate-answer against /etc/lrh/allowed_signers and exits 0 only when every check passes; any failure exits non-zero with a reason and the caller falls back to the live ask"
-  - "Tests cover: a valid answer; a bad signature; an unknown signer; a wrong namespace; a wrong repository, PR, gate, head SHA or session id; a plan hash that does not match the plan text recomputed from the record; an answer that is not one of the record's valid replies; an expired answer; and a replayed nonce"
+  - "`lrh approval verify <answer> --plan-hash <current>` runs `ssh-keygen -Y verify` with namespace lrh-gate-answer against /etc/lrh/allowed_signers and exits 0 only when every check passes; the caller supplies the hash of the plan it is presenting now, and verify requires it to equal both the record's plan hash and the hash recomputed from the record's plan text; any failure exits non-zero with a reason and the caller falls back to the live ask"
+  - "Tests cover: a valid answer; a bad signature; an unknown signer; a wrong namespace; a wrong repository, PR, gate, head SHA or session id; a plan hash that does not match the plan text recomputed from the record; a validly signed answer whose plan differs from the caller-supplied current plan hash (a stale plan at the same head and session); an answer that is not one of the record's valid replies; an expired answer; and a replayed nonce"
   - "verify refuses when the anchor file is missing, not owned by root, or writable by group or others, and reports why"
-  - "A single-use nonce store under ~/.local/state/lrh/gates/ records a nonce only after every other check passes, so a rejected answer never spends one"
+  - "A single-use nonce store under ~/.local/state/lrh/gates/ records a nonce only in consuming mode (`--consume`, used only by gate acceptance) and only after every other check passes, so a rejected answer never spends one; the default check mode never writes the store, so the signer's self-check does not spend the answer, and a test shows a check followed by one consuming acceptance succeeds and a second consuming acceptance is rejected as a replay"
   - "docs/how-to/set-up-signed-gate-answers.md explains creating /etc/lrh/allowed_signers with sudo, its ownership and mode, and that sessions must never edit it"
   - "lrh validate reports 0 errors and the test suite passes"
 required_evidence:
@@ -83,7 +83,9 @@ in this item's acceptance.
 
 ## Scope
 
-- Verify command and library function, nonce store, anchor permission check.
+- Verify command and library function, with a non-consuming check mode
+  (default) and a consuming mode for gate acceptance; nonce store; anchor
+  permission check; comparison against the caller's current plan hash.
 - How-to guide for the trust anchor.
 
 ## Required Changes
@@ -104,8 +106,11 @@ See frontmatter `acceptance`.
 
 ## Validation
 
+- `scripts/version tools`
 - `lrh validate`
-- `python -m unittest discover -s tests -p '*_test.py'`
+- `scripts/format --check --diff`
+- `scripts/lint`
+- `scripts/test`
 
 ## Risk Notes
 

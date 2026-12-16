@@ -876,8 +876,6 @@ Report to the user:
   app or Codex Cloud records, use the corresponding `codex-app:` or
   `codex-cloud:` pointer when available. Do **not** add this
   reminder for `none` — that value is terminal.
-- Offer the backend-appropriate local transcript archival/export workflow when
-  one is available.
 
 **Memory written (Step 7 outcome):** state explicitly whether memory was
 written this session. If yes: include a one-line summary of each memory
@@ -893,6 +891,16 @@ one-line reason:
 - Any offer the user deferred at Step 4
 
 If no offers were skipped, omit this section.
+
+**Transcript archival offer:** offer the
+backend-appropriate local transcript archival/export workflow when one is
+available. Always make this offer, whether or not offers are pending —
+archiving preserves a volatile local transcript, and withholding it risks
+permanent loss. When the "Pending offers" section above is non-empty, word
+the offer so it does not read as the session being finished: say that
+archiving preserves this session's transcript as it stands and does not
+resolve the offers listed above. When that section was omitted, make the
+offer without that qualifier.
 
 **Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
 canonical text: `_shared/lifecycle-chain.md` § Closing question: open
@@ -941,6 +949,8 @@ Before reporting completion, verify:
 - [ ] `lrh validate` reports 0 errors before commit
 - [ ] Committed to `main` (not a feature branch)
 - [ ] `session_transcript: pending` reminder included in report if applicable
+- [ ] Transcript archival offer made after the Pending offers section, with
+      the not-resolved wording when that section was non-empty
 
 ---
 
@@ -961,3 +971,7 @@ Before reporting completion, verify:
 - Does not handle abandoned WIs (WI with no PR ever opened) — warns and
   leaves for human resolution.
 - Does not open a new branch or PR — closeout commits go directly to `main`.
+- Does not see the whole session — only the artifact chain of the target it
+  was given (a PR, work item or workstream), so a clean closeout report does
+  not mean the session's other work is finished. `/lrh-work-remains` is the
+  session-wide check.

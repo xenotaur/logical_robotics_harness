@@ -109,7 +109,8 @@ skipping the category silently.
     ("want me to also...", "should I...") that were never confirmed or
     declined. **Also cross-check any skill invoked this session against
     its own mandatory-offer steps** — e.g. `/lrh-closeout` Step 8 requires
-    offering `/export`; if that skill ran this session, confirm the offer
+    offering the backend-appropriate transcript archival/export workflow
+    when one is available; if that skill ran this session, confirm the offer
     was actually made, not just that *some* offer was made somewhere. A
     freeform transcript scan alone can miss a specific offer another
     skill's own checklist requires.

@@ -326,6 +326,23 @@ Avoid flattening package-specific tests into names such as
 `meta_workspace_test.py` or `control_loader_test.py` at the root of `tests/`.
 Prefer a package-specific test directory instead.
 
+When a single source module hosts multiple distinct features that each warrant
+their own test file, put the per-feature tests in a `<module>_tests/`
+subdirectory named after the module:
+
+```text
+tests/<package>_tests/<module>_tests/<feature>_test.py
+```
+
+For example, `src/lrh/cli/main.py` registers many subcommands, so the tests for
+`lrh survey` live in `tests/cli_tests/main_tests/survey_test.py`.
+
+- Keep `tests/<package>_tests/<module>_test.py` for tests of the module as a
+  whole, such as `tests/cli_tests/main_test.py` for top-level CLI wiring.
+- The `<module>_tests/` directory must contain an `__init__.py` so that
+  `unittest` discovery finds its tests.
+- Modules without multiple distinct features keep the single mirrored test file.
+
 Exceptions are allowed for tests whose scope is intentionally broader than one
 module, but their names should say so clearly. Use suffixes such as
 `_integration_test.py` or `_smoke_test.py` for integration flows and smoke

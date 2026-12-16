@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #940: the /lrh-closeout Step 8 transcript archival offer follows Pending offers and says it does not resolve them.'
 blocked_reason: null
 blocked: false
 id: WI-CLOSEOUT-EXPORT-SCOPE
 title: Tie the /lrh-closeout Step 8 export offer to its Pending offers
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

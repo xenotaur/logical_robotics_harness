@@ -145,14 +145,10 @@ _COPILOT_TASK_RE = re.compile(
 _NOISE_PREFIXES = (
     "👋 Jules, reporting for duty!",
     "You have reached your Codex usage limits",
-    "To use Codex here,",
+    "To use Codex here, [create a Codex account",
 )
-# Copilot's short reply to the merge-conflict command is status. Its replies to
-# `@copilot review` and to free-form requests are review verdicts or outcome
-# reports and can carry a real defect, so they stay visible; the length cap
-# keeps a long reply under that same quoted command visible too.
-_COPILOT_CONFLICT_REPLY = "> @copilot resolve the merge conflicts in this pull request"
-_COPILOT_CONFLICT_REPLY_MAX_CHARS = 400
+# Copilot's replies are deliberately not filtered: any of them, however short,
+# can report a defect, and it quotes the command it answers.
 
 _ISSUE_COMMENTS_HEADING = """
 ## Top-level PR comments
@@ -170,11 +166,6 @@ def _is_actionable(comment: dict[str, object]) -> bool:
     # not a finding to fix, and whether a reviewer actually ran is judged by the
     # REVIEW-LANDED check, not by this command's "Nothing to resolve".
     if text.startswith(_CODEX_SUMMARY_MARKER) or text.startswith(_NOISE_PREFIXES):
-        return False
-    if (
-        text.startswith(_COPILOT_CONFLICT_REPLY)
-        and len(text) <= _COPILOT_CONFLICT_REPLY_MAX_CHARS
-    ):
         return False
     return not (_REVIEW_COMMAND_RE.fullmatch(text) or _COPILOT_TASK_RE.fullmatch(text))
 

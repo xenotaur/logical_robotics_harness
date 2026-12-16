@@ -139,8 +139,6 @@ class GithubIntegrationTest(unittest.TestCase):
             "@copilot resolve the merge conflicts in this pull request\r\n",
             "@copilot apply changes based on the comments in "
             "[this thread](https://github.com/o/r/pull/1#discussion_r1)",
-            "\n> @copilot resolve the merge conflicts in this pull request\n\nResolved "
-            "by merging `origin/main` into the branch.",
         ]
         for body in noise:
             with self.subTest(body=body[:40]):
@@ -152,8 +150,8 @@ class GithubIntegrationTest(unittest.TestCase):
         for body in (
             "> @copilot review\n\nFound a bug: the null check is missing.",
             "> @copilot looks like a merge error broke lint\n\nFixed in abc1234.",
-            "> @copilot resolve the merge conflicts in this pull request\n\n"
-            + "Resolved, but the merge changed behavior: " * 20,
+            "\n> @copilot resolve the merge conflicts in this pull request\n\n"
+            "Resolved, but the merge removed the null check.",
         ):
             with self.subTest(body=body[:40]):
                 self.assertTrue(formatters.has_issue_comments([{"body": body}]))

@@ -2,10 +2,10 @@
 execution_id: 2026_12_16_07_02_05_CLOSEOUT_SLUG_MATCH_WORDING_NITS_CONFIRM
 prompt_id: PROMPT(AD_HOC:CLOSEOUT_SLUG_MATCH_WORDING_NITS_CONFIRM)[2026-12-16T07:02:05+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_15_19_52_22_CLOSEOUT_SLUG_MATCH_WORDING_NITS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/937
-commit:
+commit: 832783c9adbb2a6444319960d05121f0de0d58d4
 created_at: 2026-12-16T07:02:05+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/937

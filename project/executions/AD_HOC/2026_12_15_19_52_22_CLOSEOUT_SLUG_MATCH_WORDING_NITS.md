@@ -2,10 +2,10 @@
 execution_id: 2026_12_15_19_52_22_CLOSEOUT_SLUG_MATCH_WORDING_NITS
 prompt_id: PROMPT(AD_HOC:CLOSEOUT_SLUG_MATCH_WORDING_NITS)[2026-12-15T19:51:19+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/937
-commit:
+commit: 832783c9adbb2a6444319960d05121f0de0d58d4
 created_at: 2026-12-15T19:52:22+00:00
 agent: claude_app
 instruction_source: 'Ad-hoc user request ("Fix them here") for the three nits in project/executions/AD_HOC/2026_12_15_06_50_20_WI_LRH_CLOSEOUT_SLUG_MATCH_GAPS_PR_SELFREVIEW.md'

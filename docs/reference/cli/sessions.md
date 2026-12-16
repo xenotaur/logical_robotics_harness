@@ -25,7 +25,7 @@ harvests `session-export-*.zip` `metadata.json` identity fields into
 `~/.claude/projects/` and mirrors transcripts from all of them into
 `<archive-root>/raw/<project-slug>/`, whichever repository `--project-root`
 names. This is intentional: the archive is a cross-project, private,
-machine-local store. `--project-root` only selects which
+machine-local store. `--project-root` selects the default exports folder and which
 `project/sessions/index.jsonl` receives child-id aliases and harvested
 identity rows. Aliases are only added for host ids already present in that
 index, so transcripts from unrelated projects are copied into the archive but
@@ -33,6 +33,13 @@ never indexed into this repository. The `--exports-dir` harvest is **not**
 scoped this way. It indexes every `session-export-*.zip` it finds,
 whichever project the zip came from. Point it only at a directory holding
 this project's exports.
+
+When `--exports-dir` is omitted, `sync` and `closeout-sync` read
+`<archive-root>/incoming/<repository name>/`, which all of a repository's
+worktrees share. Nothing creates that folder; if it is absent, nothing is
+harvested. Pass `--exports-dir ""` to skip harvest.
+Re-reading a zip that adds nothing leaves the index unchanged, and a zip
+older than a session's index entry does not replace its title or branch.
 
 The `session-export-*.zip` bundles that `--exports-dir` reads are produced by
 the Claude desktop app, not the Claude Code CLI. Their `metadata.json` is the

@@ -1229,6 +1229,10 @@ side-record provenance check.
 
 ## `lrh sessions sync` has no default `/export` zip location
 
+**Status:** Closed 2026-12-16 by `WI-SESSION-ARCHIVE-ROOT-DEFAULT`.
+`--exports-dir` now defaults to `<archive-root>/incoming/<repository name>/`
+(`PROP-LRH-SESSION-ARCHIVE-SYNC` Decision 7).
+
 **Noted:** 2026-08-07, implementing `WI-SESSION-ARCHIVE-SYNC-RECONCILER`
 (Stage 2 of `PROP-LRH-SESSION-ARCHIVE-SYNC`). `lrh sessions sync`'s
 `--exports-dir` flag has no default value and export harvest is skipped

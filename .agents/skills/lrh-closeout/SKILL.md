@@ -786,7 +786,8 @@ lrh sessions closeout-sync --project-root .
 ```
 
 If this closeout needs an explicit archive root, Claude projects root, or export
-zip directory, pass the corresponding flags:
+zip directory, pass the corresponding flags (without `--exports-dir`, export
+zips are read from `<archive-root>/incoming/<repository name>/`):
 
 ```bash
 lrh sessions closeout-sync \

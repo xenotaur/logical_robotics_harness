@@ -299,20 +299,21 @@ lrh sessions sync \
   can appear in no filename anywhere) are not left incomplete — this
   extends an existing mapping only; raw JSONL alone cannot establish a
   *new* host id (only the export harvest below, or a live session, can).
-- If `--exports-dir` is given, harvests every `session-export-*.zip` in it:
+- Harvests every `session-export-*.zip` in `--exports-dir`:
   reads only the permitted identity fields (`sessionId`, `cliSessionId`,
   `prNumber`, `prs[]`, `branch`, `title`) from `metadata.json` — never the
   transcript body or the bundled `logs/` — persists a sanitized copy to
   `<archive-root>/exports/<host-uuid-stem>/metadata.json`, and upserts the
   resulting host↔child↔PR mapping into `project/sessions/index.jsonl` via
   the same `record_session_observation` primitive `record-session-alias`
-  uses. **No default `--exports-dir` is assumed** — see
-  `project/design/backlog.md`'s "`lrh sessions sync` has no default
-  `/export` zip location" for why.
+  uses.
+  When omitted, `--exports-dir` is
+  `<archive-root>/incoming/<repository name>/`; an empty value skips the
+  harvest. Every zip in the folder is indexed, whichever project it came
+  from.
 - Archive root resolves `--archive-root` > `LRH_SESSION_ARCHIVE_ROOT` env
-  var > `~/.local/share/lrh/session-archive`. None of these resolve the
-  proposal's archive-root-location open question — they are only a
-  configurable starting point.
+  var > `~/.local/share/lrh/session-archive`
+  (`PROP-LRH-SESSION-ARCHIVE-SYNC` Decision 7).
 
 ```bash
 lrh sessions discover [--claude-projects-root <path>] [--project-path <path>] [--project-root .] [--format text|json]

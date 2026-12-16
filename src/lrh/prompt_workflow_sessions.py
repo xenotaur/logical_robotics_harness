@@ -23,6 +23,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import typing
 import zipfile
 
@@ -638,9 +639,9 @@ class ArchiveRootResolutionError(ValueError):
 
 def default_archive_root() -> pathlib.Path:
     """Default local archive root when neither an override nor the env var
-    is set. The proposal's archive-root-location open question is not
-    resolved by this default -- it is only a starting point, and both
-    ``--archive-root`` and ``LRH_SESSION_ARCHIVE_ROOT`` take precedence.
+    is set. This is the confirmed location (``PROP-LRH-SESSION-ARCHIVE-SYNC``
+    Decision 7); both ``--archive-root`` and ``LRH_SESSION_ARCHIVE_ROOT``
+    take precedence.
 
     ``Path.home()`` raises ``RuntimeError`` on the same unresolvable-home
     conditions ``Path.expanduser()`` does (e.g. ``HOME`` unset and no passwd
@@ -690,6 +691,52 @@ def resolve_archive_root(
             description=f"{ARCHIVE_ROOT_ENV_VAR} value",
         )
     return default_archive_root()
+
+
+def _repository_name(project_root: str | pathlib.Path) -> str:
+    """Name of the repository containing ``project_root``.
+
+    Every linked worktree resolves to the main checkout's name, so they all
+    share one exports folder. Falls back to the directory's own name outside
+    git.
+    """
+
+    root = pathlib.Path(project_root).expanduser().resolve()
+    # GIT_DIR and friends would override ``-C`` and name another repository.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+    except OSError:
+        return root.name
+    common = completed.stdout.strip()
+    if completed.returncode != 0 or not common:
+        return root.name
+    common_dir = (root / common).resolve()
+    name = common_dir.name.removesuffix(".git")
+    # ".git", ".bare" and "git" describe the layout, not the repository.
+    if name in ("", "git") or name.startswith("."):
+        return common_dir.parent.name
+    return name
+
+
+def default_exports_dir(
+    archive_root: pathlib.Path, project_root: str | pathlib.Path
+) -> pathlib.Path:
+    """Default folder of ``session-export-*.zip`` files for one repository.
+
+    Per repository on purpose: harvest indexes every zip it finds into the
+    project's committed session index, so a folder shared by all projects
+    would leak one project's titles and PRs into another. Repositories (or
+    submodules) whose names match do still share a folder.
+    """
+
+    return archive_root / "incoming" / _repository_name(project_root)
 
 
 # ---------------------------------------------------------------------------
@@ -1115,6 +1162,16 @@ def persist_export_metadata(
     return dest
 
 
+def _modified_before(path: pathlib.Path, iso_timestamp: str) -> bool:
+    """Whether ``path`` was last modified before ``iso_timestamp``."""
+
+    try:
+        moment = datetime.datetime.fromisoformat(iso_timestamp)
+        return path.stat().st_mtime < moment.timestamp()
+    except (ValueError, OSError):
+        return False
+
+
 def sync_export(
     project_root: str | pathlib.Path,
     archive_root: pathlib.Path,
@@ -1148,6 +1205,21 @@ def sync_export(
     first_child_id = child_id if isinstance(child_id, str) and child_id else None
     first_title = title if isinstance(title, str) else None
     first_branch = branch if isinstance(branch, str) else None
+
+    existing = load_session_index(project_root).get(session_key)
+    if existing is not None:
+        # Zips stay in the exports folder and are re-read on every sync.
+        if _modified_before(export_zip, existing.updated_at):
+            first_title = None if existing.title is not None else first_title
+            first_branch = None if existing.branch is not None else first_branch
+        if (
+            (first_child_id is None or first_child_id in existing.child_ids)
+            and first_title in (None, existing.title)
+            and first_branch in (None, existing.branch)
+            and all(url is None or url in existing.prs for url in pr_urls)
+        ):
+            return existing
+
     for index, pr_url in enumerate(pr_urls):
         record_session_observation(
             project_root,

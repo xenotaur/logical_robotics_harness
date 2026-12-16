@@ -2,7 +2,14 @@
 
 `project/agent_skills.yaml` is an optional repository-local configuration file
 for `lrh skills install`. When present, it supplies project defaults for the
-canonical skill source, install target, and install scope.
+canonical skill sources, install targets, and install scope.
+
+[`lrh agent-skills status`](../cli/agent-skills.md) reports the currently
+resolved values without hand-parsing this file — it is read-only and never
+writes to it. To create the file or edit `sources`, `targets`, or `scope`
+through a confirmed gate, use the `/lrh-config-skills` LRH skill instead.
+`install.overwrite` is not editable through either — it stays a manual edit
+to this file, per the non-destructive-only rule below.
 
 ## Precedence
 
@@ -47,6 +54,27 @@ Fields:
 Relative filesystem paths in `sources` are resolved from the repository root
 that contains `project/agent_skills.yaml`. Relative paths supplied to the
 `--source` CLI flag remain shell-relative.
+
+## Which installations the gate-staleness check watches
+
+`lrh chain-defaults status`, `check-staleness` and `restamp` watch exactly the
+`targets` and `scope` resolved by this file (defaults: `claude`, `user`), and
+a restamp records a fingerprint baseline for those installations only.
+`status` and `restamp` (including `--dry-run`) also print a `coverage` block
+(`check-staleness` does not; use `status` to see it): `watched_installations`, plus
+`unwatched_installations` for any directory that holds LRH skills but is
+outside that set (for example `~/.agents/skills` for Codex while only
+`claude` is configured). A clean result then means "configured targets
+verified", not "all installations verified"
+(`verification_scope: configured_targets_only`). To cover Codex as well:
+
+```yaml
+schema_version: 1
+targets:
+  - claude
+  - codex
+scope: user
+```
 
 ## Destinations
 

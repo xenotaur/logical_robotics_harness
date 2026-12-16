@@ -6,7 +6,9 @@
 # confirmed_commit/confirmed_at are null until a human live-confirms these
 # values at a chain-authorization gate for the first time in this repo.
 completion_condition: "PR merged, its execution records landed, and any linked work item resolved."
-stop_work_condition: "Any failing CI check, a reviewer finding that isn't Clear-satisfied on re-verification, or an ambiguous/refused merge-authorization reply."
-chain_init_confirmation: always_confirm
-confirmed_commit: 85f2352572a9ea9829136d4597c1b79dc73bacd1
-confirmed_at: 2026-08-12T01:29:22Z
+stop_work_condition: "Any failing CI check, a reviewer finding marked blocking or that can't be verified on re-verification, or an ambiguous/refused merge-authorization reply. Non-blocking findings are recorded in the closeout record instead of halting."
+chain_init_confirmation: skip_if_opted_in
+closeout_with_merge: true
+confirm_fixes_batch: auto_unless_unusual
+confirmed_commit: bd47838746436d7cc3b6148effc1d7a8ffcca2ee
+confirmed_at: 2026-12-15T19:49:53Z

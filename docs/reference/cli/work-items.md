@@ -44,6 +44,16 @@ Use `validate` before interpreting lifecycle state, but do not use it as a
 readiness gate for thin proposed items. A proposed work item can be valid even
 when it is not detailed enough for implementation prompting.
 
+## Candidate ID check
+
+```bash
+lrh work-items check-id WI-EXAMPLE
+```
+
+`check-id` reports whether a candidate work-item ID is already used in this
+checkout, on `origin`'s default branch or in an open pull request. See [`check-id`](check-id.md) for matching
+rules and exit codes.
+
 ## Lifecycle audit
 
 ```bash

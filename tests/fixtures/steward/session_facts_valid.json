@@ -1,0 +1,66 @@
+{
+  "sessions": [
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000001",
+      "title": "Build the example parser",
+      "repo": "example-org/alpha",
+      "work_items": [
+        "WI-EXAMPLE-CLI"
+      ]
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000002",
+      "title": "Wire the CLI flags",
+      "repo": "example-org/alpha",
+      "branch": "feat/cli-flags",
+      "work_items": [
+        "WI-EXAMPLE-CLI"
+      ],
+      "workstreams": [
+        "WS-EXAMPLE-TOOLS"
+      ]
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000003",
+      "title": "Plan the tooling stream",
+      "workstreams": [
+        "WS-EXAMPLE-TOOLS"
+      ],
+      "sidebar_group": "Beta work"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000004",
+      "title": "Review the bot's PR",
+      "pr_authors": [
+        "Example-Bot"
+      ],
+      "repo": "example-org/beta"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000005",
+      "title": "Delete the stale branch",
+      "repo": "example-org/alpha"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000006",
+      "title": "Fix a docs typo",
+      "repo": "Example-Org/Alpha",
+      "sidebar_group": "Beta work"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000007",
+      "title": "Triage incoming issues",
+      "sidebar_group": "Beta work"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000008",
+      "title": "Beta project follow-up",
+      "repo": "example-org/gamma",
+      "note": "unknown fields are ignored"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000009",
+      "title": "Unrelated exploration"
+    }
+  ]
+}

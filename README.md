@@ -105,11 +105,13 @@ work-item lifecycle summaries, planning-tree relationships, active leaves,
 execution-readiness metadata, and references to the existing run-packet and
 run-report request surfaces when a leaf is ready.
 
-The `/meta` page is a safe-default, read-only operational triage dashboard for
-registered projects in the active LRH meta workspace. It renders deterministic
-operational swimlanes, per-project source/validation/readiness summaries when
-available, explicit unavailable/unknown states when a project cannot be inspected,
-and capability gaps for fields not implemented yet. The page follows the staged
+The `/meta` page is the statusboard, LRH Console's home view: a safe-default,
+read-only operational triage view of registered projects in the active LRH meta
+workspace. It renders one collapsible band per operational state (Blocked, Needs
+attention, Active work, Awaiting review, Stable, Unknown), with each project's
+focus, next action, validation, and freshness, explicit unavailable/unknown states
+when a project cannot be inspected, and capability gaps for fields not implemented
+yet. The page follows the staged
 serve design in
 `project/design/proposals/proposed/lrh-serve-operational-triage-mvp/00_proposal.md`
 and treats meta workspace data as coordinating context rather than an override of
@@ -325,7 +327,7 @@ lrh validate
 
 ### Environment notes
 
-- **Local (venv/Conda):** install dev dependencies with constraints and run script entry points from repository root.
+- **Local (venv/Conda):** install dev dependencies with constraints and run script entry points from repository root. New contributors setting up a personal conda environment: see [docs/how-to/project-setup/conda-environment.md](docs/how-to/project-setup/conda-environment.md).
 - **GitHub Actions:** should run the same script entry points so CI status maps directly to local checks.
 - **Codex Cloud:** use repository scripts for validation and include command output in change summaries.
 - **Claude Code and comparable agents:** follow the same script-first workflow and provide concrete command evidence for any reproducibility claims.
@@ -409,7 +411,7 @@ This keeps execution explicit while separating consequence checks from intent an
 
 Work items are organized under `project/work_items/proposed/`, `active/`, `resolved/`, and `abandoned/`.
 The YAML frontmatter `status` is authoritative, and directory bucket is derived for human readability.
-`blocked` is modeled as secondary metadata on `active` items, not as a top-level lifecycle status.
+`blocked` is modeled as secondary metadata on `proposed` or `active` items, not as a top-level lifecycle status.
 
 To conservatively repair legacy flat work-item files and normalize bucket placement, use:
 
@@ -613,13 +615,13 @@ Notes:
 
 ### `lrh request review_response`
 
-Use the assist template to generate a review-response drafting prompt from unresolved review threads:
+Use the assist template to generate a review-response drafting prompt from unresolved review threads and top-level PR comments:
 
 ```bash
 # Use a PR URL.
 lrh request review_response https://github.com/owner/repo/pull/123
 
-# Force full prompt emission even when unresolved threads are empty.
+# Force full prompt emission even when there are no unresolved threads or top-level PR comments.
 lrh request review_response --force https://github.com/owner/repo/pull/123
 
 # Save the generated prompt to a file for later use.
@@ -629,7 +631,7 @@ lrh request review_response https://github.com/owner/repo/pull/123 > /tmp/review
 lrh request review_response https://github.com/owner/repo/pull/123 | tee /tmp/review_response_prompt.md
 ```
 
-This command emits the full prompt when unresolved threads exist. If there are no unresolved threads, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
+This command emits the full prompt when unresolved review threads or top-level PR comments exist (bot status comments such as the hosted Codex summary, greetings, usage notices and bare review commands and fixed-form `@copilot` task commands are ignored). If there are neither, it prints a concise "Nothing to resolve" success message by default; pass --force to emit the full prompt anyway.
 ### Project bootstrap templates
 
 Start with diagnostics before scaffolding:

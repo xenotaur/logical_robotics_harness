@@ -423,7 +423,7 @@ Fallback behavior for non-bootstrapped repositories:
 
 ### 6) `review_response`
 
-**Purpose**: Generate a Codex-style repair prompt for unresolved PR review comments.
+**Purpose**: Generate a Codex-style repair prompt for unresolved PR review comments and top-level PR comments.
 
 **Inputs**:
 
@@ -434,6 +434,7 @@ Behavior:
 
 - Prepends a fixed repair preamble and separator line.
 - Appends unresolved review threads in `lrh github unresolved` review format (including PR header and unresolved thread records).
+- Appends top-level PR comments under their own heading, leaving out bot status comments (the hosted Codex summary, greetings, usage notices) and bare `@codex`/`@copilot` review commands and fixed-form `@copilot` task commands.
 
 Example:
 

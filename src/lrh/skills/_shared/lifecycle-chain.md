@@ -26,14 +26,11 @@ never fires another skill as an implicit side effect of finishing. Per
 `project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md`'s dated
 2026-08-08 Consequences entry), this invariant is now carried by
 per-skill guidance and gates rather than the `disable-model-invocation`
-flag for most of the chain: `/lrh-implement`, `/lrh-review-response`, and
-`/lrh-closeout` no longer carry the flag — each is enforced instead by its
-own confirm-before-write gate plus a tiered `when_to_use` that narrows
-auto-trigger surface. `/lrh-confirm-fixes` is the one lifecycle-chain link
-that still carries the flag: its empty-thread fast path skips its own
-confirm gate on the way to REVIEW-LANDED review-signal state handling, so
-removing the flag there remains unsafe until that gap is fixed (tracked
-separately). The planning skills meant to be orchestrated
+flag: `/lrh-implement`, `/lrh-review-response`, `/lrh-confirm-fixes`,
+`/lrh-land`, `/lrh-execute`, and `/lrh-closeout` no longer carry the flag.
+Each is enforced instead by its own confirm-before-write or
+chain-authorization gate plus tiered `when_to_use` that narrows the
+auto-trigger surface. The planning skills meant to be orchestrated
 (`/lrh-work-item`, `/lrh-proposal`, `/lrh-workstream`) also do not carry
 it, by the earlier, separately-adopted precedent this WI generalized.
 (Do not assert a fixed count for either set — both drift.)
@@ -61,10 +58,12 @@ chaining. **Resolved:** chain runners (`/lrh-land`, `/lrh-execute`) *inline*
 their sub-workflows rather than invoking them via the `Skill` tool — this is
 now a permanent design preference (self-contained, independently testable
 chain runners), not a workaround for the flag. `/lrh-land` and `/lrh-execute`
-themselves still carry `disable-model-invocation`, unconditionally, pending a
-`DEC-CHAIN-INIT-SKIP-CONSENT` verification gap unrelated to the inlining
-question — see `DEC-DELIBERATE-CHAIN-INITIATION.md`'s dated 2026-08-08
-Consequences entry for the full reasoning.
+themselves no longer rely on `disable-model-invocation`; they carry explicit
+`when_to_use` guidance plus chain-authorization gates, while Codex installs
+carry an explicit `agents/openai.yaml` policy so the Codex-side invocation
+surface is deliberate rather than an accidental side effect of Claude
+frontmatter. See `WI-DELIBERATE-MODEL-INVOCATION-STAGE2-COMPLETE` for the
+Stage 2 completion that supersedes the earlier retained-flag posture.
 
 ## Canonical text
 
@@ -133,6 +132,63 @@ resolve the work item, and update the control plane.
 Model phrasing: `lrh-review-response/SKILL.md` Step "Report to the user" — the
 one site that was already correct before `WI-SKILLS-NEXT-STEP-CHAIN`.
 
+## Closing question: open prerequisites first
+
+Canonical text for `WI-SKILLS-LRH-NEXT-STEP-REPORTING` (design:
+`project/design/open_prerequisite_closing_questions.md`, D4). This file is not
+installed, so every site in the table below carries the rule inline, word for
+word; change it here first, then at every site.
+
+```text
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+```
+
+**Why the order matters.** On 2026-12-12 a session landed the filing PR for
+a work item, set the desktop box to "Implement it now with /lrh-execute?",
+and only then wrote that one decision was still open; the user clicked yes.
+The box is filled before the closing text, so the rule makes the open-items
+check the first thing a report step does, not the last.
+
+**What counts as open.** An unlanded PR that files or reopens the item (the
+`/lrh-execute` Step 1 availability check makes this a hard stop there); a work
+item with `blocked: true` (an open decision is recorded this way, see
+`lrh-work-item/references/work-item-schema.md` § Several blockers, and
+clearing them) or a decision the report itself names as open but nobody has
+recorded yet; and a `depends_on` entry that is not `resolved`. The
+`/lrh-implement` Step 5 re-check from PR #602 stops a run that started too
+early; this rule stops the offer that would start it.
+
+### Sites carrying the rule
+
+| Skill | Report step |
+| --- | --- |
+| `/lrh-execute` | `SKILL.md` Step 6 "Report" |
+| `/lrh-land` | `SKILL.md` Step 8 "Run journal" (end report) |
+| `/lrh-closeout` | `SKILL.md` Step 8 "Report and commit" |
+| `/lrh-work-item` | `SKILL.md` Step 11 "Offer workstream update and report", and `references/lrh-work-item-workflow.md` "Suggested next steps after skill completes" |
+| `/lrh-proposal` | `SKILL.md` Step 11 "Offer follow-on and report" |
+| `/lrh-workstream` | `SKILL.md` Step 11 "Offer follow-on and report" |
+| `/lrh-work-remains` | `SKILL.md` Step 4 "State the next step" |
+
 ---
 
 ## Consuming sites
@@ -143,8 +199,8 @@ one site that was already correct before `WI-SKILLS-NEXT-STEP-CHAIN`.
 | `/lrh-implement` | `SKILL.md` — Step 10 "Report and offer closeout" | Yes | A |
 | `/lrh-review-response` | `SKILL.md` — "Report to the user" | Yes | `/lrh-confirm-fixes` before merge (model phrasing) |
 | `/lrh-confirm-fixes` | `SKILL.md` — Step 8 "Report to the user" | Yes | `/lrh-closeout` post-merge, green verdict only |
-| `/lrh-proposal` | `SKILL.md` — Step 9 "Offer follow-on and report" | None of its own | B — closeout after merge if the PR was reviewed |
-| `/lrh-workstream` | `SKILL.md` — Step 9 "Offer follow-on and report" | None of its own | B — closeout after merge if the PR was reviewed |
+| `/lrh-proposal` | `SKILL.md` — Step 11 "Offer follow-on and report" | None of its own | B — closeout after merge if the PR was reviewed |
+| `/lrh-workstream` | `SKILL.md` — Step 11 "Offer follow-on and report" | None of its own | B — closeout after merge if the PR was reviewed |
 | `/lrh-readiness` | `SKILL.md` — Step 9 "Report" | Conditional | B for a refinement-only PR; inherits A when it pushes to an existing `/lrh-implement` branch |
 | `/lrh-doc-work` | `SKILL.md` — end of Step 12 "Create execution record" | Yes | A |
 | `/lrh-doc-organize` | `SKILL.md` — end of Step 11 "Create execution record" | Yes | A |

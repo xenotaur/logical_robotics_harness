@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import hashlib
 import json
+import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
-from lrh.conversations import export_manifest, sensitivity
+from lrh import prompt_workflow_sessions
+from lrh.conversations import export_manifest, sensitivity, source_identity
 
 DEFAULT_ADAPTER_NAME = "antigravity_transcript_jsonl"
+ANTIGRAVITY_ARCHIVE_SUBDIR = "antigravity"
+EXPORTS_SUBDIR = "exports"
+
+
+_COLLISION_MESSAGE = "transcript source and output path must refer to different files"
 
 
 class AntigravityExportError(ValueError):
@@ -45,7 +54,7 @@ def convert_antigravity_session(
         raise AntigravityExportError(f"transcript path is not a file: {path}")
 
     try:
-        raw_bytes = path.read_bytes()
+        raw_bytes, source_stat = source_identity.read_bytes_with_identity(path)
     except OSError as err:
         raise AntigravityExportError(f"could not read transcript file: {path}") from err
 
@@ -112,6 +121,7 @@ def convert_antigravity_session(
 
     manifest_obj = export_manifest.ConversationExportManifest(
         source_sha256=source_sha256,
+        source_byte_count=len(raw_bytes),
         exported_at=now_iso,
         transcript_statistics=stats,
         sensitivity_scan=scan_metadata,
@@ -122,7 +132,7 @@ def convert_antigravity_session(
         privacy=export_manifest.DEFAULT_PRIVACY,
         authority=export_manifest.DEFAULT_AUTHORITY,
         sensitivity=sensitivity_status,
-        source_id=source_id or _derive_source_id(path),
+        source_id=source_id or _derive_source_id(path, source_sha256=source_sha256),
         adapter_version=export_manifest.ADAPTER_VERSION,
         warnings=tuple(warnings),
     )
@@ -131,11 +141,12 @@ def convert_antigravity_session(
 
     if output_path is not None:
         out = output_path.expanduser()
+        _reject_source_output_collision(path, out)
         if out.exists() and not force:
             raise FileExistsError(f"output path already exists: {out}")
         out.parent.mkdir(parents=True, exist_ok=True)
         try:
-            out.write_text(full_markdown, encoding="utf-8")
+            _write_private_text(out, full_markdown, source_stat=source_stat)
         except OSError as err:
             raise AntigravityExportError(
                 f"could not write output export file: {out}"
@@ -148,13 +159,99 @@ def convert_antigravity_session(
     )
 
 
-def _derive_source_id(path: Path) -> str | None:
+def _reject_source_output_collision(source: Path, destination: Path) -> None:
+    message = _COLLISION_MESSAGE
+    if destination.exists():
+        try:
+            if source.samefile(destination):
+                raise AntigravityExportError(message)
+        except OSError:
+            pass
+    try:
+        same_path = source.resolve(strict=True) == destination.resolve(strict=False)
+    except OSError:
+        same_path = source.absolute() == destination.absolute()
+    if same_path:
+        raise AntigravityExportError(message)
+
+
+def _write_private_text(
+    path: Path, content: str, *, source_stat: os.stat_result
+) -> None:
+    """Write ``content`` to ``path`` (0600), never truncating the source read.
+
+    The path-based collision check is not atomic with the write, so identity is
+    re-checked on the opened descriptor before anything is truncated or
+    chmod-ed: opening without ``O_TRUNC`` leaves the source intact if a link to
+    it was created after the path check. ``source_stat`` is the identity of the
+    file the transcript was read from, so renaming or replacing the source
+    pathname after the read cannot defeat the comparison.
+    """
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        if os.path.samestat(os.fstat(fd), source_stat):
+            raise AntigravityExportError(_COLLISION_MESSAGE)
+        os.ftruncate(fd, 0)
+        fchmod = getattr(os, "fchmod", None)
+        if fchmod is not None:
+            try:
+                fchmod(fd, 0o600)
+            except OSError:
+                pass
+        with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as handle:
+            handle.write(content)
+    finally:
+        os.close(fd)
+
+
+def resolve_antigravity_archive_root(
+    archive_root: str | Path | None = None,
+) -> Path:
+    """Resolve the Antigravity export archive root under the session archive."""
+    root = prompt_workflow_sessions.resolve_archive_root(archive_root)
+    antigravity_root = root / ANTIGRAVITY_ARCHIVE_SUBDIR
+    _reject_archive_root_inside_current_git_worktree(antigravity_root)
+    return antigravity_root
+
+
+def _reject_archive_root_inside_current_git_worktree(path: Path) -> None:
+    git_root = _current_git_worktree_root()
+    if git_root is None:
+        return
+    try:
+        archive_path = path.resolve(strict=False)
+    except OSError:
+        archive_path = path.absolute()
+    if archive_path == git_root or git_root in archive_path.parents:
+        raise AntigravityExportError(
+            "archive root must be outside the current Git worktree"
+        )
+
+
+def _current_git_worktree_root() -> Path | None:
+    try:
+        current = Path.cwd().resolve(strict=False)
+    except OSError:
+        current = Path.cwd().absolute()
+    for candidate in (current, *current.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def _derive_source_id(path: Path, source_sha256: str | None = None) -> str:
     """Derive session conversation ID from Antigravity path structure if possible."""
     parts = path.parts
     for i, part in enumerate(parts):
         if part == "brain" and i + 1 < len(parts):
             return parts[i + 1]
-    return None
+    if source_sha256:
+        return source_sha256[:12]
+    try:
+        raw_bytes = path.read_bytes()
+        return hashlib.sha256(raw_bytes).hexdigest()[:12]
+    except OSError:
+        return "unknown-session"
 
 
 def _count_turns(steps: Sequence[dict[str, object]]) -> int:
@@ -226,3 +323,184 @@ def _render_antigravity_transcript(steps: Sequence[dict[str, object]]) -> str:
                 lines.append("")
 
     return "\n".join(lines)
+
+
+def run_convert_antigravity_session_cli(
+    argv: Sequence[str] | None = None,
+    *,
+    prog: str | None = None,
+) -> int:
+    """CLI entry point for converting Google Antigravity session transcripts."""
+    parser = argparse.ArgumentParser(
+        prog=prog or "lrh conversation export-antigravity-session",
+        description=(
+            "Convert a local Google Antigravity session transcript log (JSONL) "
+            "into a private, non-authoritative Markdown export artifact."
+        ),
+    )
+    input_group = parser.add_mutually_exclusive_group(required=True)
+    input_group.add_argument(
+        "--transcript-path",
+        help="explicit path to Antigravity transcript JSONL file",
+    )
+    input_group.add_argument(
+        "--conversation-id",
+        help="Antigravity session conversation ID to discover under app-data-dir",
+    )
+    input_group.add_argument(
+        "--latest",
+        action="store_true",
+        help="discover the most recently modified transcript file under app-data-dir",
+    )
+    parser.add_argument(
+        "--app-data-dir",
+        default="~/.gemini/antigravity",
+        help=(
+            "path to Antigravity application data directory "
+            "(default: ~/.gemini/antigravity)"
+        ),
+    )
+    parser.add_argument(
+        "--out",
+        required=False,
+        default=None,
+        help="Markdown export output path (default: durable session archive)",
+    )
+    parser.add_argument(
+        "--archive-root",
+        help="optional private session archive root override",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="overwrite existing output file if present",
+    )
+    parser.add_argument(
+        "--source-id",
+        help="optional explicit session conversation ID to record in metadata",
+    )
+    parser.add_argument(
+        "--no-scan-sensitive",
+        action="store_true",
+        help="skip heuristic sensitive content scanner",
+    )
+
+    args = parser.parse_args(argv)
+
+    try:
+        transcript_file = _resolve_transcript_path(
+            transcript_path=args.transcript_path,
+            conversation_id=args.conversation_id,
+            app_data_dir=Path(args.app_data_dir),
+            latest=args.latest,
+        )
+    except (AntigravityExportError, OSError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
+
+    if args.out:
+        output_path = Path(args.out).expanduser()
+    else:
+        try:
+            archive_root = resolve_antigravity_archive_root(args.archive_root)
+        except (
+            AntigravityExportError,
+            prompt_workflow_sessions.ArchiveRootResolutionError,
+            OSError,
+        ) as err:
+            print(f"error: {err}", file=sys.stderr)
+            return 1
+        now_utc = datetime.now(timezone.utc)
+        year = now_utc.strftime("%Y")
+        month = now_utc.strftime("%m")
+        try:
+            raw_bytes = transcript_file.read_bytes()
+            sha = hashlib.sha256(raw_bytes).hexdigest()
+        except OSError:
+            sha = None
+        sid = args.source_id or _derive_source_id(transcript_file, source_sha256=sha)
+        safe_sid = "".join(c if c.isalnum() or c in "-_" else "_" for c in sid)
+        output_path = archive_root / EXPORTS_SUBDIR / year / month / f"{safe_sid}.md"
+
+    try:
+        result = convert_antigravity_session(
+            transcript_file,
+            output_path=output_path,
+            force=args.force,
+            scan_sensitive=not args.no_scan_sensitive,
+            source_id=args.source_id,
+        )
+    except (AntigravityExportError, FileExistsError, OSError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
+
+    if result.sensitivity_result is not None and result.sensitivity_result.findings:
+        finding_count = len(result.sensitivity_result.findings)
+        print(
+            "warning: potential sensitive content detected "
+            f"({finding_count} finding(s))",
+            file=sys.stderr,
+        )
+
+    out_display = str(output_path) if output_path else "(memory only)"
+    print(f"Exported Antigravity session transcript: {out_display}")
+    print(f"Source ID: {result.manifest.source_id or 'unknown'}")
+    print(f"Source SHA-256: {result.manifest.source_sha256}")
+    print(f"Privacy: {result.manifest.privacy}")
+    print(f"Sensitivity: {result.manifest.sensitivity}")
+    print(f"Warnings: {len(result.manifest.warnings)}")
+    return 0
+
+
+def _resolve_transcript_path(
+    *,
+    transcript_path: str | None,
+    conversation_id: str | None,
+    app_data_dir: Path,
+    latest: bool,
+) -> Path:
+    if transcript_path:
+        return Path(transcript_path).expanduser()
+
+    app_dir = app_data_dir.expanduser()
+
+    if conversation_id:
+        cid = conversation_id.strip()
+        candidate = (
+            app_dir / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl"
+        )
+        if candidate.exists():
+            return candidate
+        candidate_full = (
+            app_dir
+            / "brain"
+            / cid
+            / ".system_generated"
+            / "logs"
+            / "transcript_full.jsonl"
+        )
+        if candidate_full.exists():
+            return candidate_full
+        raise AntigravityExportError(
+            f"no transcript file found for conversation id '{cid}' in {app_dir}"
+        )
+
+    if latest:
+        brain_dir = app_dir / "brain"
+        if not brain_dir.exists():
+            raise AntigravityExportError(
+                f"Antigravity brain directory does not exist: {brain_dir}"
+            )
+        matches = list(
+            brain_dir.glob("*/.system_generated/logs/transcript.jsonl")
+        ) + list(brain_dir.glob("*/.system_generated/logs/transcript_full.jsonl"))
+        if not matches:
+            raise AntigravityExportError(
+                f"no Antigravity transcript files found in {brain_dir}"
+            )
+        matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        return matches[0]
+
+    raise AntigravityExportError(
+        "one of --transcript-path, --conversation-id, or --latest is required"
+    )

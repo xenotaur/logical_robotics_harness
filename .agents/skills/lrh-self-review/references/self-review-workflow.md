@@ -20,6 +20,16 @@ files for no benefit — the same anti-duplication reasoning
 `src/lrh/skills/_shared/lifecycle-chain.md` documents for chain-report
 text applies here to review-dispatch procedure.
 
+The subagent task is report-only and must not ask the subagent to invoke
+`/lrh-self-review`, run other LRH skills, or spawn another review agent. This
+skill's frontmatter carries `disallowed-tools: Skill` as the primary,
+platform-enforced recursion guard (see `DEC-SELF-REVIEW-RECURSION-GUARD`),
+empirically verified to remove the `Skill` tool from both the invoking
+session and the dispatched subagent. Codex installations separately carry
+`agents/openai.yaml` with `policy.allow_implicit_invocation: false` for this
+skill. The narrow prompt and the required main-session re-verification remain
+load-bearing regardless — the guard bounds recursion, not review quality.
+
 ---
 
 ## Dispatch prompt shapes
@@ -33,6 +43,9 @@ You are doing an independent, cold-context review of an in-progress
 change. You have NOT seen any prior conversation about this — verify
 every claim against the actual current repository state; do not trust
 this prompt's own prose without checking it.
+
+Do not invoke /lrh-self-review, run other LRH skills, or spawn another
+review agent. This pass is report-only.
 
 This branch implements <WI-ID or task description>. Its stated
 requirements: <Required Changes / Acceptance Criteria from the WI, or the
@@ -59,6 +72,9 @@ You are doing an independent, cold-context review of a real GitHub pull
 request. You have NOT seen any prior conversation about this — verify
 every claim against the actual current repository state; do not trust
 this prompt's own prose without checking it.
+
+Do not invoke /lrh-self-review, run other LRH skills, or spawn another
+review agent. This pass is report-only.
 
 PR: <pr-url>
 Current HEAD SHA: <sha>
@@ -112,8 +128,19 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug>-selfreview \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url in PR-mode; work-item path or task description in diff-mode>" \
+  --session-transcript pending \
   --project-root .
 ```
+
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
 
 **`rerun_of` — differs by mode:**
 
@@ -125,12 +152,16 @@ lrh prompt record-execution \
   suffixed files, search `project/executions/`.
 - **Diff-mode** runs from `/lrh-implement` Step 7.5, which precedes Step
   8's `gh pr create` and Step 9's primary-record creation — there is no
-  primary record yet at diff-mode dispatch time. Leave `rerun_of` empty;
-  this is the designed sequencing, not a gap to work around (see this
-  skill's own creation record,
+  primary record yet at diff-mode dispatch time. Create the record with
+  `rerun_of` (and `pr:`) empty; that is the designed sequencing at
+  creation time (see this skill's own creation record,
   `project/executions/AD_HOC/2026_08_02_02_16_47_LRH_SELF_REVIEW.md`, for
   the identical pattern — an empty `rerun_of` because no primary existed
-  yet when it was authored).
+  yet when it was authored). The empty fields are not permanent: once the
+  PR and the primary record exist, `/lrh-implement` Step 9 backfills this
+  record's `pr:` with the PR URL and its `rerun_of:` with the primary
+  record's `execution_id`, so `/lrh-land` and `/lrh-closeout` can find it
+  by `pr:` and classify it as a side record.
 
 **CHAIN-NOTE fields (PR-mode substitutions, recorded at `/lrh-land`
 closeout, not by this skill directly):** `self_review_rounds=<N>` counts
@@ -143,7 +174,8 @@ rounds from the no-progress review cap.
 
 **What's recorded, since no GitHub API exposes per-review credit cost**
 (Decision 3): occurrence, not currency. Mode, findings (count and one-line
-description each), whether fixes were applied (diff-mode) or routed to
+description each), whether diff-mode was report-only or `--apply` was used,
+whether fixes were applied, whether findings were routed to
 `/lrh-confirm-fixes` (PR-mode), and — PR-mode only — whether the pass was a
 substitute review signal or a follow-up signal for a non-thread finding.
 

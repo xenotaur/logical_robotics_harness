@@ -7,6 +7,7 @@ import unittest.mock
 import zipfile
 
 from lrh import prompt_workflow_sessions
+from lrh.conversations import export_manifest
 
 
 class SessionIndexTest(unittest.TestCase):
@@ -241,6 +242,557 @@ class ArchiveRootTest(unittest.TestCase):
                 prompt_workflow_sessions.default_archive_root(),
             )
 
+    def test_override_unresolvable_home_reports_clean_error(self) -> None:
+        # A named-user tilde that cannot be resolved makes Path.expanduser()
+        # raise RuntimeError; resolve_archive_root() must convert this into
+        # its own documented, catchable error instead of an unhandled
+        # traceback.
+        with self.assertRaisesRegex(
+            prompt_workflow_sessions.ArchiveRootResolutionError,
+            "could not resolve archive root",
+        ):
+            prompt_workflow_sessions.resolve_archive_root(
+                "~this-user-definitely-does-not-exist-xyz123/archive"
+            )
+
+    def test_env_var_unresolvable_home_reports_clean_error(self) -> None:
+        with unittest.mock.patch.dict(
+            "os.environ",
+            {
+                "LRH_SESSION_ARCHIVE_ROOT": (
+                    "~this-user-definitely-does-not-exist-xyz123/archive"
+                )
+            },
+        ):
+            with self.assertRaisesRegex(
+                prompt_workflow_sessions.ArchiveRootResolutionError,
+                f"could not resolve {prompt_workflow_sessions.ARCHIVE_ROOT_ENV_VAR} "
+                "value",
+            ):
+                prompt_workflow_sessions.resolve_archive_root()
+
+    def test_default_unresolvable_home_reports_clean_error(self) -> None:
+        # default_archive_root() calls Path.home() directly, which raises
+        # the same RuntimeError as Path.expanduser() on an unresolvable
+        # home directory; that must also become a clean, catchable error.
+        with unittest.mock.patch.object(
+            pathlib.Path, "home", side_effect=RuntimeError("no home directory")
+        ):
+            with self.assertRaisesRegex(
+                prompt_workflow_sessions.ArchiveRootResolutionError,
+                "could not resolve home directory for default archive root",
+            ):
+                prompt_workflow_sessions.default_archive_root()
+
+            with unittest.mock.patch.dict("os.environ", {}, clear=True):
+                with self.assertRaisesRegex(
+                    prompt_workflow_sessions.ArchiveRootResolutionError,
+                    "could not resolve home directory for default archive root",
+                ):
+                    prompt_workflow_sessions.resolve_archive_root()
+
+
+class SessionReportTest(unittest.TestCase):
+    def _write_record(
+        self,
+        project_root: pathlib.Path,
+        *,
+        execution_id: str,
+        session_transcript: str | None,
+        status: str = "landed",
+        created_at: str = "2026-01-01T00:00:00+00:00",
+    ) -> pathlib.Path:
+        path = (
+            project_root / "project" / "executions" / "WI-TEST" / f"{execution_id}.md"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        transcript_line = (
+            ""
+            if session_transcript is None
+            else f"session_transcript: {session_transcript}\n"
+        )
+        path.write_text(
+            "---\n"
+            f"execution_id: {execution_id}\n"
+            "prompt_id: PROMPT(WI-TEST:TEST)[2026-01-01T00:00:00+00:00]\n"
+            "work_item: WI-TEST\n"
+            f"status: {status}\n"
+            "rerun_of:\n"
+            "pr: https://github.com/x/y/pull/1\n"
+            "commit: abc123\n"
+            f"created_at: {created_at}\n"
+            f"{transcript_line}"
+            "---\n\n# Summary\ntest\n",
+            encoding="utf-8",
+        )
+        return path
+
+    def test_report_flags_claude_pointer_missing_from_index(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript="claude-app:host-missing",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 0)
+            self.assertEqual(len(report.dangling), 1)
+            self.assertIn("not present", report.dangling[0].reason)
+
+    def test_report_flags_indexed_claude_session_without_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            prompt_workflow_sessions.record_session_observation(
+                project_root,
+                host_id="host-1",
+                child_id="child-1",
+                updated_at="2026-01-01T00:00:00+00:00",
+            )
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript="claude-app:host-1",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 0)
+            self.assertEqual(len(report.unarchived), 1)
+            self.assertIn("no archived", report.unarchived[0].reason)
+
+    def test_report_counts_archived_claude_session_by_filename(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            prompt_workflow_sessions.record_session_observation(
+                project_root,
+                host_id="host-1",
+                child_id="child-1",
+                updated_at="2026-01-01T00:00:00+00:00",
+            )
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript="claude-app:host-1",
+            )
+            archived = archive_root / "raw" / "slug" / "child-1.jsonl"
+            archived.parent.mkdir(parents=True)
+            archived.write_text('{"secret": "raw transcript body"}\n')
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 1)
+            self.assertEqual(report.findings, ())
+
+    def test_report_counts_successful_codex_attempt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript="codex-app:thread-1",
+            )
+            attempt = (
+                archive_root
+                / "codex"
+                / "exports"
+                / "2026"
+                / "01"
+                / "attempt"
+                / "attempt.json"
+            )
+            attempt.parent.mkdir(parents=True)
+            attempt.write_text(
+                json.dumps({"status": "succeeded", "thread_id": "thread-1"}),
+                encoding="utf-8",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 1)
+            self.assertEqual(report.findings, ())
+
+    def test_report_counts_imported_codex_attempt_with_thread_id(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript="codex-app:thread-1",
+            )
+            attempt = (
+                archive_root
+                / "codex"
+                / "imports"
+                / "2026"
+                / "01"
+                / "attempt"
+                / "attempt.json"
+            )
+            attempt.parent.mkdir(parents=True)
+            attempt.write_text(
+                json.dumps({"status": "imported", "thread_id": "thread-1"}),
+                encoding="utf-8",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 1)
+            self.assertEqual(report.findings, ())
+
+    def test_report_ignores_ephemeral_codex_attempts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript="codex-app:thread-1",
+            )
+            attempt = (
+                archive_root
+                / "codex"
+                / "exports"
+                / "2026"
+                / "01"
+                / "attempt"
+                / "attempt.json"
+            )
+            attempt.parent.mkdir(parents=True)
+            attempt.write_text(
+                json.dumps(
+                    {
+                        "status": "succeeded",
+                        "thread_id": "thread-1",
+                        "ephemeral": True,
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 0)
+            self.assertEqual(len(report.unarchived), 1)
+
+    def _create_antigravity_export_text(
+        self,
+        cid: str,
+        *,
+        source_tool: str = export_manifest.SOURCE_TOOL_ANTIGRAVITY,
+    ) -> str:
+        manifest = export_manifest.ConversationExportManifest(
+            kind=export_manifest.KIND_ANTIGRAVITY,
+            schema_version=export_manifest.SCHEMA_VERSION,
+            source_tool=source_tool,
+            source_adapter="antigravity_transcript_jsonl",
+            source_id=cid,
+            source_sha256="0" * 64,
+            exported_at="2026-10-08T12:00:00+00:00",
+            privacy=export_manifest.DEFAULT_PRIVACY,
+            authority=export_manifest.DEFAULT_AUTHORITY,
+            sensitivity=export_manifest.SENSITIVITY_UNSCANNED,
+            sensitivity_scan={"status": export_manifest.SCAN_STATUS_NOT_SCANNED},
+            transcript_statistics=export_manifest.TranscriptStatistics(
+                byte_count=10, character_count=10, line_count=1
+            ),
+        )
+        return f"{manifest.to_frontmatter()}# Export\n"
+
+    def test_report_counts_archived_antigravity_session(self) -> None:
+        cid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript=f"antigravity-app:{cid}",
+            )
+            export_file = (
+                archive_root / "antigravity" / "exports" / "2026" / "10" / f"{cid}.md"
+            )
+            export_file.parent.mkdir(parents=True)
+            export_file.write_text(
+                self._create_antigravity_export_text(cid), encoding="utf-8"
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 1)
+            self.assertEqual(report.findings, ())
+
+    def test_report_counts_archived_antigravity_session_with_renamed_file(
+        self,
+    ) -> None:
+        cid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript=f"antigravity-app:{cid}",
+            )
+            export_file = (
+                archive_root / "antigravity" / "exports" / "custom_named_export.md"
+            )
+            export_file.parent.mkdir(parents=True)
+            export_file.write_text(
+                self._create_antigravity_export_text(cid), encoding="utf-8"
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 1)
+            self.assertEqual(report.findings, ())
+
+    def test_report_ignores_non_manifest_or_malformed_md_in_antigravity_archive(
+        self,
+    ) -> None:
+        cid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript=f"antigravity-app:{cid}",
+            )
+            antigravity_dir = archive_root / "antigravity" / "exports"
+            antigravity_dir.mkdir(parents=True)
+            (antigravity_dir / f"{cid}.md").write_text(
+                "# Not a manifest\n", encoding="utf-8"
+            )
+            (antigravity_dir / "bad_yaml.md").write_text(
+                "---\n: invalid [yaml\n---\n", encoding="utf-8"
+            )
+            (antigravity_dir / "wrong_tool.md").write_text(
+                self._create_antigravity_export_text(
+                    cid, source_tool=export_manifest.SOURCE_TOOL_CODEX
+                ),
+                encoding="utf-8",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 0)
+            self.assertEqual(len(report.unarchived), 1)
+
+    def test_report_flags_unarchived_antigravity_conversation(self) -> None:
+        cid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript=f"antigravity-app:{cid}",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.archived, 0)
+            self.assertEqual(len(report.unarchived), 1)
+            self.assertEqual(report.unarchived[0].category, "unarchived")
+            self.assertIn("antigravity-app", report.unarchived[0].reason)
+
+    def test_report_flags_placeholder_antigravity_pointers(self) -> None:
+        for placeholder in ("current-conversation", "current-session"):
+            with self.subTest(placeholder=placeholder):
+                with tempfile.TemporaryDirectory() as tmp:
+                    project_root = pathlib.Path(tmp) / "project"
+                    archive_root = pathlib.Path(tmp) / "archive"
+                    self._write_record(
+                        project_root,
+                        execution_id="R1",
+                        session_transcript=f"antigravity-app:{placeholder}",
+                    )
+
+                    report = prompt_workflow_sessions.build_session_report(
+                        project_root, archive_root=archive_root
+                    )
+
+                    self.assertEqual(report.archived, 0)
+                    self.assertEqual(len(report.dangling), 1)
+                    self.assertEqual(report.dangling[0].category, "dangling")
+                    self.assertIn("placeholder", report.dangling[0].reason)
+
+    def test_report_tracks_pending_and_missing_separately(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root, execution_id="R1", session_transcript="pending"
+            )
+            self._write_record(project_root, execution_id="R2", session_transcript=None)
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(len(report.pending), 1)
+            self.assertEqual(len(report.missing), 1)
+            self.assertEqual(report.pending[0].category, "pending")
+            self.assertEqual(report.missing[0].category, "missing")
+
+    def test_report_surfaces_malformed_session_transcript_scalar(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="R1",
+                session_transcript=123,  # type: ignore[arg-type]
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.pointers_checked, 1)
+            self.assertEqual(report.missing, ())
+            self.assertEqual(len(report.unsupported), 1)
+            self.assertIn("malformed", report.unsupported[0].reason)
+
+    def test_report_surfaces_malformed_session_transcript_list_entries(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            path = project_root / "project" / "executions" / "WI-TEST" / "MIXED.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                "---\n"
+                "execution_id: MIXED\n"
+                "prompt_id: PROMPT(WI-TEST:TEST)[2026-01-01T00:00:00+00:00]\n"
+                "work_item: WI-TEST\n"
+                "status: landed\n"
+                "rerun_of:\n"
+                "pr: https://github.com/x/y/pull/1\n"
+                "commit: abc123\n"
+                "created_at: 2026-01-01T00:00:00+00:00\n"
+                "session_transcript:\n"
+                "  - pending\n"
+                "  - \n"
+                "---\n\n# Summary\ntest\n",
+                encoding="utf-8",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root, archive_root=archive_root
+            )
+
+            self.assertEqual(report.pointers_checked, 2)
+            self.assertEqual(len(report.pending), 1)
+            self.assertEqual(len(report.unsupported), 1)
+            self.assertIn("malformed", report.unsupported[0].reason)
+
+    def test_report_can_filter_by_created_at(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="OLD",
+                session_transcript="pending",
+                created_at="2026-01-01T00:00:00+00:00",
+            )
+            self._write_record(
+                project_root,
+                execution_id="NEW",
+                session_transcript="pending",
+                created_at="2026-02-01T00:00:00+00:00",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root,
+                archive_root=archive_root,
+                since_created_at="2026-02-01T00:00:00+00:00",
+            )
+
+            self.assertEqual(
+                [finding.execution_id for finding in report.pending], ["NEW"]
+            )
+
+    def test_report_since_created_at_excludes_records_without_valid_created_at(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="BAD",
+                session_transcript="pending",
+                created_at="not-a-timestamp",
+            )
+            self._write_record(
+                project_root,
+                execution_id="GOOD",
+                session_transcript="pending",
+                created_at="2026-02-01T00:00:00+00:00",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root,
+                archive_root=archive_root,
+                since_created_at="2026-01-01T00:00:00+00:00",
+            )
+
+            self.assertEqual(
+                [finding.execution_id for finding in report.pending], ["GOOD"]
+            )
+
+    def test_report_created_at_filter_compares_offsets_chronologically(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "project"
+            archive_root = pathlib.Path(tmp) / "archive"
+            self._write_record(
+                project_root,
+                execution_id="AFTER",
+                session_transcript="pending",
+                created_at="2026-02-01T00:00:00-05:00",
+            )
+
+            report = prompt_workflow_sessions.build_session_report(
+                project_root,
+                archive_root=archive_root,
+                since_created_at="2026-02-01T04:00:00+00:00",
+            )
+
+            self.assertEqual(
+                [finding.execution_id for finding in report.pending], ["AFTER"]
+            )
+
 
 class DiscoverTranscriptsTest(unittest.TestCase):
     def test_finds_nested_jsonl_files(self) -> None:
@@ -252,7 +804,55 @@ class DiscoverTranscriptsTest(unittest.TestCase):
             (root / "proj-b" / "s2.jsonl").write_text("{}\n")
             (root / "proj-a" / "not-jsonl.txt").write_text("x")
             found = prompt_workflow_sessions.discover_transcripts(root)
-            self.assertEqual(sorted(p.name for p in found), ["s1.jsonl", "s2.jsonl"])
+            self.assertEqual(
+                sorted(item.path.name for item in found), ["s1.jsonl", "s2.jsonl"]
+            )
+            self.assertEqual(
+                sorted((item.slug, str(item.relative_path)) for item in found),
+                [
+                    ("proj-a", "s1.jsonl"),
+                    ("proj-b", "s2.jsonl"),
+                ],
+            )
+
+    def test_top_level_symlinked_transcripts_are_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            root = tmp_path / "claude-projects"
+            project_dir = root / "proj-a"
+            outside_dir = tmp_path / "outside"
+            project_dir.mkdir(parents=True)
+            outside_dir.mkdir()
+            external_file = outside_dir / "external.jsonl"
+            external_file.write_text("{}\n")
+            (project_dir / "safe.jsonl").write_text("{}\n")
+            (project_dir / "linked.jsonl").symlink_to(external_file)
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(
+                [(item.slug, str(item.relative_path)) for item in found],
+                [("proj-a", "safe.jsonl")],
+            )
+
+    def test_symlinked_project_directories_are_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            root = tmp_path / "claude-projects"
+            project_dir = root / "proj-a"
+            outside_dir = tmp_path / "outside-project"
+            project_dir.mkdir(parents=True)
+            outside_dir.mkdir()
+            (project_dir / "safe.jsonl").write_text("{}\n")
+            (outside_dir / "external.jsonl").write_text("{}\n")
+            (root / "linked-project").symlink_to(outside_dir, target_is_directory=True)
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(
+                [(item.slug, str(item.relative_path)) for item in found],
+                [("proj-a", "safe.jsonl")],
+            )
 
     def test_missing_root_returns_empty(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,6 +860,155 @@ class DiscoverTranscriptsTest(unittest.TestCase):
                 pathlib.Path(tmp) / "does-not-exist"
             )
             self.assertEqual(found, [])
+
+    def test_discovers_nested_files_under_owning_slug(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            project_dir = root / "proj-a"
+            session_dir = project_dir / "child-1"
+            (session_dir / "subagents").mkdir(parents=True)
+            (project_dir / "child-1.jsonl").write_text("{}\n")
+            (session_dir / "subagents" / "sub.jsonl").write_text("{}\n")
+            (session_dir / "subagents" / "sub.meta.json").write_text("{}\n")
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(
+                sorted((item.slug, str(item.relative_path)) for item in found),
+                [
+                    ("proj-a", "child-1.jsonl"),
+                    ("proj-a", "child-1/subagents/sub.jsonl"),
+                    (
+                        "proj-a",
+                        "child-1/subagents/sub.meta.json",
+                    ),
+                ],
+            )
+
+    def test_nested_cross_bucket_uses_owning_top_level_slug(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            owner_dir = root / "live-proj"
+            stale_dir = root / "stale-proj"
+            (owner_dir).mkdir()
+            nested_dir = stale_dir / "child-1" / "tool-results"
+            nested_dir.mkdir(parents=True)
+            (owner_dir / "child-1.jsonl").write_text("{}\n")
+            (nested_dir / "result.txt").write_text("result\n")
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            nested = [
+                item
+                for item in found
+                if item.relative_path == pathlib.Path("child-1/tool-results/result.txt")
+            ]
+            self.assertEqual(len(nested), 1)
+            self.assertEqual(nested[0].slug, "live-proj")
+            self.assertEqual(nested[0].path, nested_dir / "result.txt")
+
+    def test_uuid_orphaned_session_id_directory_is_kept_but_memory_is_excluded(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            project_dir = root / "proj-a"
+            orphan_session_id = "f1e9c968-4f52-45a3-a851-8d28d2eb775d"
+            orphan_dir = project_dir / orphan_session_id / "subagents"
+            memory_dir = project_dir / "memory"
+            cache_dir = project_dir / "cache123"
+            orphan_dir.mkdir(parents=True)
+            memory_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+            (orphan_dir / "sub.jsonl").write_text("{}\n")
+            (memory_dir / "not-a-session.jsonl").write_text("{}\n")
+            (cache_dir / "not-a-session.jsonl").write_text("{}\n")
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(
+                [(item.slug, str(item.relative_path)) for item in found],
+                [("proj-a", f"{orphan_session_id}/subagents/sub.jsonl")],
+            )
+
+    def test_hex_like_non_session_directory_is_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            project_dir = root / "proj-a"
+            cache_dir = project_dir / "12345678"
+            cache_dir.mkdir(parents=True)
+            (cache_dir / "not-a-session.jsonl").write_text("{}\n")
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(found, [])
+
+    def test_nested_symlinked_files_are_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            project_dir = root / "proj-a"
+            session_dir = project_dir / "child-1" / "tool-results"
+            external_dir = root / "outside"
+            session_dir.mkdir(parents=True)
+            external_dir.mkdir()
+            (project_dir / "child-1.jsonl").write_text("{}\n")
+            external_file = external_dir / "secret.txt"
+            external_file.write_text("secret\n")
+            (session_dir / "leak.txt").symlink_to(external_file)
+            (session_dir / "result.txt").write_text("result\n")
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(
+                sorted((item.slug, str(item.relative_path)) for item in found),
+                [
+                    ("proj-a", "child-1.jsonl"),
+                    ("proj-a", "child-1/tool-results/result.txt"),
+                ],
+            )
+
+    def test_nested_symlinked_directories_are_not_descended(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            project_dir = root / "proj-a"
+            session_dir = project_dir / "child-1"
+            external_dir = root / "outside"
+            (session_dir / "tool-results").mkdir(parents=True)
+            external_dir.mkdir()
+            (project_dir / "child-1.jsonl").write_text("{}\n")
+            (session_dir / "tool-results" / "result.txt").write_text("result\n")
+            (external_dir / "secret.txt").write_text("secret\n")
+            (session_dir / "linked-dir").symlink_to(
+                external_dir, target_is_directory=True
+            )
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(
+                sorted((item.slug, str(item.relative_path)) for item in found),
+                [
+                    ("proj-a", "child-1.jsonl"),
+                    ("proj-a", "child-1/tool-results/result.txt"),
+                ],
+            )
+
+    def test_symlinked_session_directories_are_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            project_dir = root / "proj-a"
+            outside_dir = root / "outside-session"
+            project_dir.mkdir()
+            outside_dir.mkdir()
+            (project_dir / "child-1.jsonl").write_text("{}\n")
+            (outside_dir / "secret.txt").write_text("secret\n")
+            (project_dir / "child-1").symlink_to(outside_dir, target_is_directory=True)
+
+            found = prompt_workflow_sessions.discover_transcripts(root)
+
+            self.assertEqual(
+                [(item.slug, str(item.relative_path)) for item in found],
+                [("proj-a", "child-1.jsonl")],
+            )
 
 
 class MirrorTranscriptTest(unittest.TestCase):
@@ -360,6 +1109,39 @@ class MirrorTranscriptTest(unittest.TestCase):
             )
             self.assertFalse(second.copied)
             self.assertEqual(second.dest.stat().st_size, 80)
+
+    def test_relative_path_preserves_nested_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            archive_root = pathlib.Path(tmp) / "archive"
+            source = pathlib.Path(tmp) / "source.meta.json"
+            source.write_bytes(b'{"sidecar": true}\n')
+
+            result = prompt_workflow_sessions.mirror_transcript(
+                source,
+                archive_root,
+                project_slug="proj",
+                relative_path=pathlib.Path("child-1") / "subagents" / source.name,
+            )
+
+            self.assertTrue(result.copied)
+            self.assertEqual(
+                result.dest,
+                archive_root / "raw" / "proj" / "child-1" / "subagents" / source.name,
+            )
+            self.assertEqual(result.dest.read_bytes(), source.read_bytes())
+
+    def test_unsafe_relative_path_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / "source.jsonl"
+            source.write_bytes(b"{}\n")
+
+            with self.assertRaises(ValueError):
+                prompt_workflow_sessions.mirror_transcript(
+                    source,
+                    pathlib.Path(tmp) / "archive",
+                    project_slug="proj",
+                    relative_path=pathlib.Path("..") / "escape.jsonl",
+                )
 
 
 class CollectChildIdAliasesTest(unittest.TestCase):
@@ -575,16 +1357,39 @@ class SyncExportTest(unittest.TestCase):
 
 
 class ProjectSlugForPathTest(unittest.TestCase):
-    def test_slashes_and_dots_become_hyphens_underscore_preserved(self) -> None:
-        # Verified against real ~/.claude/projects/ directory names: `/`
-        # and `.` are both replaced with `-`, but `_` is preserved as-is
-        # (e.g. a `replication_vector` repo keeps its underscore intact,
-        # while a `.claude/worktrees/...` segment becomes
-        # `-claude-worktrees-...`).
+    def test_slashes_dots_and_underscores_become_hyphens(self) -> None:
+        # Verified against real, transcript-bearing ~/.claude/projects/
+        # directories (i.e. buckets containing an actual *.jsonl session
+        # transcript, proof a genuine Claude Code session created them):
+        # `/`, `.`, and `_` are all replaced with `-` (e.g. a
+        # `logical_robotics_harness` or `replication_vector` repo's real
+        # bucket is fully hyphenated, and a `.claude/worktrees/...`
+        # segment becomes `-claude-worktrees-...`).
         slug = prompt_workflow_sessions.project_slug_for_path("/a/b_c/d.e")
         self.assertNotIn("/", slug)
-        self.assertIn("_", slug)
-        self.assertTrue(slug.startswith("-a-b_c-d-e"))
+        self.assertNotIn("_", slug)
+        self.assertEqual(slug, "-a-b-c-d-e")
+
+    def test_symlink_slugs_by_its_own_literal_path_not_the_resolved_target(
+        self,
+    ) -> None:
+        # Claude Code's own bucketing does not follow symlinks -- verified
+        # via this repository's own two independently-populated buckets
+        # for its pre- and post-move path spellings (one a symlink to the
+        # other). A symlinked path must slug to its own literal spelling,
+        # never the resolved target's.
+        with tempfile.TemporaryDirectory() as tmp:
+            real_dir = pathlib.Path(tmp) / "real_target"
+            real_dir.mkdir()
+            symlink_path = pathlib.Path(tmp) / "the_symlink"
+            symlink_path.symlink_to(real_dir)
+
+            symlink_slug = prompt_workflow_sessions.project_slug_for_path(symlink_path)
+            real_slug = prompt_workflow_sessions.project_slug_for_path(real_dir)
+
+            self.assertNotEqual(symlink_slug, real_slug)
+            self.assertIn("the-symlink", symlink_slug)
+            self.assertIn("real-target", real_slug)
 
 
 class DiscoverSessionsForProjectTest(unittest.TestCase):

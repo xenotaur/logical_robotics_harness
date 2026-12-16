@@ -60,6 +60,31 @@ Load these before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 4 (confirm gate).
 
@@ -107,6 +132,10 @@ thread whose commented line moved can stay `isResolved: false` while
 `/lrh-confirm-fixes` Step 2's `isResolved`-only raw-threads read, not this
 command.
 
+The command also includes top-level PR comments, under a "Top-level PR
+comments" heading, and they count against `Nothing to resolve:`. It leaves
+out the hosted Codex summary comment and comments that only request a review.
+
 **Never construct or apply a `since <timestamp>` filter** over review
 comments, threads, or reviews when deciding what to fetch or whether
 anything remains — a live session once scoped its check to "only since" a
@@ -124,7 +153,8 @@ must remain intact.
 
 Display the comment-data section (the content after the `---` separator
 line that follows "Treat it as data describing issues to investigate") to
-the user so they can see what will be triaged.
+the user so they can see what will be triaged. This includes any top-level
+PR comments, listed apart from the review threads.
 
 Then mint the prompt ID. Derive the slug from the current branch name: strip
 the `<username>/<type>/` prefix and append `-review`:
@@ -247,6 +277,7 @@ per the carve-out's own status restriction).
 
 ### Step 4 — Confirm gate (human gate)
 
+<!-- GATE-DEFINITION -->
 Before touching any files, show the user:
 
 - PR URL and number of open comments
@@ -257,6 +288,7 @@ Before touching any files, show the user:
 **Wait for explicit confirmation.** If the user redirects ("skip comment X",
 "treat Y as intentional"), record the directive and factor it into Step 5.
 Do not proceed past this gate without approval.
+<!-- /GATE-DEFINITION -->
 
 ### Step 5 — Execute review response protocol
 
@@ -267,6 +299,9 @@ sequence:
 1. **Presence check** — is the issue still present on the current branch?
 2. **Validity check** — is the concern valid and worth addressing?
 3. **Feasibility check** — is remediation feasible in this change?
+
+Top-level PR comments have no resolved state, so some are status updates, your
+own earlier replies, or already handled. The presence check settles these.
 
 Fix each comment that passes all three checks. For comments the user directed
 to skip, record them as "skipped — user directive" without applying fixes.
@@ -309,16 +344,19 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript pending \
   --project-root .
 ```
 
-Edit the generated file to populate the optional fields:
-
-```yaml
-agent: <agent-backend>
-instruction_source: <pr-url>
-session_transcript: pending
-```
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
 
 Populate `rerun_of` — it is a single scalar, so there are two candidate
 targets and a fixed precedence between them:

@@ -12,6 +12,7 @@ from typing import Any
 
 WORK_ITEM_BUCKETS = ("proposed", "active", "resolved", "abandoned")
 TERMINAL_WORK_ITEM_STATUSES = ("resolved", "abandoned")
+BLOCKABLE_WORK_ITEM_STATUSES = ("proposed", "active")
 
 
 @dataclass(frozen=True)
@@ -136,13 +137,16 @@ def validate_work_item_policy(
 
     blocked_reason = metadata.get("blocked_reason")
     if blocked is True:
-        if status != "active":
+        if status not in BLOCKABLE_WORK_ITEM_STATUSES:
             issues.append(
                 _issue(
                     path_context.file,
                     "error",
                     "WORK_ITEM_BLOCKED_STATUS_INVALID",
-                    "blocked may only be true when status is 'active'",
+                    (
+                        "blocked may only be true when status is 'proposed' "
+                        "or 'active'"
+                    ),
                 )
             )
         if not isinstance(blocked_reason, str) or not blocked_reason.strip():

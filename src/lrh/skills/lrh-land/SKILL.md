@@ -6,7 +6,11 @@ description: >
   from PROP-LRH-LAND-EXECUTE Decision 3 encoded as explicit algorithmic
   steps. Use when the user wants to drive an open PR through the complete
   terminal lifecycle chain in a single traceable session.
-disable-model-invocation: true
+when_to_use: >
+  Invoke only when the user explicitly asks to land a specific open PR, or
+  when /lrh-execute reaches its landing phase for the PR it just opened. The
+  chain-authorization gate must still run before review-response, confirm-fixes,
+  merge, or closeout actions.
 argument-hint: "[pr-url]"
 ---
 
@@ -25,9 +29,7 @@ the sub-skill workflows (read target `SKILL.md` steps and execute them
 directly) rather than calling them via the `Skill` tool.
 `WI-DELIBERATE-MODEL-INVOCATION` resolved this as a permanent design
 preference (self-contained, independently testable chain runners), not a
-platform-forced workaround to drop once flags are removed — and
-`/lrh-confirm-fixes` (Step 5) keeps `disable-model-invocation` regardless,
-so a direct `Skill` call there would fail outright. See
+platform-forced workaround to drop once flags are removed. See
 `references/land-workflow.md` § Interim invocation pattern.
 
 ---
@@ -60,6 +62,31 @@ Load before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 2 (chain authorization
 gate) — it must precede all automated steps.
@@ -113,9 +140,11 @@ automated link runs. Present the full planned chain to the user:
 Planned chain for <pr-url>:
   [Step 4] review-response (inline, Phase 1)
   [Step 5] confirm-fixes (inline, Phase 1)
-  [Step 6] merge gate — presents SHA-locked command; executes only on
-           unambiguous in-session authorization (DEC-AGENT-EXECUTED-MERGE-GATE)
-  [Step 7] closeout (inline, Phase 1)
+  [Step 6] merge and closeout, single ask — presents SHA-locked merge
+           command together with the closeout plan; executes merge only on
+           unambiguous in-session authorization (DEC-AGENT-EXECUTED-MERGE-GATE),
+           then closeout without a second ask (DEC-SINGLE-ASK-RUN-GATES)
+  [Step 7] execute the previewed closeout (inline, Phase 1)
 ```
 
 **Run the chain-defaults propose-and-confirm flow before eliciting
@@ -132,11 +161,14 @@ that isn't true.
 Elicit from the user (or, under a validated `skip_if_opted_in` skip, display
 without asking):
 1. **Completion condition** — what "done" means for this run (pre-filled
-   from the stored profile, or "PR merged and work item resolved" on first
-   encounter before any profile exists)
+   from the stored profile, or the steelmanned default — "PR merged, its
+   execution records landed, and any linked work item resolved." — on
+   first encounter before any profile exists)
 2. **Stop-work condition** — what forces a halt-and-report (pre-filled
-   from the stored profile, or "any failing test or unexpected reviewer
-   finding" on first encounter)
+   from the stored profile, or the steelmanned default — "Any failing CI
+   check, a reviewer finding that isn't Clear-satisfied on
+   re-verification, or an ambiguous/refused merge-authorization reply."
+   — on first encounter)
 
 Wait for explicit approval of both conditions, unless the skip path above
 applied. Do not proceed past this step without either the user confirming
@@ -149,10 +181,24 @@ propose-and-confirm flow doc) rather than silently persisting the override.
 Resolve a transcript value for the backend that authored the primary
 execution record:
 
-- For `agent: claude_app` (or absent/legacy assumed Claude), use
-  `$CLAUDE_CODE_HOST_SESSION_ID`, `lrh sessions list` filtered by PR number
-  if available, or a pasted Claude.app session URL to produce
-  `claude-app:<host-uuid-stem>`.
+- For `agent: claude_app` (or absent/legacy assumed Claude), run
+  `/lrh-session-id-claude` to produce `claude-app:<host-uuid-stem>`, the same
+  resolution `/lrh-closeout` Step 3 uses: the current window (confirmed with
+  its `get_session` title and branch), then `list_sessions` matched by
+  `prNumber`, then the PR's branch or title (`/lrh-session-id-claude
+  <pr-url>`), then a session the user picks. A `pending` result from the
+  skill stays `pending`.
+
+  If `/lrh-session-id-claude` is not installed, run the same resolver
+  inline under the same restricted rule, never a bare env-var read:
+  `lrh conversation current-claude-session-id --format json`, falling back
+  to `$CLAUDE_CODE_HOST_SESSION_ID` only when the subcommand is unavailable
+  (`lrh` not found, or it reports an invalid choice). Any other non-zero
+  exit, or a `null` `session_transcript`, means `pending`; do not derive a
+  pointer from the environment in that case.
+
+  Do not substitute `lrh sessions discover`: it returns child ids from
+  JSONL filenames, not host ids.
 - For `agent: codex_app`, use `codex-app:<task-or-thread-id>` when a durable
   Codex app task/thread identifier is available; otherwise keep `pending`.
 - For `agent: codex_cloud`, use `codex-cloud:<task-id>` when available.
@@ -169,7 +215,10 @@ pushing does not satisfy this check — it may mean review has not run yet
 (bots post after push, not simultaneously). The correct check uses
 `reviewThreads.isResolved` state (not `reviews` or `comments`, which do not
 expose inline thread resolution). Use `lrh request review_response`, which
-queries `reviewThreads` via GraphQL internally:
+queries `reviewThreads` via GraphQL internally and also fetches plain PR
+issue comments via REST (surfaced in its output alongside unresolved
+threads, and factored into its own "Nothing to resolve" gate — see
+`WI-REVIEW-RESPONSE-ISSUE-COMMENTS`):
 
 ```bash
 gh pr view <pr-url> --json headRefOid,commits --jq '{head: .headRefOid, lastPush: (.commits | last | .committedDate)}'
@@ -177,15 +226,21 @@ lrh request review_response <pr-url> 2>&1 | head -3
 ```
 
 If `lrh request review_response` output starts with `Nothing to resolve:`,
-there are no threads matching *this check's* definition of unresolved —
-which excludes outdated threads (a thread whose commented line moved can
+there are no threads matching *this check's* definition of unresolved and no
+top-level PR comments worth triaging. The command ignores bot status comments
+(the Codex summary, greetings, review commands), so this also says nothing
+about whether a reviewer has run. The thread definition also excludes outdated
+threads (a thread whose commented line moved can
 stay `isResolved: false` while `isOutdated: true`; see `/lrh-confirm-fixes`'s
 Step 2 note on the narrower definition). It is not a full authoritative "zero
 unresolved threads anywhere" guarantee — Step 5's `isResolved`-only check
 is what provides that. Compare `lastPush` against the current time — if the
 last commit is only seconds old, bots have not had time to run; wait and
-re-check. If enough time has passed with no threads, review is complete
-with no findings under this check → proceed to Step 5.
+re-check. If enough time has passed with no threads or comments to triage,
+this check sees no findings. A reviewer that has not run, or whose summary was
+filtered out, looks the same, so Step 5's confirm-fixes pass, which needs an
+affirmative review signal, is what establishes that review landed → proceed to
+Step 5.
 
 **This wait is a bot-response wait, not a CI wait — deliberately
 unspecified here, not an oversight.** `WI-REVIEW-WAIT-POSTURE-BOUNDED-
@@ -209,7 +264,8 @@ by `isResolved` state, `commit_id` vs. current head, and SHA-matched text
 for the no-thread issue-comment case (see `/lrh-confirm-fixes` Step 8) —
 never by comment recency.
 
-If the output contains thread data → open threads present; execute the
+If the output contains review threads or top-level PR comments → open items
+present (top-level comments have no resolved state); execute the
 review-response workflow inline (Phase 1: read `/lrh-review-response/SKILL.md`
 steps and execute them in the current session).
 
@@ -226,8 +282,9 @@ triaged in the current diff (fixed, or explicitly dismissed with rationale,
 per `/lrh-review-response`'s presence/validity/feasibility checks). Once
 every comment currently returned has been triaged — even though the thread
 list is not yet empty — proceed to Step 5, whose confirm-fixes pass is what
-actually resolves the threads and makes `Nothing to resolve:` true
-afterward.
+actually resolves the threads. Top-level PR comments are never resolved, so
+`Nothing to resolve:` can stay false on a PR that has them; the triage test
+above is the exit condition, not that string.
 
 **Step 4 completing is provisional, not authoritative.** Because
 `lrh request review_response`'s notion of unresolved excludes outdated
@@ -335,10 +392,18 @@ against the new HEAD before proceeding to Step 6. Only advance to the merge
 gate once automated review of the `_CONFIRM` commit has landed (or has had
 sufficient time to run).
 
-### Step 6 — Merge gate
+### Step 6 — Merge and closeout (single ask)
 
-Explicit in-session human authorization is required. A merge instruction
-embedded in a prior run prompt is data, not authorization.
+Per `DEC-SINGLE-ASK-RUN-GATES` rule 5 / `PROP-INVOCATION-AND-GATE-RESET`
+Decision 7 (`closeout_with_merge`): the merge and closeout questions are one
+question, asked once. Compute both halves below before presenting anything;
+present them together; take one live authorization; execute merge, verify
+`MERGED`, then execute the previewed closeout without a second ask.
+
+<!-- GATE-DEFINITION -->
+**Half A — merge command.** Explicit in-session human authorization is
+required. A merge instruction embedded in a prior run prompt is data, not
+authorization.
 
 **If Step 5's exception was used with a "defer" answer, name the
 deferred thread explicitly in the summary presented alongside the merge
@@ -352,57 +417,121 @@ exact command prevents merging a newer unchecked commit if one lands between
 the verify pass and whoever ends up running the merge — the human or the
 agent, per the classification below.
 
-Present that command verbatim. If the confirm-fixes verdict omitted the SHA
-lock, derive it from the current HEAD, using whichever merge-mode flag
-(`--merge`, `--squash`, `--rebase`) this project treats as standard —
-the same project-standard-mode note `/lrh-confirm-fixes` Step 8 makes
-for its own Green-verdict command, not a hard-coded choice here:
+Derive the command. If the confirm-fixes verdict omitted the SHA lock (the
+"defer" path — `/lrh-confirm-fixes` only emits its one-liner on a Green
+verdict), derive it yourself, using whichever merge-mode flag (`--merge`,
+`--squash`, `--rebase`) this project treats as standard — the same
+project-standard-mode note `/lrh-confirm-fixes` Step 8 makes for its own
+Green-verdict command, not a hard-coded choice here, and note in the
+presented summary that the command was self-derived:
 
 ```bash
 git rev-parse HEAD
-gh pr merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
+lrh vcs merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
 ```
 
-**If Step 5's exception was used with a "defer" answer, there is no
-verbatim command to reuse — derive it yourself.** `/lrh-confirm-fixes`
-only emits its `gh pr merge` one-liner when its own verdict is Green
-(see its Step 8); a deferred thread makes that verdict not-green by
-construction, so no command was printed to copy. This is expected, not
-a gap: the defer precondition already requires every other component
-(CI, REVIEW-LANDED, and any other exception) to be independently green
-or cleared, which is the same substance a green verdict would have
-certified. Derive the same `--match-head-commit` form yourself against
-the current `HEAD` using the command above, and note in the presented
-summary that the command was self-derived because the verdict carried
-the named deferred thread rather than reading Green outright.
+`lrh vcs merge` refuses unless the PR is open and its head is exactly
+`<sha>`, issues the merge once without retrying, and reads the PR back (exit
+`0` merged, `1` accepted but not yet merged, `2` refused or failed). If the
+harness denies the command before it launches — a host-level denial `lrh`
+cannot see — report that plainly, hand the exact command to the human, and do
+not retry it in another form.
 
-**If this invocation is governed by an `project/assistants/<role>/policy.md`
-binding, check it first.** A role-level `prohibitions: repo:merge` or
-`obligations: merge:human` is a hard ceiling — "obligations accumulate and
-are never removed by a narrower layer" (`project/assistants/token-vocabulary.md`)
-— that overrides the general default below regardless of the reply.
+**Half B — closeout plan preview.** Inline `/lrh-closeout` Steps 1–3's
+*assessment* logic (read `/lrh-closeout/SKILL.md` Steps 1–3) to build the
+closeout plan table and resolve session transcripts for every matched
+execution record — but do not execute Step 5 yet, and do not require
+`state: MERGED` for this preview pass; assess as if the merge about to be
+authorized will succeed against the confirm-fixes-verified commit. If Step
+1's primary-record search comes back empty, still build the best-effort
+preview and flag it as the backfill path. **Do not commit anything yet** —
+execution records cite the merge commit, and that value does not exist
+until after the merge; any `commit:` field the preview needs to show is
+displayed as a placeholder (e.g. `<merge-commit-sha-pending>`), never
+written to a file at this point. The SHA is a mechanical consequence of the
+merge being authorized, not a decision variable — the constraint is on
+*committing* an unknown value, not on *displaying* a plan that will later
+contain a known one.
+
+**Present both halves together, one summary:**
+
+- The SHA-locked merge command (Half A)
+- The full closeout plan table (Half B): execution record(s) to land
+  (placeholder `commit:`), the resolved session transcript value for
+  **every** matched execution record, enumerated by execution ID — not a
+  single summary value, exactly as `/lrh-closeout` Step 4 requires; showing
+  only one would let the human approve without ever seeing what gets
+  written to the others — the work item to resolve and its `resolution:`
+  text — ask for it now if the user hasn't already stated it, exactly as
+  `/lrh-closeout` Step 4 does — any workstream being offered closeout with
+  its full `exit_criteria:` list displayed (never inferred) and the same
+  "Are all of these WS exit criteria met? [y/N]" question, any work item
+  to mark blocked for a decision this run leaves open (or to have a settled
+  clause removed) with the full `blocked_reason` to be written, per
+  `/lrh-closeout` Step 2 item 6, and the
+  `lrh sessions closeout-sync --project-root .` command that will run
+  after confirmed control-plane edits
+
+**Before applying the classification below, check whether an assistant
+role governs this invocation and defers to a stricter ceiling.** A
+role-level `prohibitions: repo:merge` or `obligations: merge:human` is a
+hard ceiling this default cannot override — "obligations accumulate and
+are never removed by a narrower layer" (`project/assistants/token-vocabulary.md`).
 Ordinary human-driven sessions with no active role binding are unaffected.
 
-**Classify the human's live reply to this presented command** (per
-`DEC-AGENT-EXECUTED-MERGE-GATE`):
+**Classify the human's live reply to this presented summary** (per
+`DEC-AGENT-EXECUTED-MERGE-GATE`) — one reply authorizes both halves:
 
 - **Execute it** — any affirmative reply that doesn't claim the action for
   the human: "approve merge," "approved," "go ahead," "yes," "merge it,"
-  "do it," "run it." Run the presented command yourself.
+  "do it," "run it." Run the presented merge command yourself, then proceed
+  to execute the previewed closeout.
 - **Wait** — any first-person self-action reply: "I'll merge it," "let me
-  merge," "I'll do it." Do not execute; wait for the user to confirm the PR
-  has merged.
+  merge," "I'll do it." Do not execute the merge; wait for the user to
+  confirm the PR has merged, then proceed to execute the previewed
+  closeout.
 - **Ambiguous** — ask a direct disambiguating question ("Should I run this
-  merge myself, or will you?") rather than guessing either way.
+  merge myself, or will you?") rather than guessing either way. This
+  question is about the merge command only — it does not reopen the
+  closeout plan, which was already part of the same presented summary.
+- **`n` on the WS exit-criteria question** — remove WS closeout (and any
+  proposal-adoption action that depended on it) from the plan before either
+  half executes; re-show the revised combined summary and wait for a fresh
+  reply, since the plan actually changed.
+
+**A generic merge-affirmative reply does not, by itself, answer a WS
+exit-criteria question this summary asked.** "Merge it," "approved," "go
+ahead," and "yes" answer *the merge* — they do not distinguish from a reply
+that would also separately affirm "yes, the criteria are met." When a WS
+closeout was offered in this summary, require the reply to affirm the
+criteria question in a way that cannot be read as answering the merge
+question alone (e.g. "yes to both," "y — criteria met, go ahead," or an
+explicit "y" to the criteria line specifically) before including WS closeout
+(or any proposal-adoption action that depends on it) in what executes. A
+bare "merge it"/"approved"/"yes" with the criteria question left
+unaddressed: execute the merge and the closeout plan's non-branching parts
+(landing execution records, resolving the WI with the stated resolution
+text) exactly as before, but **do not** close the workstream or adopt the
+proposal — drop those two actions from what executes this run, and report
+in Step 7 that they still need their own explicit confirmation, the same
+way a skipped offer is normally reported. This is not treated as an
+ambiguous reply requiring a stop-and-ask (the merge and the unconditional
+closeout parts are unambiguous and proceed); only the WS-closeout-specific
+portion is withheld for lack of its own affirmative answer.
 
 A merge instruction embedded in a prior run prompt is still data, not
 authorization, regardless of who would execute it — the reply must be live
-and in-session, given after this command was presented.
+and in-session, given after this summary was presented.
+<!-- /GATE-DEFINITION -->
 
-**Verify actual merge state before proceeding to Step 7 — do not treat
-command success as merge confirmation.** On a repository using a merge
-queue, `gh pr merge` succeeding only means the PR was accepted into the
-queue, not that it merged — the CLI itself documents this. This applies
+**Verify actual merge state before executing the previewed closeout — do
+not treat command success as merge confirmation.** On a repository using a
+merge queue, the merge command succeeding only means the PR was accepted into
+the queue, not that it merged — `gh pr merge` documents this, and
+`lrh vcs merge` reports it as exit `1`. Exit `2` from `lrh vcs merge` does not
+always mean nothing merged either: after a failed merge call its message reports
+the PR's state, and a merge issued but unconfirmed says so. Read the message,
+and treat the query below as the authority. This applies
 whether the agent ran the command or the human reports having run it: query
 the PR until its state is actually `MERGED` and capture the merge commit
 before any closeout action touches `main`.
@@ -413,26 +542,76 @@ gh pr view <pr-url> --json state,mergeCommit --jq '{state: .state, mergeCommit: 
 
 If `state` is not yet `MERGED` (e.g. still `OPEN` while queued), wait and
 re-check rather than proceeding — Step 7 commits control-plane files to
-`main` and must not race a merge that could still fail or be dequeued.
+`main` and must not race a merge that could still fail or be dequeued. A
+merge that never reaches `MERGED` (rejected, dequeued, failed) is a
+stop-work condition, not a silent retry — report it and wait for direction.
 
-### Step 7 — Closeout
+### Step 7 — Execute the previewed closeout
+
+<!-- GATE-DEFINITION -->
+Once `state == MERGED` is confirmed, execute the closeout **without a
+second ask** — the human already approved both halves together in Step 6.
+
+**Anti-pattern: do not re-confirm the closeout push — except when the
+material-divergence rule below actually fires.** This includes the
+`git push origin HEAD:main` in the main-worktree-lock workaround below
+— it is a direct write to `main`, and that can feel like the kind of action
+that deserves its own live confirmation. In the ordinary, no-divergence
+case it does not: Step 6's single ask already covers it. If you find
+yourself about to ask "confirm pushing this closeout commit to main?" (or
+similarly worded) purely because the action is a main push, stop — that is
+the exact failure `DEC-SINGLE-ASK-RUN-GATES` exists to prevent, and
+inventing a justification for a second ask in the moment (e.g. treating it
+as a separate standing rule) is itself the anti-pattern. Proceed without
+asking. This does **not** override the "material divergence" rule later in
+this step: if the real Step 1–3 assessment diverges from the Step 6 preview
+in a way that rule already requires a fresh `/lrh-closeout` Step 4 ask for,
+that fresh ask covers the revised closeout push too — the anti-pattern
+above governs only the plain, no-divergence path, not a case this step
+separately says needs its own live confirmation.
+<!-- /GATE-DEFINITION -->
 
 **Switch to main before closeout** (main-worktree-lock workaround from
 `references/land-workflow.md` rule 4). At this point the session is still on
 the merged PR branch. Closeout commits control-plane files to `main`. If
-another worktree already has `main` checked out, apply the temporary-branch
-workaround explicitly:
+another worktree already has `main` checked out, apply the detached-HEAD
+workaround explicitly — **follow `references/land-workflow.md`'s
+Main-worktree-lock rule and its Main-Worktree-Lock Troubleshooting section
+for the exact commands**, not the shortened form below. The full procedure
+includes capturing the branch point to a file (never a shell variable, and
+never a hardcoded `.git/` path — `.git` is a file, not a directory, inside
+a worktree checkout) for the non-fast-forward recovery path. No temporary
+branch is created, so no `git branch -D`/`-d` (blocked by this project's
+`permissions.deny`) is needed. This sketch shows only the mainline shape,
+not a copy-pasteable complete procedure:
 
 ```bash
+# Now, before inlining closeout:
 git fetch
-git checkout -b tmp-<slug> origin/main
-# ... execute the closeout edits and commits on this branch ...
-git push tmp-<slug>:main
-git branch -D tmp-<slug>
+git checkout --detach origin/main
+# ... capture the branch point; stay detached while the inlined closeout
+# workflow below makes its edits and commits ...
+
+# Only AFTER the inlined closeout has committed:
+git push origin HEAD:main
+git checkout <pr-branch>   # not in the settings.json allow list, so it may
+                           # prompt; approve it. If declined, the fallback
+                           # `git checkout --detach origin/main` still leaves
+                           # a detached HEAD (at main's tip), not a branch
 ```
 
+**Stay detached through the inlined closeout; push and check out away only
+afterward.** The closeout commit(s) are made by the inlined `/lrh-closeout`
+workflow below, so pushing or checking out `<pr-branch>` before it commits
+would send only the pre-closeout state to `main` and land the closeout
+commit on the PR branch instead. Until the push succeeds, those commit(s)
+are reachable only from the detached `HEAD` and the reflog. Once it does,
+check out `<pr-branch>` — the merged PR's branch, already known from Step
+1's `headRefName` — to return to a normal working state.
+
 Do not assume the workaround will be applied automatically — it must be
-executed here in Step 7 before inlining the closeout workflow.
+executed here in Step 7 before inlining the closeout workflow (the detach
+now; the push and checkout-away only after that workflow commits).
 
 **No-primary path (backfill):** If Step 1 found no primary record, the
 inlined closeout workflow will not create one — it only discovers and updates
@@ -445,13 +624,52 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <pr-slug>-closeout \
   --status in_progress \
+  --pr "<pr-url>" \
+  --commit "<merge-commit-sha>" \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript "<value-from-step-3>" \
   --project-root .
 ```
 
-Populate the record's frontmatter (`pr:`, `commit:`, `agent:`,
-`instruction_source:`, `session_transcript:`) and write the CHAIN-NOTE
-directly in its `# Result` section before committing. Then invoke the
+The flags populate the frontmatter, so write the CHAIN-NOTE directly in the
+record's `# Result` section before committing. Then invoke the
 closeout workflow, which will find and land this newly created record.
+
+**Execute `/lrh-closeout`'s Steps 1–8 inline against the now-merged PR.**
+Re-run its Step 1–3 assessment for real (the actual current state, not the
+Step 6 preview) and compare against the Step 6 preview:
+
+- A different merge-commit SHA alone is **not** material — filling the
+  placeholder with the real value is exactly what was always going to
+  happen, not a change to react to.
+- A different resolution text, a different WS exit-criteria answer, a
+  newly appeared execution record not in the preview, a different resolved
+  session transcript value for any previewed execution record, a blocked
+  mark (or removed clause) not in the preview, or a WI/WS
+  state that no longer matches the preview **is** material. `/lrh-closeout`'s
+  own Step 4 confirm gate is satisfied by Step 6's approval only when there
+  is no such divergence (`DEC-SINGLE-ASK-RUN-GATES`); if there is, fall back
+  to a fresh live ask at `/lrh-closeout` Step 4 as written, and surface the
+  specific field that changed as an alert about a new condition — never a
+  silent re-ask of the question already answered.
+- **Exception — the no-primary backfill record itself is not material.**
+  On the no-primary path, the backfill record created just above always
+  postdates the Step 6 preview by construction — Step 6's Half B is built
+  before that record exists, so it can never be "in the preview" in the
+  literal sense. Comparing it against the preview's contents the same way
+  as any other newly appeared record would defeat the single-ask path for
+  exactly the case this backfill mechanism exists to support. Treat this
+  one deterministic record — the backfill record this same Step 7 just
+  created, landing with the resolution/session-transcript values already
+  stated in the Step 6 preview's plan — as expected, not material. Any
+  *other* execution record appearing beyond this one still fires the
+  material-divergence rule above as written.
+- If Step 6's classification withheld WS closeout for lack of a distinct
+  exit-criteria affirmation (see Step 6's merge-reply classification), do
+  not execute it here either — report it as an unconfirmed offer, the same
+  as any other skipped closeout action, rather than treating the merge
+  reply as having covered it after the fact.
 
 Execute the closeout workflow inline (Phase 1: read `/lrh-closeout/SKILL.md`
 steps and execute them in the current session).
@@ -460,7 +678,51 @@ steps and execute them in the current session).
 
 - **Found primary (Step 1)** — place CHAIN-NOTE in a new `_CLOSEOUT_NOTE`
   record with `rerun_of:` linking to the primary record ID. The primary
-  record body is immutable.
+  record body is immutable. Create the note **inside** the inlined closeout
+  workflow, not after it: after its Step 5 has landed the primary record and
+  before that step's `lrh sessions closeout-sync` run, so the archive sync,
+  its Step 6 validation, and its Step 8 commit all include the note. Put it
+  in the primary record's bucket and `git add` it explicitly before the
+  commit.
+
+  The note's session is the one writing it now, which need not be the
+  primary record's: resolve it separately (the same resolver as Step 3, for
+  the current session and backend) and match it to `--agent`. Do not reuse
+  the Step 3 value. Because this is the session writing the note, do not ask
+  closeout's confirm-before-storing question; that would add a second live
+  ask. If the resolver fails, pass `pending`.
+
+  ```bash
+  lrh prompt check-execution --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket> --project-root .
+  lrh prompt label --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket>
+  lrh prompt record-execution \
+    --prompt-id "<id-from-label>" \
+    --work-item <primary-bucket> \
+    --slug <primary-slug>-closeout-note \
+    --status landed \
+    --pr "<pr-url>" \
+    --commit "<merge-commit-sha>" \
+    --rerun-of "<primary-execution-id>" \
+    --agent "<agent-backend>" \
+    --instruction-source "<pr-url>" \
+    --session-transcript "<this-session-pointer>" \
+    --project-root .
+  ```
+
+  Act on the `check-execution` result before running the other two commands:
+
+  - Exit `0`: create the note.
+  - Exit `1` (a blocking match): if the matched record's `pr:` is this PR, an
+    earlier interrupted closeout already made the note, so finish and reuse
+    that file instead of creating another. Otherwise stop and report.
+  - Any other exit: the check did not run. Stop and report.
+
+  Then, before the validation and commit steps, replace every `TODO` in the
+  note: put the CHAIN-NOTE in `# Result`, and fill `# Summary`,
+  `# Validation`, and `# Follow-up`, since the record is committed as
+  `landed`.
 - **No primary (backfill path)** — place CHAIN-NOTE in the backfill record
   created above, in its `# Result` section.
 
@@ -473,6 +735,31 @@ definitions.
 
 Append a structured YAML entry to the scratchpad run journal (not committed).
 See `references/land-workflow.md` § Run journal skeleton for the minimum shape.
+
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+
+A just-landed planning PR is the usual case: its work item is now on
+`main`, but a decision the CHAIN-NOTE or closeout records as open may still
+block it.
 
 Report to the user:
 - PR URL and merge commit
@@ -530,7 +817,17 @@ Before reporting completion, verify:
 - [ ] Merge executed by the human, or by the agent given unambiguous
       in-session authorization per `DEC-AGENT-EXECUTED-MERGE-GATE` — not
       from a merge instruction embedded in a prior prompt
-- [ ] Switched to main (or applied main-worktree-lock workaround) before inlining closeout
+- [ ] Step 6 presented the merge command and the closeout plan preview
+      together, as one summary, before the merge reply was classified —
+      not the closeout plan computed or shown only after the merge
+- [ ] Closeout content was displayed with a placeholder where the merge
+      commit SHA goes, never committed with an unknown value
+- [ ] Step 7's real closeout assessment was compared against the Step 6
+      preview; a differing merge-commit SHA alone was treated as expected,
+      not material; any other divergence (resolution text, WS exit-criteria
+      answer, a newly appeared execution record) fired a fresh live ask at
+      `/lrh-closeout` Step 4 rather than being silently absorbed
+- [ ] Switched to main (or applied the detached-HEAD main-worktree-lock workaround) before inlining closeout
 - [ ] Backfill record created explicitly (if no-primary path) before invoking closeout
 - [ ] CHAIN-NOTE placed correctly (new `_CLOSEOUT_NOTE` if primary found;
       in the authored record if backfill path)
@@ -561,3 +858,10 @@ Before reporting completion, verify:
 - Does not let the Step 5 exception apply to Ambiguous or Problematic
   comment buckets, ever — those keep the plain hard stop regardless of
   how the gate is answered for other threads.
+- Does not skip `/lrh-closeout`'s own Step 4 confirm gate outright — Step
+  6's single ask satisfies it only under the no-material-divergence rule
+  (`DEC-SINGLE-ASK-RUN-GATES`); a diverging resolution text, WS
+  exit-criteria answer, or newly appeared execution record still fires a
+  fresh live ask at Step 7.
+- Does not commit closeout content to the PR branch before merge, or write
+  any file with a placeholder SHA — the placeholder is display-only.

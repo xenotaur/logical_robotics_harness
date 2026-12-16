@@ -1,5 +1,5 @@
 ---
-resolution: Implemented and merged in PR #526 (commit e72089b72b8a7c68d4314722ea683a1c6389e717).
+resolution: 'Implemented and merged in PR #526 (commit e72089b72b8a7c68d4314722ea683a1c6389e717).'
 blocked_reason: null
 blocked: false
 id: WI-ANTIGRAVITY-CONVERSATION-EXPORT-API
@@ -24,7 +24,7 @@ expected_actions:
   - run_tests
 forbidden_actions: []
 acceptance:
-  - Generalized ConversationExportManifest for source_tool: antigravity
+  - 'Generalized ConversationExportManifest for source_tool: antigravity'
   - Implemented convert_antigravity_session in src/lrh/conversations/antigravity_export.py
   - Unit tests in tests/conversations_tests/antigravity_export_test.py
 required_evidence:

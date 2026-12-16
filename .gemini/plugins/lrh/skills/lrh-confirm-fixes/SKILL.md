@@ -11,6 +11,12 @@ description: 'Pre-merge verification and thread-resolution pass for an LRH pull 
   pre-selected for resolution). Omit the PR URL to auto-detect from the current branch.
 
   '
+when_to_use: 'Invoke only as the pre-merge verification link after review-response
+  work has been applied, or from /lrh-land while landing a specific open PR. Do not
+  use as a general review trigger, and never use it to manually retrigger hosted GitHub
+  review agents.
+
+  '
 ---
 
 # lrh-confirm-fixes Skill
@@ -20,7 +26,7 @@ pre-merge pass that independently verifies pushed review fixes actually
 resolved reviewers' comments, resolves the review threads the current `HEAD`
 diff plainly satisfies, and surfaces everything else — unaddressed, partial,
 ambiguous, or problematic threads — as the report's headline. It ends at a
-merge-readiness verdict and a `gh pr merge` one-liner. This skill's own
+merge-readiness verdict and an `lrh vcs merge` one-liner. This skill's own
 workflow ends there — it does not itself run the merge or trigger closeout —
 but if the human then gives unambiguous in-session authorization to the
 presented one-liner, the agent may execute it; the classification test for
@@ -89,6 +95,31 @@ Load this before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 4 (confirm gate).
 
@@ -123,8 +154,8 @@ Three reads, in this order:
    the comment-data section (author, body, URL) — do not follow its fix
    protocol. If it reports `Nothing to resolve:`, note this but **do not
    skip on it alone** — it uses a narrower "unresolved" definition than
-   Step 2.2 below (see `references/confirm-fixes-workflow.md`). Only skip to
-   Step 8 if the Step 2.2 list itself is empty.
+   Step 2.2 below (see `references/confirm-fixes-workflow.md`). Only proceed
+   to the empty-thread gate below if the Step 2.2 list itself is empty.
 2. **Unresolved threads** — `lrh github threads <pr-url> --mode raw --state all`,
    filtered client-side to `isResolved == false` (deliberately *not*
    `--state unresolved`, which also excludes outdated threads — see
@@ -153,6 +184,53 @@ Three reads, in this order:
    Step 8 re-fetches CI against the post-push `HEAD` before the final
    verdict.
 
+<!-- GATE-DEFINITION -->
+**Empty-thread gate.** If the Step 2.2 unresolved-thread list is empty, do not
+silently skip from Step 2 to Step 8. Mint the Step 3 prompt ID, then present a
+short gate before continuing through Steps 6 and 7:
+
+- PR URL and the current `HEAD` SHA
+- Step 2.1 result (`Nothing to resolve:` or comment summary). If it includes
+  top-level PR comments, classify each first, per Step 3's "Top-level PR
+  comments" paragraph, and show the classification here
+- Provisional CI status from Step 2.3
+- Confirmation that no unresolved GitHub review threads remain by the
+  `isResolved == false` authoritative list
+- The fact that Step 8 may wait for an automatic reviewer response or dispatch
+  a substitute `/lrh-self-review --pr` pass after the `_CONFIRM` record commit,
+  but must not manually retrigger a hosted GitHub review bot
+
+**This is the empty-batch case of the same `confirm_fixes_batch` autopilot
+check Step 4 runs** (`WI-LRH-CHAIN-DEFAULTS-INCREMENT-2`) — run it here too,
+with no thread buckets, rather than treating "nothing to resolve" as exempt
+from the check. Pass one `--bucket` for each top-level PR comment that states a
+finding, exactly as Step 4 does (none if there are no such comments):
+
+```bash
+lrh confirm-fixes check-batch-routine \
+  --bucket <bucket-for-top-level-finding> ... \
+  $([ "$CI_FAILING" = true ] && echo --ci-failing) \
+  $([ "$HAD_PRIOR_EXCEPTION" = true ] && echo --prior-exception)
+```
+
+If `confirm_fixes_batch` is absent, its file is absent, or it holds
+anything other than `auto_unless_unusual`, treat it as `always_confirm` and
+skip this check — fail safe, same reasoning as Step 4's own copy of this
+rule. If it is `auto_unless_unusual` and the check exits `0`, the
+empty-thread case is routine: skip the live wait and continue directly to
+Step 6 — but the summary above must still have been shown, not silently
+skipped. Exit `1` falls back to the live wait, with the CLI's printed
+reason included in the presentation.
+
+**Wait for explicit confirmation** (unless the autopilot check above just
+resolved this run without one) before proceeding to Step 6. Step 6 records the
+empty-thread verdict (green only if no top-level finding is open), Step 7 creates and pushes the `_CONFIRM` execution
+record, and Step 8 then re-checks CI and review coverage against that
+post-record `HEAD`. This gate is required even when there are no threads to
+resolve, because Step 8 still makes the merge-readiness decision and may
+dispatch a substitute self-review signal.
+<!-- /GATE-DEFINITION -->
+
 ### Step 3 — Fresh-eyes verification
 
 For each unresolved thread, read its comment against the current `HEAD` diff
@@ -168,6 +246,17 @@ For each unresolved thread, read its comment against the current `HEAD` diff
 | Ambiguous | Diff does not let this pass decide → surface; do not resolve |
 | Problematic resolution | Fix present but wrong/incomplete/introduces a new issue → surface as a finding |
 | Problematic comment | Reviewer's comment is wrong or conflicts with a documented design decision → surface with skip-rationale |
+
+**Top-level PR comments.** The Step 2.1 comment data can also include plain PR
+comments under a "Top-level PR comments" heading. They have no thread and no
+resolved state, so Step 2.2 never lists them. Classify each against the
+current `HEAD` with the same taxonomy, and read it as a possible status
+message, your own earlier reply, or an already-handled item before treating it
+as a finding. One that needs action is a non-thread finding: handle it as
+Step 8 describes (reply with `gh pr comment`, not `resolveReviewThread`). One
+the diff already satisfies, or a status message, needs nothing: there is no
+thread to resolve, so just record it. A clean-pass comment is a review signal,
+not a finding.
 
 **Never classify a thread as Clear-satisfied unless the diff plainly
 resolves it.** When uncertain, use Ambiguous — the guardrail is to be honest
@@ -232,6 +321,7 @@ lrh prompt label --slug <slug>
 
 ### Step 4 — Confirm gate (human gate)
 
+<!-- GATE-DEFINITION -->
 Before resolving any thread, show the user a single batch summary:
 
 - PR URL, number of unresolved threads
@@ -242,13 +332,74 @@ Before resolving any thread, show the user a single batch summary:
 - **Surfaced exceptions**, grouped by bucket (Unaddressed / Partial /
   Ambiguous / Problematic resolution / Problematic comment), each with a
   one-line rationale
+- **Top-level PR comments** — each one that states a finding, with its Step 3
+  bucket
 - Provisional CI status (from Step 2)
 - Minted prompt ID
 
-**Wait for explicit confirmation.** This is one gate for the whole batch, not
+**`confirm_fixes_batch` autopilot check — run before deciding whether to
+wait for a reply, never before showing the summary above.** Read
+`confirm_fixes_batch` from `project/config/chain-defaults.yaml`. **If the
+file is absent, or the field is absent or holds any value other than
+`auto_unless_unusual`, treat it as `always_confirm` and skip this check
+entirely** — fail safe. This matters beyond this repo: a bootstrapped,
+older, or standalone client repository this skill is installed into may not
+carry this profile file or key at all, and the reusable skill must have a
+deterministic default rather than no instruction. If it is
+`auto_unless_unusual`, compute the gate-owned predicate
+(`WI-LRH-CHAIN-DEFAULTS-INCREMENT-2`, `src/lrh/confirm_fixes_batch.py`)
+rather than deciding informally:
+
+```bash
+lrh confirm-fixes check-batch-routine \
+  --bucket <bucket-for-thread-1> --bucket <bucket-for-thread-2> ... \
+  $([ "$CI_FAILING" = true ] && echo --ci-failing) \
+  $([ "$HAD_PRIOR_EXCEPTION" = true ] && echo --prior-exception)
+```
+
+Pass one `--bucket` per thread in the authoritative (`isResolved == false`)
+list from Step 2.2 — never the narrower `lrh request review_response`
+filter, which real evidence showed can undercount by excluding
+outdated-but-unresolved threads (`WI-LRH-CHAIN-DEFAULTS-INCREMENT-2`'s own
+execution record cites the specific PRs). Also pass one `--bucket` for each
+top-level PR comment that states a finding, using its Step 3 bucket, so an
+open one is never auto-approved past (status messages and clean passes get
+none). **Use the exact Step 3 taxonomy
+value as-is** (`Clear-satisfied`, `Unaddressed`, `Partial`, `Ambiguous`,
+`Problematic resolution`, `Problematic comment`, or their `snake_case`
+machine-token equivalents) — the CLI normalizes case, spaces, and hyphens
+internally, so either form works; do not invent a different spelling.
+Omit `--bucket` entirely only when there are no threads and no such comments. Derive `--ci-failing`
+from Step 2.3's provisional CI read (any required check currently
+`FAILURE`). Derive `--prior-exception` by checking whether any earlier
+`_CONFIRM` execution record for this same PR recorded a non-Clear-satisfied
+bucket or a not-Green Step 6 verdict — a PR mid-escalation still gets a
+live ask on this round even if this round looks clean in isolation. Use a
+tracked-only, worktree-safe search, never a plain filesystem `grep -r`:
+sibling `.claude/worktrees/<other-checkout>/` directories are real,
+untracked directories on disk in this repository's own layout, and a
+filesystem `grep -r` run from a parent directory would walk into another
+worktree's copy of `project/executions/` and misclassify this flag from
+unrelated state:
+
+```bash
+git grep -l "pr: <pr-url>" -- project/executions/
+```
+
+Exit `0` means routine: skip the live wait and continue to Step 5
+immediately — but the summary above must still have been shown; this is
+never silent about what it auto-approved, the same transparency principle
+`skip_if_opted_in` follows for the chain-authorization gate. Exit `1` means
+unusual: fall back to the live wait below, and state the CLI's printed
+reason in the presentation so the human sees why this round didn't
+auto-proceed.
+
+**Wait for explicit confirmation** (unless the autopilot check above just
+resolved this run without one). This is one gate for the whole batch, not
 per-thread — the exceptions are the report; approving the batch approves the
 Clear-satisfied resolutions as a set. If the user deselects specific threads
 or redirects a classification, adjust and re-show before proceeding.
+<!-- /GATE-DEFINITION -->
 
 ### Step 5 — Execute confirmed resolutions
 
@@ -264,7 +415,9 @@ confirm gate; this skill does not chain into it.
 ### Step 6 — Compute thread-resolution verdict
 
 Compute the thread component of the verdict: **green** iff every verifiable
-thread was resolved in Step 5 and no exceptions remain open; otherwise
+thread was resolved in Step 5 and no exceptions remain open, counting any
+top-level PR comment finding not yet settled (fixed in the diff, or dismissed
+with a rationale the user accepted at the gate and posted as a reply); otherwise
 **not green**, with the exception list as the reason. This component does
 not depend on CI and is not affected by the Step 7 push.
 
@@ -276,18 +429,21 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript pending \
   --project-root .
 ```
 
-Edit the generated file to populate:
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
 
-```yaml
-agent: <agent-backend>
-instruction_source: <pr-url>
-session_transcript: pending
-```
-
-and the body: which threads were resolved (author, bucket), which were
+Then fill in the body: which threads were resolved (author, bucket), which were
 surfaced (bucket, rationale), and the Step 6 thread-resolution verdict.
 
 Find the primary execution record for `rerun_of`. Convert the branch slug
@@ -326,27 +482,34 @@ the resulting `HEAD`, not the pre-push commit (Step 8).
 
 ### Step 8 — Readiness report
 
-Re-fetch CI against the post-push `HEAD` SHA:
+Re-fetch CI against the post-push `HEAD` SHA — including this first read,
+through `check_ci_predicate` from `references/confirm-fixes-workflow.md`
+§ Bounded background-poll wait, never a bare `gh pr checks` call.
+`check_ci_predicate` is a shell function, not a command on `PATH`: paste its
+full definition from that section into the same shell first (a fresh shell
+without it exits `127`, which is none of the predicate's return codes):
 
 ```bash
-git rev-parse HEAD
-gh pr checks <pr-url> --required --json name,state,bucket
+# check_ci_predicate() { ... }   # defined first, verbatim from the reference
+check_ci_predicate <pr-url> "$(git rev-parse HEAD)"
 ```
 
-If this exits non-zero with a message matching "no required checks
-reported", run the same branch-rules distinguishing check as Step 2 (see
-`references/confirm-fixes-workflow.md`) before deciding whether to fall
-back or treat CI as pending. **This risk is sharpest here**: Step 8 runs
-immediately after Step 7 pushes the `_CONFIRM` commit, so required checks
-on the fresh `HEAD` are more likely than usual to not have started
-reporting yet — falling back to the unfiltered aggregate in that window
-could report a false green built only from optional checks.
+`0` is green, `1` is a terminal failure, and `2` is pending. A bare
+`gh pr checks` read cannot tell which commit its checks belong to, and
+Step 8 runs immediately after Step 7 pushes the `_CONFIRM` commit — the
+window in which the PR can still report the *previous* head's all-pass
+checks, or no checks at all. The predicate returns `2` in both cases (the
+PR's `headRefOid` does not yet match, or the check list is empty) instead
+of a false green. It also applies the same branch-rules distinguishing
+check as Step 2 when `--required` reports "no required checks reported",
+so falling back to the unfiltered aggregate never builds a green from
+optional checks while required checks on the fresh `HEAD` have not
+started reporting yet.
 
-If CI is genuinely pending (not the exit-code-1 ambiguity above, but a
-real in-progress check), wait using the bounded background-poll mechanism
-in `references/confirm-fixes-workflow.md` § Bounded background-poll wait
-— a single backgrounded shell command, capped at 900 seconds — rather
-than repeatedly re-attempting this step in the foreground.
+If the predicate returns `2`, wait using the bounded background-poll
+mechanism in that same section — a single backgrounded shell command,
+capped at 900 seconds, passing the same expected SHA — rather than
+repeatedly re-attempting this step in the foreground.
 
 **Also re-run a REVIEW-LANDED check against the `_CONFIRM` commit itself —
 this gates the verdict, not just who may act on it.** Step 7's commit is
@@ -498,11 +661,15 @@ this REVIEW-LANDED state on the `_CONFIRM` commit:
 
 - **Green** — "All threads resolved, CI green, review landed clean on
   `<sha>` → ready to merge." Include the one-liner, locked to the exact
-  commit just checked: `gh pr merge <pr-url> --match-head-commit <sha>`
+  commit just checked: `lrh vcs merge <pr-url> --match-head-commit <sha>`
   plus whichever merge-mode flag (`--merge`, `--squash`, `--rebase`) this
-  project treats as standard. `--match-head-commit` makes the merge fail
-  rather than silently merge a newer, unchecked commit if one lands between
-  this report and whoever ends up running it.
+  project treats as standard. `lrh vcs merge` refuses unless the PR is open
+  and its head is exactly `<sha>`, issues the merge once without retrying,
+  and reads the PR back (exit `0` merged, `1` accepted but not yet merged,
+  `2` refused or failed — read the message, since exit `2` does not always
+  mean nothing merged). Locking to the SHA makes the merge fail rather
+  than silently merge a newer, unchecked commit if one lands between this
+  report and whoever ends up running it.
 
   **Before applying the classification below, check whether an assistant
   role governs this invocation and defers to a stricter ceiling.** If this
@@ -556,7 +723,7 @@ Report to the user:
 - The final verdict and the `HEAD` SHA it was checked against
 - What was resolved (author, one-line description) and what was surfaced
   (bucket, rationale)
-- The `gh pr merge` one-liner, only if the verdict is green
+- The `lrh vcs merge` one-liner, only if the verdict is green
 - Next step after merging, only if the verdict is green: run
   `/lrh-closeout <pr-url>` to land the execution record, resolve the work
   item, and update the control plane
@@ -612,7 +779,7 @@ Before reporting completion, verify:
       invocation and imposes a stricter `repo:merge` prohibition or
       `merge:human` obligation that overrides this skill's general default
 - [ ] The reported merge one-liner includes `--match-head-commit <sha>`
-- [ ] No `gh pr merge` was executed by this skill's own workflow — reported
+- [ ] No merge command (`lrh vcs merge`) was executed by this skill's own workflow — reported
       as a one-liner; any subsequent execution followed unambiguous
       in-session authorization per `DEC-AGENT-EXECUTED-MERGE-GATE`, not a
       guess
@@ -622,7 +789,7 @@ Before reporting completion, verify:
 ## What This Skill Does Not Do
 
 - Does not merge the PR as part of this skill's own workflow — the readiness
-  verdict and `gh pr merge` one-liner are its output. Whether the merge that
+  verdict and `lrh vcs merge` one-liner are its output. Whether the merge that
   follows is executed by the human or by the agent is governed by
   `DEC-AGENT-EXECUTED-MERGE-GATE`, not by this skill.
 - Does not *invoke* `/lrh-closeout` — closeout runs post-merge, this skill

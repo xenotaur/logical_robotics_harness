@@ -141,7 +141,11 @@ class SkillSource:
         for item in self.root.iterdir():
             if _is_symlink_node(item):
                 raise SkillSourceError(f"skill source contains symlinked entry: {item}")
-            if item.is_dir() and not item.name.startswith("_"):
+            # `_`-prefixed directories are shared support files, and
+            # dot-prefixed ones (.git, .vscode, .pytest_cache, ...) are tool
+            # metadata; neither is a skill. Symlinks are refused above, before
+            # this filter, so a hidden symlink still raises.
+            if item.is_dir() and not item.name.startswith(("_", ".")):
                 result.append(item.name)
         return sorted(result)
 
@@ -925,7 +929,10 @@ def install_skills(
 
     for name in _skill_names(skill_source):
         dest = target_dir / name
-        if not dest.exists():
+        # exists() follows symlinks, so a dangling symlinked skill root would
+        # look missing and be silently replaced; treat any symlink as present
+        # so it is protected as a local modification (as plugin.json is).
+        if not dest.exists() and not dest.is_symlink():
             if not dry_run:
                 target_dir.mkdir(parents=True, exist_ok=True)
                 _copy_skill_from_source(name, target_dir, skill_source, skill_target)
@@ -1023,7 +1030,7 @@ def inspect_skills(
             continue
 
         dest = target_dir / name
-        if not dest.exists():
+        if not dest.exists() and not dest.is_symlink():
             status = SkillInspectionStatus.MISSING
         elif _skill_differs_from_rendered(dest, source_files):
             status = SkillInspectionStatus.MODIFIED
@@ -1107,17 +1114,48 @@ def _compatibility_issues(
                 )
             )
         else:
-            policy = metadata.get("policy")
-            if policy is not None and not isinstance(policy, dict):
-                issues.append(
-                    SkillCheckIssue(
-                        skill_name=skill_name,
-                        code="invalid_codex_metadata",
-                        message="policy in agents/openai.yaml must be a mapping",
-                    )
-                )
+            issues.extend(_codex_policy_issues(skill_name, metadata))
 
     return issues
+
+
+def _codex_policy_issues(
+    skill_name: str, metadata: dict[str, Any]
+) -> list[SkillCheckIssue]:
+    """Report the malformed invocation-policy values export rejects.
+
+    Mirrors `lrh skills export --target chatgpt`: a present `policy` must be a
+    mapping (a blank one is not "no policy"), and a present
+    `policy.allow_implicit_invocation` must be true or false.
+    """
+    if "policy" not in metadata:
+        return []
+    policy = metadata["policy"]
+    if not isinstance(policy, dict):
+        return [
+            SkillCheckIssue(
+                skill_name=skill_name,
+                code="invalid_codex_metadata",
+                message=(
+                    "policy in agents/openai.yaml must be a mapping; remove the"
+                    " key to declare no policy"
+                ),
+            )
+        ]
+    if "allow_implicit_invocation" in policy and not isinstance(
+        policy["allow_implicit_invocation"], bool
+    ):
+        return [
+            SkillCheckIssue(
+                skill_name=skill_name,
+                code="invalid_codex_metadata",
+                message=(
+                    "policy.allow_implicit_invocation in agents/openai.yaml must"
+                    " be true or false; remove the key to declare no policy"
+                ),
+            )
+        ]
+    return []
 
 
 def inspection_report_has_failures(report: SkillInspectionReport) -> bool:

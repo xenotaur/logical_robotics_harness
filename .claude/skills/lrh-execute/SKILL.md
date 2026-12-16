@@ -8,7 +8,11 @@ description: >
   and close it out. Use when the user wants to go from "implement this
   work item" to "it's merged" in one traceable session, without manually
   chaining /lrh-implement and /lrh-land themselves.
-disable-model-invocation: true
+when_to_use: >
+  Invoke only when the user explicitly asks to execute a specific WI-ID or
+  WS-ID end-to-end through implementation, PR review, merge gate, and closeout.
+  The chain-authorization gate must still run before any implementation,
+  branch, PR, merge, or closeout action.
 argument-hint: "[WI-ID or WS-ID]"
 ---
 
@@ -59,6 +63,13 @@ Load before running any step:
    whatever the selected agent skills directory resolves it to.
 2. **`/lrh-land/SKILL.md`** and its `references/land-workflow.md` —
    inlined at Step 4, resolved the same way.
+3. **`references/creation-pr-check.md`** — the Step 1 prerequisite
+   lifecycle check this skill runs ahead of readiness: full rationale, the
+   availability gate on `origin/main`, the verified open-PR lookup, the
+   structured stop report (Immediate next action / Why / After that) with
+   worked examples, the hard-stop vs. skip-and-continue distinction between
+   the `WI-ID` and `WS-ID` branches, and the Step 1 journal handoff. Read
+   before Step 1.
 
 The WS-ID → ready-WI selection rule (Step 1) and the run journal shape
 (Step 5) are quoted in full inline below, not loaded from
@@ -70,6 +81,31 @@ for provenance only, not as a required preload.
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 2 (chain authorization
 gate) — it must precede Step 3's implementation work. Step 1 deliberately
@@ -78,6 +114,21 @@ later, so Step 2 can approve one complete run plan instead of a vague chain
 followed by a second, restated plan gate.
 
 ### Step 1 — Resolve the target work item
+
+**Fetch once, before either branch below.** Both the `WI-ID` and `WS-ID`
+cases run a prerequisite lifecycle check (`WI-EXECUTE-EARLY-CREATION-PR-CHECK`,
+extended by `WI-EXECUTE-OPEN-PREREQ-PR-STOP`) against the local
+`origin/main` ref via `git ls-tree` / `git show`, which is only as fresh as
+the last fetch. Refresh it once here so neither branch reads a stale ref.
+A successful fetch is a **point-in-time snapshot**, not a guarantee:
+`origin/main` can move afterward (a WI can be resolved or reopened between the
+fetch and the merge), and the gate reads mutable lifecycle status, so a
+snapshot can be wrong in either direction. **If the fetch fails, stop and
+report that as a blocker** — never continue on a stale ref:
+
+```bash
+git fetch -q origin main
+```
 
 **Given `WI-ID`:** enforce `depends_on` — read the work item's
 frontmatter. Each entry is a bare `WI-*` ID with no embedded status;
@@ -90,8 +141,94 @@ find project/work_items/ -name "<dependency-WI-ID>.md"
 
 Every entry must have `status: resolved`. If any entry is not resolved
 (or its file can't be found at all — report that distinctly, not as
-"not resolved"), stop and report which one, and do not proceed to Step 2.
-Also run the readiness check here, before the chain is authorized:
+"not resolved"), stop and report which one, and do not proceed to Step 2;
+record the stop in Step 5 (Step 1 stop variant, `stop_reason:
+depends_on_unresolved`) before reporting.
+
+**Prerequisite lifecycle check** (`WI-EXECUTE-EARLY-CREATION-PR-CHECK`,
+`WI-EXECUTE-OPEN-PREREQ-PR-STOP`): before running the readiness check
+below, verify the target `WI-ID` is **available on `origin/main`** — its
+file is present there with `status: proposed`. The local working tree is
+not evidence: a session still checked out on the branch that created or
+reopened the WI would otherwise report a clean `prompt_ready: yes` for a WI
+that is absent from `main`, or `resolved` there (see
+`references/creation-pr-check.md` for the full rationale and algorithm; the
+fetch that keeps `origin/main` current already ran once, above, before this
+branch split):
+
+```bash
+path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
+  | grep -x "project/work_items/[a-z]*/<WI-ID>.md" || true)
+status=$([ -n "$path" ] && git show "origin/main:./$path" \
+  | awk 'NR>1 && /^---$/ {exit} /^status:/ {print $2; exit}' | tr -d "'\"")
+```
+
+If `$path` is empty (absent) or `$status` is anything other than
+`proposed`, the WI is **unavailable: stop** — do not run the readiness
+check, mint a prompt ID, or proceed to Step 1.5. This is a hard,
+unconditional gate regardless of whether a blocking PR can be identified.
+Then look up the blocking PR as the reference doc specifies: enumerate
+**all** open PRs targeting `main` (an explicit high `--limit` or
+pagination, never the default of 30), match the WI's exact file path, and
+name a PR only if its **head version of the WI sets `status: proposed`**.
+Report with the structured stop report from the reference doc —
+**Immediate next action** (`/lrh-land <pr-url>` for exactly one qualifying
+PR; otherwise "identify and land the prerequisite PR for `<WI-ID>`" and
+name no PR), **Why**, **After that** — and record the stop in Step 5
+(Step 1 stop variant) before reporting. The later `/lrh-execute <WI-ID>`
+appears only in **After that**, as inline prose that is not yet actionable.
+
+**Blocked check** (`WI-EXECUTE-BLOCKED-WI-STOP`): for an available WI, read
+`blocked` and `blocked_reason` from the same `origin/main` version, not the
+working tree. The snippet is self-contained (it recomputes `path`, since
+shell state may not survive between commands) and fails safe:
+
+```bash
+path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
+  | grep -x "project/work_items/[a-z]*/<WI-ID>.md" || true)
+fm=$([ -n "$path" ] && git show "origin/main:./$path" \
+  | awk 'NR==1 {if ($0 != "---") exit; next}
+         /^---$/ {printf "%s", buf; exit}
+         {buf = buf $0 "\n"}')
+blocked=$(printf '%s\n' "$fm" | awk '/^blocked:/ {
+  sub(/^blocked:[ \t]*/, ""); sub(/[ \t]+#.*$/, ""); sub(/[ \t]+$/, "");
+  print; exit}')
+reason=$(printf '%s\n' "$fm" \
+  | awk '/^blocked_reason:/ {sub(/^blocked_reason:[ ]*/, ""); print; exit}' \
+  | sed -e "s/^[\"']//" -e "s/[\"']\$//")
+case "$blocked" in
+  true|True|TRUE|yes|Yes|YES|on|On|ON) verdict=blocked ;;
+  false|False|FALSE|no|No|NO|off|Off|OFF) verdict=unblocked ;;
+  *) verdict=unknown ;;
+esac
+printf 'verdict=%s reason=%s\n' "$verdict" "$reason"
+```
+
+Proceed only on `verdict=unblocked`. On `verdict=unknown` (no file; no
+frontmatter, meaning the file does not open with `---` or never closes it;
+or a `blocked` value that is not a bare YAML boolean, such as the quoted
+string `"false"` or `false pending review`) stop and report
+that the flag could not be read; never treat it as unblocked. On
+`verdict=blocked`, the WI is **blocked: stop** — do not run the
+readiness check, mint a prompt ID, or proceed to Step 1.5. A blocked WI
+waits on what its `blocked_reason` names (an open decision, a prerequisite
+that is not a work item). Do not carry it into the Step 2 gate as a
+warning: that gate is one more approval click, which is how blocked work
+gets started. (If `reason` is empty, `|`, `>` or another block-scalar
+marker, or a quoted value that spans lines, read the whole `blocked_reason`
+from the frontmatter rather than the first line.) Report with
+the blocked stop form from the reference doc — **Immediate next action**
+(settle what `blocked_reason` names, then update the WI's blocker as
+`lrh-work-item/references/work-item-schema.md` § Several blockers, and
+clearing them says),
+**Why** (the WI is blocked, quoting `blocked_reason`), **After that**
+(re-run `/lrh-execute <WI-ID>`, not actionable yet) — and record the stop
+in Step 5 (Step 1 stop variant, `stop_reason: work_item_blocked`,
+`blocking_prs: []`) before reporting. Do not settle the decision or clear
+the flag yourself to get past the stop.
+
+Only for an available, unblocked WI, run the readiness check, before the
+chain is authorized:
 
 ```bash
 lrh work-items readiness <WI-ID> --format md
@@ -121,6 +258,41 @@ order** — do not evaluate WIs from any other workstream, and do not
 guess an ordering the workstream file doesn't state. For each candidate,
 in order:
 
+**Prerequisite lifecycle check first, before readiness** — same reason as
+the `WI-ID` case above: `lrh work-items readiness` reads whatever file is in
+the local working tree, so running it before this check would still
+produce the exact false-confidence result this check exists to close, just
+one candidate later than the direct-`WI-ID` case. Compute the candidate's
+state on `origin/main` exactly as in the `WI-ID` case:
+
+```bash
+path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
+  | grep -x "project/work_items/[a-z]*/<candidate-WI-ID>.md" || true)
+status=$([ -n "$path" ] && git show "origin/main:./$path" \
+  | awk 'NR>1 && /^---$/ {exit} /^status:/ {print $2; exit}' | tr -d "'\"")
+```
+
+If `$path` is empty or `$status` is not `proposed`, this candidate is
+**ineligible, not a run-aborting hard stop** — unlike the direct `WI-ID`
+case, skip it and continue to the next candidate in list order, the same
+as a candidate that fails `depends_on` or readiness today (see
+`references/creation-pr-check.md`). Only record the candidate and why it was
+skipped — do **not** run the open-PR lookup per candidate: a workstream's
+list is mostly already-`resolved` WIs, and enumerating every open PR for
+each would be slow and noisy. The lookup runs lazily, once, after the whole
+list is evaluated and only if no ready WI exists (see below). Do not run
+readiness for a candidate that fails this check.
+
+**Blocked candidates are ineligible too.** For a candidate that passes the
+availability check, run the `WI-ID` case's blocked-check snippet with
+`<WI-ID>` replaced by the candidate's ID. On `verdict=blocked` skip it and
+continue in list order, recording the candidate and its `blocked_reason`;
+on `verdict=unknown` skip it and record that its flag could not be read. Do
+not run readiness for either, and never run the open-PR lookup for them (no
+PR can settle an open decision).
+
+Only for a candidate that passes both checks, run readiness:
+
 ```bash
 lrh work-items readiness <candidate-WI-ID> --format md
 ```
@@ -141,7 +313,24 @@ matching the rule's own wording; an unfiltered `^status:` grep would
 wrongly disqualify on any prior record regardless of its value). Take
 the **first** candidate in `work_items:` order that satisfies all of the
 above. **Stop and report if no ready WI exists — do not propose creating
-one.** Creation actions ("create a work item," "create a workstream,"
+one.** Then run the verified open-PR lookup **once**, only for the candidates
+**skipped by the availability check** (absent from, or not `proposed` on,
+`origin/main`) — never for a candidate that is already `proposed` there but
+failed `depends_on`, readiness, or the execution-record check, because
+landing an unrelated PR cannot make that candidate ready. One exhaustive
+enumeration matches every availability-skipped candidate's exact path; the
+head-version `status: proposed` rules are the same as the `WI-ID` case. If
+any availability-skipped candidate has exactly one qualifying blocking PR,
+use the structured stop report from the reference doc for the `WS-ID` case
+(Immediate next action: `/lrh-land` for the first such candidate in list
+order; Why: every availability-skipped candidate that has a qualifying PR,
+naming it, plus one count line for all the other skipped candidates; After
+that: re-run `/lrh-execute <WS-ID>`, not yet actionable). In every
+no-ready-WI report, list each blocked candidate by name with its
+`blocked_reason` (in **Why** when the report uses the three-part form, and
+never folded into the count line for other skipped candidates). Record the stop
+in Step 5 (Step 1 stop variant, `wi: null` since no WI resolved,
+`stop_reason: no_ready_wi`) before reporting. Creation actions ("create a work item," "create a workstream,"
 "create a proposal") belong to `/lrh-next`, not this skill; proposing
 them here would blur the verb "execute" into something it isn't.
 
@@ -168,12 +357,48 @@ state and run stop checks; they do not edit files or create a branch.
    - readiness warnings, prior-art warnings, or dependency warnings.
 4. Mint the prompt ID and run idempotence:
 
+   **Before minting, check for an existing record by stable slug** — the
+   same pre-mint check `/lrh-work-item` Step 4 documents. `lrh prompt
+   label` always mints a fresh, uniquely-timestamped prompt ID, so a
+   post-mint `check-execution --prompt-id` check on it can never find a
+   prior record — no prior record was ever recorded under an ID that
+   didn't exist until this call created it. Use the slug-based mode
+   first:
+
+   ```bash
+   lrh prompt check-execution --slug <slug> --work-item <WI-ID> --project-root .
+   ```
+
+   Interpret the exit code: `1` (a `landed`/`in_progress`/unresolved-status
+   match, or unresolved recency) — stop here, go to the global **Step 5 —
+   Run journal** below (not this numbered sub-list's own item "5"), and
+   record a `stopped` journal entry, unless the user explicitly asks for a
+   rerun; `0` with a `failed`/`reverted`/`superseded` match — summarize and
+   continue, keeping the matched `execution_id` for the `--rerun-of` wiring
+   below; `0` with no match — proceed; `3` (the check itself failed) —
+   stop and report, this is not the same as "no prior record"; `2`
+   (malformed input) — stop and report, a usage error.
+
+   **Carry a matched `execution_id` into `--rerun-of` when Step 3 reaches
+   `/lrh-implement`'s inlined `record-execution` call.**
+   `/lrh-implement`'s own documented Step 9 invocation passes `--pr` but
+   not `--rerun-of`. The `record-execution` CLI does accept the flag, so
+   this is the one flag `/lrh-execute` adds to that call. If this check
+   matched a `failed`/`reverted`/`superseded` record (the rerun case), pass
+   `--rerun-of <matched-execution_id>` explicitly when Step 3 reaches that
+   call.
+   If the user authorizes a rerun of a blocking (`1`-exit) match instead,
+   the same applies: carry that match's `execution_id` through to Step 3's
+   `--rerun-of` override.
+
+   Then mint the prompt ID and run the existing post-mint check:
+
    ```bash
    lrh prompt label --slug <slug> --work-item <WI-ID>
    lrh prompt check-execution --prompt-id "<id>" --project-root .
    ```
 
-   If the idempotence check reports a `landed` or `in_progress` record, stop
+   If this second check reports a `landed` or `in_progress` record, stop
    here; then go to Step 5 and record a `stopped` journal entry.
 5. Derive the branch name using `/lrh-implement`'s convention:
    `<github-login>/<type>/<slug>`.
@@ -213,6 +438,7 @@ material.
 
 ### Step 2 — Chain authorization gate
 
+<!-- GATE-DEFINITION -->
 Per `DEC-DELIBERATE-CHAIN-INITIATION`, this gate must be reached before
 any automated link runs — before `/lrh-implement` in Step 3, not deferred
 to `/lrh-land`'s own later gate in Step 4 (by the time that gate is
@@ -251,11 +477,14 @@ path below otherwise.
 Elicit from the user (or, under a validated `skip_if_opted_in` skip, display
 without asking):
 1. **Completion condition** — what "done" means for this whole run
-   (pre-filled from the stored profile, or "PR merged and work item
-   resolved" on first encounter).
+   (pre-filled from the stored profile, or the steelmanned default — "PR
+   merged, its execution records landed, and any linked work item
+   resolved." — on first encounter).
 2. **Stop-work condition** — what forces a halt-and-report (pre-filled
-   from the stored profile, or "any failing test, unexpected reviewer
-   finding, or CI failure that isn't a quick fix" on first encounter).
+   from the stored profile, or the steelmanned default — "Any failing CI
+   check, a reviewer finding that isn't Clear-satisfied on
+   re-verification, or an ambiguous/refused merge-authorization reply."
+   — on first encounter).
 
 Wait for explicit approval of both conditions, unless the skip path above
 applied. Do not proceed past this step without either the user confirming
@@ -274,6 +503,7 @@ gate, for the landing portion specifically, still fires when reached. When
 conditions may be satisfied by re-confirming the conditions already
 established here, if the human agrees they still apply, rather than
 re-eliciting them from scratch.
+<!-- /GATE-DEFINITION -->
 
 ### Step 3 — Implement (inline `/lrh-implement`)
 
@@ -286,19 +516,25 @@ divergence-only rule. If there is no material divergence, proceed to Step 5
 without a second human ask; if there is material divergence, stop at the Step 4
 gate and ask with a structured diff.
 
-**Populate the execution record's `pr:` field before proceeding to Step
-4.** `/lrh-implement`'s own Step 9 does not do this — its
-`record-execution` call and its "immediately edit" instruction populate
-`agent`, `instruction_source`, and `session_transcript`, but not `pr:`,
-even though the PR already exists by then (Step 8 ran first). Pass it
-directly: `lrh prompt record-execution ... --pr <pr-url-from-step-8>`.
-Without this, `/lrh-land`'s Step 1 primary-record search (which matches
-on `pr: <pr-url>`) finds nothing, falls back to an `AD_HOC` backfill, and
-closeout's matrix does not resolve a WI for `AD_HOC` — the target `WI-ID`
-would stay `proposed` even after the PR merges, silently defeating this
-skill's own advertised end-to-end guarantee. (This is a gap in
-`/lrh-implement/SKILL.md` itself, not unique to inlining it here — see
-`project/design/backlog.md` for the broader fix.)
+**Confirm the execution record's `pr:` field is populated before
+proceeding to Step 4.** `/lrh-implement`'s own Step 9 passes
+`--pr <pr-url-from-step-8>` to `record-execution`, and backfills `pr:` and
+`rerun_of:` on its Step 7.5 diff-mode `_SELFREVIEW` record when one exists,
+so this should already hold. Check it anyway. If `pr:` is empty, set it to
+the Step 8 PR URL on the record, then commit and push the corrected record
+to the open PR before Step 4. Step 9 has already pushed, so an uncommitted
+fix would sit outside the PR head and leave `/lrh-land` a dirty worktree.
+`/lrh-land`'s Step 1 primary-record search matches on `pr: <pr-url>`. A
+primary record without it is invisible to that search. `/lrh-land` would
+fall back to an `AD_HOC` backfill, and closeout's matrix does not resolve a
+WI for `AD_HOC`, so the target `WI-ID` would stay `proposed` even after the
+PR merges.
+
+**If Step 1.5 matched a prior `execution_id` for `--rerun-of` (the rerun
+case), add it to that same Step 9 call:** `lrh prompt record-execution ...
+--pr <pr-url-from-step-8> --rerun-of <matched-execution_id-from-step-1.5>`.
+Omit the flag entirely when Step 1.5 found no match — an absent
+`--rerun-of` is the correct value for a first attempt, not a gap to fill.
 
 **If `/lrh-implement`'s own steps stop and report** (e.g. an idempotence
 check finds a prior `landed`/`in_progress` record), do not attempt to
@@ -362,6 +598,36 @@ findings:
   - <gap or observation surfaced during this run>
 ```
 
+For a **Step 1 stop** — an unavailable WI (open prerequisite PR), a blocked
+WI, unresolved `depends_on`, or a `WS-ID` with no ready WI — nothing has been minted yet, no
+chain conditions exist, and a `WS-ID` stop may have no resolved WI at all.
+Use the Step 1 stop variant, which does **not** require a resolved `wi`:
+
+```yaml
+run_id: <datetime-slug>
+node: <WS-ID or WI-ID this run started from>
+authorization_gate_reached: false
+stop_reason: <open_prerequisite_pr | prerequisite_pr_not_identified | work_item_blocked | depends_on_unresolved | no_ready_wi>
+actions:
+  - type: execute_wi
+    wi: <WI-ID, or null for a WS-ID stop with no resolved WI>
+    prompt_id: null
+    pr: null
+    blocking_prs: [<pr-url>, ...]   # empty list when none was verified
+    result: stopped
+    chain_note: null
+findings:
+  - <gap or observation surfaced during this run>
+```
+
+`pr` stays `null` here because no run PR exists; `blocking_prs` records the
+prerequisite PR(s) the stop report named (or `[]` for the no-PR form).
+`prerequisite_pr_not_identified` is the no-PR stop form (zero or multiple
+qualifying PRs, or an inconclusive lookup). `work_item_blocked` is the
+blocked stop form (the WI is `blocked: true` on `origin/main`); its
+`blocking_prs` is always `[]`. A Step 1 stop mints no prompt
+ID, so `prompt_id` is always `null` in this variant.
+
 Only include `completion_condition`, `stop_work_condition`, `pr`, or a
 non-null `chain_note` when the run has actually reached the step that
 produces that value.
@@ -375,6 +641,39 @@ Decision 8, for the run report and CHAIN-NOTE accumulation
 
 ### Step 6 — Report
 
+**A run that stopped in Step 1 reports the Step 1 stop report and nothing
+else prominent.** Lead with `Immediate next action`, then `Why`, then `After
+that`, exactly as `references/creation-pr-check.md` specifies, as plain text
+(not inside a fenced code block). Never present `/lrh-execute <WI-ID>` in a
+standalone code block, as a headline, or under a "next step" label while
+its prerequisite PR is still open or the WI is blocked; it belongs only
+inside `After that`, as inline prose marked not yet actionable. For a
+blocked stop, the Immediate next action is settling what `blocked_reason`
+names; ask the user that decision rather than offering to run the WI.
+
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+
+If the report names the workstream's next candidate, check it the same way.
+
 Report to the user:
 - The resolved `WI-ID` (and, if input was a `WS-ID`, which WI it resolved
   to and why).
@@ -382,6 +681,23 @@ Report to the user:
 - Execution record path and prompt ID (from Step 3).
 - CHAIN-NOTE summary (from Step 4's closeout).
 - Any friction or stops encountered during the run.
+
+---
+
+## Formatting & Log Hygiene
+
+When running commands or quoting logs during execution:
+1. **Pass `--log` to validation scripts**: Run `scripts/test --log` and `scripts/validate --log` to capture raw subprocess output in `tmp/logs/` and prevent agent UI tag floods.
+2. **Inspect failure tracebacks losslessly**: If a test or validation fails, use `view_file` on `tmp/logs/test_<timestamp>.log` or `tmp/logs/validate_<timestamp>.log` to read full failure details.
+3. **Fence tag literals and log excerpts**: Always wrap raw log excerpts and XML/HTML tag references (such as `<SYSTEM_MESSAGE>`) in fenced Markdown code blocks (` ``` `).
+4. **Always quote free-text frontmatter scalar values.** Any frontmatter
+   this skill writes directly (the run journal, or planning-artifact edits
+   made while resolving a `WS-ID` to a target `WI-ID`) must never carry
+   bare prose after `key:` or `- ` — quote it, the same rule
+   `/lrh-implement` and `/lrh-land`'s own inlined steps (Step 3/4 above)
+   already follow when they write frontmatter on this skill's behalf.
+   `lrh validate`'s `FRONTMATTER_LINT_UNSAFE_SCALAR` warning catches this
+   after the fact (`WI-FRONTMATTER-MIGRATION-LINT-GUARD`).
 
 ---
 
@@ -395,6 +711,23 @@ Before reporting completion, verify:
       code; no creation action proposed if none was ready
 - [ ] For a `WI-ID` input (direct or resolved): `depends_on` enforced
       before Step 2
+- [ ] The prerequisite lifecycle check ran before readiness and before any
+      prompt was minted: the WI was present on `origin/main` with `status:
+      proposed`, the open-PR lookup was exhaustive (not the default limit of
+      30), and a PR was named only after its head version was verified to
+      set `status: proposed`
+- [ ] A Step 1 stop used the structured report (Immediate next action / Why
+      / After that), named exactly one PR in the Immediate next action line
+      (or none, in the no-PR form — which never lists PRs, only a count),
+      kept `/lrh-execute <WI-ID>` out of any standalone code block and out
+      of the headline, and was recorded in the run journal's Step 1 stop
+      variant. A `WS-ID` report may additionally name each verified blocker
+      in Why; the one-PR limit applies to the Immediate next action line
+- [ ] A WI that is `blocked: true` on `origin/main` stopped in Step 1 (after
+      the availability check, before readiness and before any prompt was
+      minted) with the blocked stop form, quoting `blocked_reason`, journaled
+      as `work_item_blocked`; under a `WS-ID`, a blocked candidate was
+      skipped and listed with its reason
 - [ ] Chain authorization gate (Step 2) completed before Step 3; both
       completion condition and stop-work condition stated and confirmed
 - [ ] `/lrh-implement`'s own Step 4 plan-confirm gate was satisfied by the

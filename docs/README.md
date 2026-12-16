@@ -29,7 +29,7 @@ Use [Documentation structure](reference/documentation-structure.md) when decidin
 - [Inspect workspace state](how-to/inspect-workspace-state.md) — inspect active meta workspace paths and registered projects.
 - [Use the developer sandbox](how-to/use-the-developer-sandbox.md) — run LRH commands against isolated developer state.
 - [How to run a release](how-to/run-a-release.md) — maintainer release, TestPyPI, PyPI, and tag-push validation guidance.
-- [Use LRH with AI Agent Assistants](how-to/use-lrh-with-agent-assistants.md) — set up and operate LRH skills across Claude Code, Codex App, and Google Antigravity.
+- [Use LRH with AI Agent Assistants](how-to/use-lrh-with-agent-assistants.md) — set up and operate LRH skills across Claude Code (including cloud sessions on claude.ai), Codex App, and Google Antigravity.
 - [Keep skills up to date](how-to/keep-skills-up-to-date.md) — check status, diffs, and force-update installed agent skills.
 - [Project setup playbooks](how-to/project-setup/README.md) — reusable setup and hardening guidance for heterogeneous project repositories.
 
@@ -43,6 +43,7 @@ Use [Documentation structure](reference/documentation-structure.md) when decidin
 - [`lrh meta`](reference/cli/meta.md)
 - [`lrh conversation`](reference/cli/conversation.md)
 - [`lrh serve`](reference/cli/serve.md)
+- [`lrh memory`](reference/cli/memory.md)
 - Prompt workflow commands (`lrh prompt`, `lrh match`, `lrh search`) are currently documented in [Prompt workflow](tutorials/first-prompt-driven-change.md) and [PROMPTS.md](../PROMPTS.md).
 
 Future content migration should prefer link-only compatibility updates and small, reviewable moves over broad rewrites.

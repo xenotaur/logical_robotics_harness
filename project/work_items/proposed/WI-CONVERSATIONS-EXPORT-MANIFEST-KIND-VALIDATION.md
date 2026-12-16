@@ -107,9 +107,14 @@ pairwise check (Decision 1, Implementation Plan step 1) and the two comments
    with `tests/assist_tests/prompt_workflow_sessions_test.py` (around line 501),
    and add tests in `tests/conversations_tests/export_manifest_test.py` and
    `export_inspector_test.py` for every valid pair and every mismatched pair.
-   The `wrong_tool.md` fixture in that test file mismatches `kind` and
-   `source_tool` on purpose: keep it a mismatched file, but write its text
-   without the constructor, which will refuse to build it.
+   In `tests/assist_tests/prompt_workflow_sessions_test.py`, the
+   `wrong_tool.md` fixture tests the `source_tool` filter in
+   `src/lrh/prompt_workflow_sessions.py`, which is reached only when
+   `from_mapping` succeeds. Make that fixture a consistent Codex pair (Codex
+   `kind` and `source_tool`, same `source_id`) so the filter stays tested; a
+   mismatched file would be skipped before it. Cover the mismatch rejection
+   there, if wanted, with a separate file whose text is written without the
+   constructor.
 
 ## Non-Goals
 
@@ -143,5 +148,5 @@ pairwise check (Decision 1, Implementation Plan step 1) and the two comments
 - The stricter check could reject manifests already written to disk. Check
   existing sample exports and fixtures before merging, and decide whether any
   legacy mismatch needs a tolerant read path.
-- Independent of `WI-SESSION-SYNC-JULES-INGESTION`; the two touch different
-  files.
+- No dependency on `WI-SESSION-SYNC-JULES-INGESTION`, and overlap is
+  unlikely, though that item lists directories that contain this one's files.

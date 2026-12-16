@@ -205,7 +205,7 @@ subject: null                     # optional; what the entry is about
 revisit_when: []                  # optional; trigger conditions (required when deferred)
 promoted_to: null                 # optional; WI/WS/PROP ID when status is promoted
 closed: null                      # optional; ISO date the entry left open/
-related: []                       # optional; references (see below)
+related: []                       # optional; quoted references (see below)
 ---
 
 Free prose: what was noticed, why it was deferred, the first concrete step.
@@ -219,7 +219,7 @@ there are no owners, dependencies, acceptance criteria, or required sections.
 
 `deferred` marks an entry someone triaged and chose to wait on, as distinct
 from an `open` entry nobody has assessed yet. Deferral is already common but
-unmarked: 15 of LRH's 50 entries say "deferred", "not yet warranted", or
+unmarked: about 15 of LRH's 50 entries say "deferred", "not yet warranted", or
 "revisit" in their heading or status, and 5 LCATS headings say "decision
 need". A `deferred` entry must name its trigger in `revisit_when`, so a
 deferral cannot silently become "never"; it stays in `open/` because it is
@@ -237,36 +237,53 @@ LRH's `project/design/backlog.md` (as of 2026-12-14), 81 are annotated prose
 many PR references carry notes ("harness PR #441 (round 6, Codex)", `:241`),
 so no ordering of shapes can classify them as written.
 
+Items are written as quoted YAML strings (`- "PR #441"`). Unquoted, YAML
+reads ` #` as the start of a comment, so `- PR #441` loads as `PR` and
+`[PR #441, src/a.py]` fails to parse; an all-digit commit loads as a number
+(`0123456` as the octal integer 42798). `lrh validate` warns on any item
+that is not a string, and the truncated `PR` is itself unrecognized, so an
+unquoted pull request is flagged either way.
+
 An item is bare when it contains no `;` and no whitespace, apart from the
 single space in `PR #<n>`. That one check rejects both an annotation
 (`a/b.py (Step 4)`) and several references joined into one item
 (`a.py; b.py`); neither is classified further. A bare item is then read by
 shape, first match wins, and each shape must match the whole item, not a
-prefix of it. In the patterns below, `<kebab>` is `[a-z0-9]+(-[a-z0-9]+)*`
-and `<seg>` is `[A-Za-z0-9._-]+`:
+prefix of it. In the patterns below, `<kebab>` is `[a-z0-9]+(-[a-z0-9]+)*`,
+`<seg>` is `\.?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*` (one path segment: an
+optional leading dot, as in `.github`, then dot-separated words, so `.`,
+`..`, and a trailing `.` are excluded), and `<n>` is one or more digits:
 
-1. **URL** — a scheme followed by `://` and at least one character
+1. **URL** — `[a-z][a-z0-9+.-]*://` followed by at least one character
    (`https://...`).
 2. **Slash command** — `/<kebab>`, or `/<kebab>:<kebab>` for a
    plugin-namespaced command, for example `/lrh-work-remains` or
-   `/lrh:lrh-land`.
+   `/lrh:lrh-land`. A one-segment absolute path such as `/tmp` has the same
+   form and is read as a slash command; absolute paths are not valid
+   references, and longer ones are unrecognized.
 3. **Pull request** — exactly `PR #<n>` for this repository, or
-   `<owner>/<repo>#<n>` for another, where `<n>` is digits.
-4. **Repository path** — `./<seg>` for a root-level file, or
-   `<seg>(/<seg>)+`, optionally followed by `/` for a directory or by
-   `:<line>` or `:<start>-<end>` for a file. Paths are repo-relative, so a
-   path never starts with `/`. A `#anchor` is not part of the shape: heading
-   anchors drift the same way heading text does (Decision 9), so a section
-   is named in the body instead. A path containing whitespace or a character
-   outside `<seg>` cannot be referenced.
+   `<seg>/<seg>#<n>` (`<owner>/<repo>#<n>`) for another.
+4. **Repository path** — `./<seg>` for a root-level file or directory, or
+   `<seg>(/<seg>)+` for anything deeper, optionally followed by `/` for a
+   directory or by `:<line>` or `:<start>-<end>` for a file. Paths are
+   repo-relative, so a path never starts with `/`, and a root-level name
+   always carries the `./` prefix (`./README.md`, `./docs/`). A `#anchor` is
+   not part of the shape: heading anchors drift the same way heading text
+   does (Decision 9), so a section is named in the body instead. A path
+   containing whitespace or a character outside `<seg>` cannot be
+   referenced.
 5. **LRH artifact ID** — `[A-Z][A-Z0-9]*(-[A-Z0-9]+)+`: two or more
    uppercase segments joined by hyphens, digits allowed, such as `WI-...`,
    `WS-...`, `PROP-...`, `DEC-...`, `FOCUS-...`, `ROADMAP-...`, `EV-0001`, or
    `D-002`. A single segment (`LICENSE`) is not an artifact ID.
 6. **Commit** — 7 to 40 lowercase hexadecimal characters, for example
-   `ce231039`. A backlog entry ID made only of hex characters would be read
-   as a commit, so entry IDs should include a non-hex letter.
-7. **Backlog entry ID** — `<kebab>` (Decision 3).
+   `ce231039`. Only a one-word, all-hex entry ID of that length (such as
+   `deadbeef`) could be mistaken for a commit; Decision 3 slugs should avoid
+   that form.
+7. **Backlog entry ID** — `<kebab>` containing at least one letter
+   (Decision 3). A single word such as `docs` is read as an entry ID, which
+   is why root-level paths need the `./` prefix; a digits-only value such as
+   `441` is unrecognized.
 8. **Unrecognized** — any item that is not bare or matches no shape above;
    kept, but `lrh validate` warns (Decision 7).
 
@@ -284,9 +301,9 @@ Options considered:
 
 **Chosen: one file per row, frontmatter-only bodies allowed.** A prosoc row
 becomes, for example, `kind: missing-forward-ref`, `subject:
-environment.dense_crowd`. Among the entries in `open/` (both `open` and
-`deferred`, since an audit re-raising a deferred finding is still a
-duplicate), `(kind, subject)` is unique when both are set, which gives
+environment.dense_crowd`. Among entries whose `status` is `open` or
+`deferred` (an audit re-raising a deferred finding is still a duplicate),
+`(kind, subject)` is unique when both are set, which gives
 prosoc's audit skills the dedupe key they need. `lrh backlog list --kind
 missing-forward-ref --format table` regenerates today's table as a view.
 
@@ -316,12 +333,16 @@ staleness warning rather than an error; avoid a `merge=union` attribute,
 which duplicates lines on updates and removals.
 
 `lrh backlog list` (filters: `--status`, `--kind`, `--priority`, `--all`;
-formats: text, table, JSON) shows `open` entries by default and hides
-`deferred` and closed ones unless asked. `lrh backlog search` (deterministic
-substring search over frontmatter and body, matching `lrh memory search`) also
-searches legacy backlog files that are not pointer stubs (Decision 7 defines
-the test), labelling those matches `legacy`, so a repository mid-migration
-loses nothing; the prior-art check does the same.
+formats: text, table, JSON) selects by the `status` field, not by bucket: by
+default it shows entries with `status: open` and hides `deferred` and closed
+statuses unless asked, so a file left in the wrong bucket (a warning under
+Decision 7) is still listed by what it says it is. `lrh backlog search`
+(deterministic substring search over frontmatter and body, matching
+`lrh memory search`) also searches legacy backlog files: the Decision 7
+candidate files that fail the stub test, including exempt ones, labelling
+those matches `legacy`. When `project/backlog/` does not exist yet, it
+searches legacy files only. A repository mid-migration therefore loses
+nothing; the prior-art check does the same.
 
 ### Decision 7: Validation
 
@@ -334,29 +355,42 @@ enumerated set; `status`/bucket agreement (warning, as for proposals);
 `noted` parses as a date; `promoted_to` set when `status` is `promoted`;
 `revisit_when` non-empty when `status` is `deferred`; `closed`, when
 present, parses as a date; `closed` present for every entry in `closed/`
-(warning); `(kind, subject)` unique among the entries in `open/` when both
-are set; each `related:` item is bare and matches a Decision 4 shape
-(warning, not error, so an annotated, combined, or unrecognized value is
-flagged without blocking). These checks
+(warning); `(kind, subject)` unique among entries whose `status` is `open`
+or `deferred`, when both are set; each `related:` item is a string, is bare,
+and matches a Decision 4 shape (warning, not error, so an unquoted,
+annotated, combined, or unrecognized value is flagged without blocking);
+and any `.md` file under `project/backlog/` that is not directly inside
+`open/` or `closed/` (warning, since it gets none of these checks). These checks
 apply from the first phase, because agents create entry files directly until
 the write side exists (Decision 8). Bodies are not validated. This makes
 backlog entries a lightly formal LRH artifact, a change from today's
 explicitly informal `backlog.md`.
 
-Once `project/backlog/` exists, `lrh validate` also warns about any tracked
-file outside it whose basename matches `*backlog*.md` (case-sensitive, so
-execution records named `..._BACKLOG_...` are not matched) and that is
-neither a pointer stub nor exempt. A pointer stub has frontmatter
-`type: backlog_pointer` **and** a short body: no heading below the title
-(no line starting `## ` or deeper) and at most 20 non-blank lines. Both
-conditions are needed, because an agent appending to the legacy file out of
-habit leaves the frontmatter intact; the appended entry's heading or length
-is what gives it away. A file kept on purpose, such as the LCATS Gettenberg
+Once `project/backlog/` exists, `lrh validate` also warns about stray
+legacy backlog files. It looks only inside the project directory it is
+validating (`project/`, or `lcats/project/` in LCATS), by walking that
+directory rather than asking git, so it behaves the same in a fixture
+directory and needs no repository root. Outside `project/backlog/` itself, a
+candidate is any `.md` file whose basename matches `*backlog*.md`
+(case-sensitive, so execution records named `..._BACKLOG_...` are not
+matched) or that sits under a directory named `backlog` (which catches an
+entry written to `project/design/backlog/<id>.md` by mistake). Repository
+documentation outside the project directory, such as
+`docs/reference/cli/backlog.md`, is never a candidate.
+
+A candidate is left alone if it is a pointer stub or is exempt. A pointer
+stub has frontmatter `type: backlog_pointer` and a body (everything after
+the frontmatter) that is prose only: at most one heading, which must be the
+first non-blank line and start with `# `; no other line starting with `#`;
+no table rows (lines starting `|`) or list items (lines starting `- `,
+`* `, or `<n>. `); and at most 20 non-blank lines in total. An agent
+appending to the legacy file out of habit leaves the frontmatter intact, so
+the body test is what catches it: a new entry brings a heading, a field
+list, or length, and a helper such as prosoc's that was not retargeted
+brings table rows. A file kept on purpose, such as the LCATS Gettenberg
 register (see Non-Goals), is exempted with frontmatter
-`backlog_exempt: "<reason>"`. The same stub test decides which legacy files
-`lrh backlog search` reads (Decision 6). This catches an agent appending to
-the legacy file and a project-local helper (such as prosoc's) that was not
-retargeted.
+`backlog_exempt: "<reason>"`. The same candidate set and stub test decide
+which legacy files `lrh backlog search` reads (Decision 6).
 
 ### Decision 8: Read side before write side
 
@@ -389,11 +423,13 @@ References to the backlog file as a whole (for example
 `src/lrh/skills/_shared/lifecycle-chain.md:6`) and the prior-art check's
 backlog step (`src/lrh/skills/_shared/prior-art-check.md:99`) are updated to
 name `project/backlog/`. Migration also rewrites `**Related:**` fields into
-Decision 4 references: multi-reference values are split, backticks are
-stripped, notes move into the entry body, "harness PR #441" becomes `PR #441`,
-root-level files gain a `./` prefix, and cross-references to other entries by
-title become their backlog entry IDs. Already-resolved and obsolete entries
-migrate to `closed/` with the matching status and a `closed` date (the
+Decision 4 references, each quoted: multi-reference values are split,
+backticks are stripped, notes move into the entry body, a pull request in this
+repository ("harness PR #441") becomes `"PR #441"` and one in another
+repository ("prosoc PR #148") becomes `"xenotaur/prosoc#148"`, root-level
+files and directories gain a `./` prefix, and cross-references to other
+entries by title become their backlog entry IDs. Already-resolved and obsolete
+entries migrate to `closed/` with the matching status and a `closed` date (the
 resolution date the entry records, or else the date of the commit that
 recorded it) rather than being dropped, so their history stays searchable
 until a release structure culls them.

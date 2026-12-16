@@ -56,6 +56,40 @@ under the agreed stop condition ("a reviewer finding marked blocking").
 8. `closed` optional. Fixed: warning when an entry in `closed/` lacks it;
    migration fills it.
 
+Round 2 (head `b579004d`, a fresh cold-context reviewer): 2 BLOCKING, 5
+NON-BLOCKING; it confirmed every figure and line reference against
+`origin/main` `877b2174`. The run stopped again; the user approved fixing
+all findings ("Fix all").
+
+1. BLOCKING, verified with `yaml.safe_load`: unquoted `- PR #441` loads as
+   `PR` (` #` starts a YAML comment), `[PR #441, src/a.py]` fails to parse,
+   and `0123456` loads as the integer 42798. Fixed: `related:` items are
+   quoted strings; `lrh validate` warns on non-string items; migration
+   writes quoted references.
+2. BLOCKING, verified: the work item's own
+   `docs/reference/schemas/backlog-entry.md` and
+   `docs/reference/cli/backlog.md` matched the stray check, and "tracked
+   file" assumed git and a repository root that `validate_project` never
+   receives. Fixed: the check walks only the validated project directory,
+   without git; repository docs outside it are never candidates.
+3. Stub test too weak. Fixed: the stub body is prose only (one leading
+   `# ` title at most, no other heading, no table rows or list items, at
+   most 20 non-blank lines, frontmatter excluded), which catches prosoc-style
+   appended rows.
+4. Misplaced entry files. Fixed: warn on `.md` files under
+   `project/backlog/` outside the two buckets; files under any other
+   directory named `backlog` are stray candidates.
+5. `related:` edge cases. Fixed: `<seg>` excludes `.`, `..`, and a trailing
+   `.`; root-level directories take `./`; scheme and `<owner>/<repo>`
+   patterns are stated; backlog entry IDs need a letter; `/tmp` reading as a
+   slash command is documented; "prosoc PR #148" migrates to
+   `xenotaur/prosoc#148`; the commit-collision note is narrowed.
+6. View rules. Fixed: `list` selects by `status`, not bucket; the
+   `(kind, subject)` key covers `open` and `deferred` statuses; the legacy
+   search set is the Decision 7 candidate set minus stubs, exempt files
+   included, and legacy-only when `project/backlog/` is absent.
+7. "15 of 50" deferred is now "about 15".
+
 # Validation
 
 - `lrh validate`: 0 errors, 1 pre-existing unrelated warning.
@@ -65,4 +99,4 @@ under the agreed stop condition ("a reviewer finding marked blocking").
 
 # Follow-up
 
-- Round 2 self-review of the fixed head before the merge ask.
+- Round 3 self-review of the fixed head before the merge ask.

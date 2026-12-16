@@ -32,10 +32,10 @@ forbidden_actions:
   - implement_semantic_search
 acceptance:
   - "lrh validate applies every PROP-LRH-PER-FILE-BACKLOG Decision 7 check to files under project/backlog/open/ and project/backlog/closed/, and runs no backlog checks when project/backlog/ is absent"
-  - "lrh backlog list filters by --status, --kind and --priority, shows only open entries unless --status or --all says otherwise, and prints text, table and JSON"
-  - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search, and also searches non-stub legacy backlog files, labelling those matches legacy"
-  - "lrh validate warns about any tracked file outside project/backlog/ whose basename matches *backlog*.md and that is neither a Decision 7 pointer stub (type: backlog_pointer frontmatter and a short, heading-free body) nor marked backlog_exempt"
-  - "The schema reference documents the Decision 4 related: rule, and lrh validate warns on any related: item that is not bare or matches none of its shapes"
+  - "lrh backlog list filters by --status, --kind and --priority, selects by the status field rather than the bucket, shows only status open entries unless --status or --all says otherwise, and prints text, table and JSON"
+  - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search, and also searches the Decision 7 legacy candidate files that fail the stub test, labelling those matches legacy"
+  - "lrh validate warns about Decision 7 stray legacy candidates (found by walking the validated project directory, not via git) that are neither pointer stubs nor marked backlog_exempt, and never flags repository docs outside the project directory"
+  - "The schema reference documents the Decision 4 related: rule, and lrh validate warns on any related: item that is not a string, is not bare, or matches none of its shapes"
   - "lrh validate reports 0 errors and scripts/test passes"
 required_evidence:
   - manual_review
@@ -119,7 +119,9 @@ it.
    and `backlog_exempt` marker (Decision 7). Link it from
    `docs/reference/schemas/README.md`.
 2. Document Decision 4's `related:` rule in that reference, with its
-   patterns as written there: one bare reference per item (no `;` and no
+   patterns as written there: each item a quoted YAML string (an unquoted
+   `PR #441` loses its number to a YAML comment), one bare reference per
+   item (no `;` and no
    whitespace apart from the space in `PR #<n>`), read by shape with the
    first match winning and each shape matching the whole item (URL, slash
    command including `/<plugin>:<name>`, pull request, repository path
@@ -137,33 +139,40 @@ it.
    warning; `noted` parses as a date; `promoted_to` set when `status` is
    `promoted`; `revisit_when` non-empty when `status` is `deferred`;
    `closed`, when present, parses as a date; `closed` present for every
-   entry in `closed/` (warning); `(kind, subject)` unique among the entries
-   in `open/` (`open` and `deferred`) when both are set; each `related:` item
-   is bare and matches a Decision 4 shape (warning). Also warn about any
-   tracked file outside `project/backlog/` whose basename matches
-   `*backlog*.md` (case-sensitive) and that is neither a pointer stub nor
-   marked `backlog_exempt`, using Decision 7's stub test (`type:
-   backlog_pointer` frontmatter, no heading below the title, at most 20
-   non-blank lines). Bodies of entries are not validated.
+   entry in `closed/` (warning); `(kind, subject)` unique among entries
+   whose `status` is `open` or `deferred` when both are set; each `related:`
+   item is a string, is bare, and matches a Decision 4 shape (warning); any
+   `.md` under `project/backlog/` not directly inside `open/` or `closed/`
+   (warning). Also implement Decision 7's stray-legacy check: walk the
+   validated project directory (no git), take as candidates the files
+   outside `project/backlog/` whose basename matches `*backlog*.md`
+   (case-sensitive) or that sit under a directory named `backlog`, and warn
+   on each that is neither marked `backlog_exempt` nor a pointer stub under
+   Decision 7's stub test (`type: backlog_pointer` frontmatter; a prose-only
+   body with at most a leading `# ` title, no other heading, no table rows
+   or list items, at most 20 non-blank lines). Bodies of entries are not
+   validated.
 4. Implement `src/lrh/backlog_workflow.py` with `list` (filters `--status`,
-   `--kind`, `--priority`, `--all`; `--format text|table|json`; shows only
-   `open` entries by default, per Decision 6) and `search` (deterministic,
-   case-folded substring match over frontmatter and body, modelled on
-   `src/lrh/prompt_workflow_search.py` and `lrh memory search`, which also
-   searches legacy backlog files that fail Decision 7's stub test and labels
-   those matches `legacy`). Implement the stub test once, shared by `search`
-   and the validator.
+   `--kind`, `--priority`, `--all`; `--format text|table|json`; selects by
+   the `status` field, showing `status: open` entries by default, per
+   Decision 6) and `search` (deterministic, case-folded substring match over
+   frontmatter and body, modelled on `src/lrh/prompt_workflow_search.py` and
+   `lrh memory search`, which also searches the Decision 7 candidate files
+   that fail the stub test, exempt ones included, and labels those matches
+   `legacy`; with no `project/backlog/`, it searches legacy files only).
+   Implement the candidate walk and stub test once, shared by `search` and
+   the validator.
 5. Register the `backlog` noun with `list` and `search` in
    `src/lrh/cli/main.py`, and add `docs/reference/cli/backlog.md` linked from
    `docs/reference/cli/README.md`.
 6. Add tests using fixture directories (not a real `project/backlog/` in this
    repository): `tests/control_tests/validator_test.py` for each check,
-   including the absent-directory, `deferred`-without-`revisit_when`, and
-   stray-legacy-file cases; `tests/backlog_workflow_test.py` for list
-   filters, the default hiding of `deferred` and closed entries, all three
-   output formats, and search matching, including legacy matches; and
-   `tests/cli_tests/backlog_test.py` for the `backlog list` and `backlog
-   search` CLI wiring.
+   including the absent-directory, `deferred`-without-`revisit_when`,
+   misplaced-file, and stray-legacy-file cases;
+   `tests/backlog_workflow_test.py` for list filters, the default hiding of
+   `deferred` and closed entries, all three output formats, and search
+   matching, including legacy matches; and `tests/cli_tests/backlog_test.py`
+   for the `backlog list` and `backlog search` CLI wiring.
 
 ## Non-Goals
 
@@ -186,21 +195,26 @@ it.
   disagreement as a warning, and runs no backlog checks when
   `project/backlog/` is absent.
 - `lrh backlog list` filters by `--status`, `--kind` and `--priority`,
-  shows only `open` entries unless `--status` or `--all` says otherwise, and
-  prints text, table and JSON output.
+  selects by `status` rather than bucket, shows only `status: open` entries
+  unless `--status` or `--all` says otherwise, and prints text, table and
+  JSON output.
 - `lrh backlog search <query>` returns entries by deterministic substring
   match across frontmatter and body, consistent with `lrh search` and `lrh
-  memory search`, and labels matches from non-stub legacy files `legacy`.
-- `lrh validate` warns about any tracked file outside `project/backlog/`
-  whose basename matches `*backlog*.md` and that is neither a pointer stub
-  nor marked `backlog_exempt`, with tests for a stub with an appended entry,
-  an over-long stub, an exempt file, and an execution record named
-  `..._BACKLOG_...`.
+  memory search`, and labels matches from legacy files `legacy`.
+- `lrh validate` warns about Decision 7 stray legacy candidates and
+  misplaced files under `project/backlog/`, with tests for a stub with an
+  appended entry, a stub with appended table rows, an over-long stub, an
+  exempt file, an entry under `project/design/backlog/`, an execution record
+  named `..._BACKLOG_...`, a fixture directory with no git, and a
+  `docs/reference/cli/backlog.md` outside the project directory (not
+  flagged).
 - `docs/reference/schemas/backlog-entry.md` documents Decision 4's
   `related:` rule, and `lrh validate` warns on a `related:` item that is not
-  bare or matches none of its shapes, with a test for each shape, an
-  annotated item, a `;`-joined item, a comma-joined item, a backtick-wrapped
-  path, an absolute path, and a path with a trailing note.
+  a string, is not bare, or matches none of its shapes, with a test for each
+  shape, an unquoted `PR #441`, a digits-only commit, an annotated item, a
+  `;`-joined item, a comma-joined item, a backtick-wrapped path, a
+  multi-segment absolute path, `..` segments, a trailing full stop, and a
+  path with a trailing note.
 - `lrh validate` reports 0 errors and `scripts/test` passes.
 
 ## Validation
@@ -220,8 +234,12 @@ it.
   its own test.
 - The `related:` classifier is easy to get subtly wrong at the shape
   boundaries (`PR #<n>` versus `<owner>/<repo>#<n>` versus a path, a commit
-  versus a backlog entry ID) and in matching a prefix instead of the whole
-  item; test each shape, the bare check, and the unrecognized case.
+  versus a backlog entry ID, `/tmp` versus a slash command) and in matching
+  a prefix instead of the whole item; test each shape, the bare check, and
+  the unrecognized case.
+- YAML parsing changes `related:` values before LRH sees them (comments,
+  integers); the non-string warning and the quoting rule need tests that
+  start from raw frontmatter text, not parsed Python values.
 - Scope creep toward the write side or migration; both are later items.
 
 ## Related Workstream and Designs

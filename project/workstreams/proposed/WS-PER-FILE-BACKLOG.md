@@ -93,11 +93,11 @@ are:
    validate` checks (lowercase-kebab ID equal to the filename stem and unique
    across `open/` and `closed/`, `title` present, status vocabulary,
    status/bucket agreement, `noted` date, `promoted_to` when promoted, `(kind,
-   subject)` uniqueness within `open/`, `revisit_when` for `deferred`, the
-   `closed` date, `related:` shapes, stray legacy files); `lrh backlog list`
-   (filters `--status`, `--kind`, `--priority`; open entries by default; text,
-   table, and JSON output) and `lrh backlog search` (including legacy
-   content). Filed as `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`.
+   subject)` uniqueness among open and deferred entries, `revisit_when` for
+   `deferred`, the `closed` date, `related:` shapes, stray legacy files); `lrh
+   backlog list` (filters `--status`, `--kind`, `--priority`; open entries by
+   default; text, table, and JSON output) and `lrh backlog search` (including
+   legacy content). Filed as `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`.
 2. **Migrate LRH** — convert the entries in `project/design/backlog.md` (50
    as of 2026-12-15) and the two proposal-local backlogs, resolved and
    obsolete ones into `closed/` with a `closed` date; replace each legacy

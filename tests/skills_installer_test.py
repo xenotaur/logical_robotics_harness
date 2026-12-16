@@ -1717,8 +1717,45 @@ class TestInspectSkills(unittest.TestCase):
         self.assertEqual(report.results[0].issues[0].code, "invalid_codex_metadata")
         self.assertTrue(installer.inspection_report_has_failures(report))
 
-    def _codex_policy_issues(self, openai_yaml: str) -> list[installer.SkillCheckIssue]:
-        source_dir = self._make_source()
+    _MANUAL_ONLY_SKILL_MD = "\n".join(
+        [
+            "---",
+            "name: sample-skill",
+            "description: Sample skill.",
+            "disable-model-invocation: true",
+            "---",
+            "",
+            "# Sample Skill",
+            "",
+        ]
+    )
+
+    # Falsy top levels the Codex loader's `or {}` reads as empty metadata,
+    # while `lrh skills export --target chatgpt` rejects them.
+    _FALSY_NON_MAPPING_OPENAI_YAML = (
+        "[]\n",
+        "false\n",
+        "0\n",
+        '""\n',
+        "0.0\n",
+        "no\n",
+        "off\n",
+    )
+
+    # Files that parse as `None` and so declare no metadata.
+    _NO_METADATA_OPENAI_YAML = (
+        "",
+        "null\n",
+        "~\n",
+        "   \n",
+        "# comment only\n",
+        "---\n",
+    )
+
+    def _codex_policy_issues(
+        self, openai_yaml: str, skill_md: str = "sample skill\n"
+    ) -> list[installer.SkillCheckIssue]:
+        source_dir = self._make_source(skill_md)
         skill_dir = source_dir / "sample-skill"
         (skill_dir / "agents").mkdir()
         (skill_dir / "agents" / "openai.yaml").write_text(openai_yaml)
@@ -1764,6 +1801,77 @@ class TestInspectSkills(unittest.TestCase):
         ):
             with self.subTest(openai_yaml=openai_yaml):
                 self.assertEqual(self._codex_policy_issues(openai_yaml), [])
+
+    def test_inspect_reports_falsy_non_mapping_openai_yaml(self) -> None:
+        for skill_md in ("sample skill\n", self._MANUAL_ONLY_SKILL_MD):
+            for openai_yaml in self._FALSY_NON_MAPPING_OPENAI_YAML:
+                with self.subTest(skill_md=skill_md, openai_yaml=openai_yaml):
+                    issues = self._codex_policy_issues(openai_yaml, skill_md)
+                    self.assertEqual(
+                        [issue.code for issue in issues], ["invalid_codex_metadata"]
+                    )
+                    self.assertIn("must be a mapping", issues[0].message)
+
+    def test_inspect_accepts_no_metadata_openai_yaml(self) -> None:
+        for skill_md in ("sample skill\n", self._MANUAL_ONLY_SKILL_MD):
+            for openai_yaml in self._NO_METADATA_OPENAI_YAML:
+                with self.subTest(skill_md=skill_md, openai_yaml=openai_yaml):
+                    self.assertEqual(
+                        self._codex_policy_issues(openai_yaml, skill_md), []
+                    )
+
+    def test_inspect_reports_truthy_non_mapping_openai_yaml_once(self) -> None:
+        issues = self._codex_policy_issues("- x\n")
+        self.assertEqual([issue.code for issue in issues], ["invalid_codex_metadata"])
+
+        # With disable-model-invocation: true, rendering fails first.
+        issues = self._codex_policy_issues("- x\n", self._MANUAL_ONLY_SKILL_MD)
+        self.assertEqual([issue.code for issue in issues], ["source_error"])
+
+    def test_inspect_reports_unreadable_openai_yaml_once(self) -> None:
+        for label, content in (
+            ("bad utf-8", b"\xff\xfe"),
+            ("yaml syntax error", b"policy: [\n"),
+        ):
+            with self.subTest(label=label):
+                source_dir = self._make_source()
+                agents_dir = source_dir / "sample-skill" / "agents"
+                agents_dir.mkdir()
+                (agents_dir / "openai.yaml").write_bytes(content)
+                report = installer.inspect_skills(
+                    skills_dir=self._make_skills_dir(),
+                    source=source_dir,
+                    target=installer.SkillTarget.CODEX,
+                )
+                self.assertEqual(
+                    [issue.code for issue in report.results[0].issues],
+                    ["invalid_codex_metadata"],
+                )
+
+    def test_codex_install_unchanged_for_falsy_openai_yaml(self) -> None:
+        for openai_yaml in self._FALSY_NON_MAPPING_OPENAI_YAML:
+            for skill_md, expected in (
+                ("sample skill\n", openai_yaml),
+                (
+                    self._MANUAL_ONLY_SKILL_MD,
+                    "policy:\n  allow_implicit_invocation: false\n",
+                ),
+            ):
+                with self.subTest(skill_md=skill_md, openai_yaml=openai_yaml):
+                    source_dir = self._make_source(skill_md)
+                    agents_dir = source_dir / "sample-skill" / "agents"
+                    agents_dir.mkdir()
+                    (agents_dir / "openai.yaml").write_text(openai_yaml)
+                    skills_dir = self._make_skills_dir()
+
+                    installer.install_skills(
+                        skills_dir=skills_dir,
+                        source=source_dir,
+                        target=installer.SkillTarget.CODEX,
+                    )
+
+                    installed = skills_dir / "sample-skill" / "agents" / "openai.yaml"
+                    self.assertEqual(installed.read_text(), expected)
 
     def test_inspect_reports_non_mapping_skill_frontmatter_source_error(self) -> None:
         source_dir = self._make_source(

@@ -253,13 +253,35 @@ class SessionsCliTest(unittest.TestCase):
             index_path = project_root / "project" / "sessions" / "index.jsonl"
             self.assertIn("host-1", index_path.read_text())
 
-    def _write_export_zip(self, directory: pathlib.Path) -> None:
-        directory.mkdir(parents=True)
-        with zipfile.ZipFile(directory / "session-export-1.zip", "w") as archive:
-            archive.writestr(
-                "metadata.json",
-                json.dumps({"sessionId": "local_host-1", "cliSessionId": "c-1"}),
-            )
+    def _write_export_zip(
+        self,
+        directory: pathlib.Path,
+        name: str = "session-export-1.zip",
+        *,
+        title: str | None = None,
+        modified: float | None = None,
+    ) -> pathlib.Path:
+        directory.mkdir(parents=True, exist_ok=True)
+        metadata = {"sessionId": "local_host-1", "cliSessionId": "c-1"}
+        if title is not None:
+            metadata["title"] = title
+        zip_path = directory / name
+        with zipfile.ZipFile(zip_path, "w") as archive:
+            archive.writestr("metadata.json", json.dumps(metadata))
+        if modified is not None:
+            os.utime(zip_path, (modified, modified))
+        return zip_path
+
+    def _harvest(self, root: pathlib.Path, zip_path: pathlib.Path) -> None:
+        prompt_workflow_sessions.sync_export(
+            root,
+            root / "archive",
+            zip_path,
+            updated_at="2026-02-01T00:00:00+00:00",
+        )
+
+    def _title(self, root: pathlib.Path) -> str | None:
+        return prompt_workflow_sessions.load_session_index(root)["host-1"].title
 
     def _sync_with_default_exports(
         self, tmp: str, *extra: str
@@ -355,30 +377,53 @@ class SessionsCliTest(unittest.TestCase):
                         root / "incoming" / name,
                     )
 
-    def test_reharvesting_an_old_zip_changes_nothing(self) -> None:
+    def test_rereading_a_zip_does_not_undo_a_newer_title(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            self._write_export_zip(root / "exports")
-            zip_path = root / "exports" / "session-export-1.zip"
-            os.utime(zip_path, (0, 0))
+            zip_path = self._write_export_zip(root / "exports", title="from zip")
+            self._harvest(root, zip_path)
             prompt_workflow_sessions.record_session_observation(
                 root,
                 host_id="host-1",
-                child_id="c-1",
                 title="newer",
-                updated_at="2026-01-01T00:00:00+00:00",
+                updated_at="2026-03-01T00:00:00+00:00",
             )
             index_path = root / "project" / "sessions" / "index.jsonl"
             before = index_path.read_text()
 
-            prompt_workflow_sessions.sync_export(
-                root,
-                root / "archive",
-                zip_path,
-                updated_at="2026-02-01T00:00:00+00:00",
-            )
+            self._harvest(root, zip_path)
 
             self.assertEqual(index_path.read_text(), before)
+
+    def test_newest_of_several_zips_wins_in_either_order(self) -> None:
+        for order in ((1, 2), (2, 1)):
+            with self.subTest(order=order), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                zips = {
+                    number: self._write_export_zip(
+                        root / "exports",
+                        f"session-export-{number}.zip",
+                        title=title,
+                        modified=number * 1000.0,
+                    )
+                    for number, title in ((1, "old"), (2, "new"))
+                }
+                for _ in range(2):
+                    for number in order:
+                        self._harvest(root, zips[number])
+
+                self.assertEqual(self._title(root), "new")
+
+    def test_harvest_accepts_an_index_row_without_updated_at(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            index_path = root / "project" / "sessions" / "index.jsonl"
+            index_path.parent.mkdir(parents=True)
+            index_path.write_text('{"host_id": "host-1"}\n')
+
+            self._harvest(root, self._write_export_zip(root / "exports", title="t"))
+
+            self.assertEqual(self._title(root), "t")
 
     def test_sync_mirrors_nested_file_without_alias_reconciliation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -1162,14 +1162,22 @@ def persist_export_metadata(
     return dest
 
 
-def _modified_before(path: pathlib.Path, iso_timestamp: str) -> bool:
-    """Whether ``path`` was last modified before ``iso_timestamp``."""
+# Key added to the persisted copy: when the zip it came from was written.
+_EXPORT_MODIFIED_FIELD = "exportModifiedAt"
+
+
+def _harvested_export_time(
+    archive_root: pathlib.Path, session_key: str
+) -> float | None:
+    """Modification time of the newest export harvested for a session."""
 
     try:
-        moment = datetime.datetime.fromisoformat(iso_timestamp)
-        return path.stat().st_mtime < moment.timestamp()
-    except (ValueError, OSError):
-        return False
+        stored = json.loads(
+            exports_path(archive_root, session_key).read_text(encoding="utf-8")
+        )
+        return float(stored[_EXPORT_MODIFIED_FIELD])
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
 
 
 def sync_export(
@@ -1190,7 +1198,18 @@ def sync_export(
 
     metadata = harvest_export_metadata(export_zip)
     session_key = session_key_from_metadata(metadata)
-    persist_export_metadata(archive_root, session_key or export_zip.stem, metadata)
+    archive_key = session_key or export_zip.stem
+    # Zips stay in the exports folder and are re-read on every sync, so one
+    # no newer than what was already harvested must not replace anything.
+    modified = export_zip.stat().st_mtime
+    harvested = _harvested_export_time(archive_root, archive_key)
+    superseded = harvested is not None and modified <= harvested
+    if not superseded:
+        persist_export_metadata(
+            archive_root,
+            archive_key,
+            {**metadata, _EXPORT_MODIFIED_FIELD: modified},
+        )
     if session_key is None:
         return None
 
@@ -1208,8 +1227,7 @@ def sync_export(
 
     existing = load_session_index(project_root).get(session_key)
     if existing is not None:
-        # Zips stay in the exports folder and are re-read on every sync.
-        if _modified_before(export_zip, existing.updated_at):
+        if superseded:
             first_title = None if existing.title is not None else first_title
             first_branch = None if existing.branch is not None else first_branch
         if (

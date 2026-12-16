@@ -38,8 +38,9 @@ When `--exports-dir` is omitted, `sync` and `closeout-sync` read
 `<archive-root>/incoming/<repository name>/`, which all of a repository's
 worktrees share. Nothing creates that folder; if it is absent, nothing is
 harvested. Pass `--exports-dir ""` to skip harvest.
-Re-reading a zip that adds nothing leaves the index unchanged, and a zip
-older than a session's index entry does not replace its title or branch.
+Re-reading a zip that adds nothing leaves the index unchanged, and a zip no
+newer than one already harvested for the same session does not replace its
+title or branch.
 
 The `session-export-*.zip` bundles that `--exports-dir` reads are produced by
 the Claude desktop app, not the Claude Code CLI. Their `metadata.json` is the

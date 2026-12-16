@@ -49,6 +49,25 @@ OFFER_RE = re.compile(
     r"|approve as-is|tell me (which|what|if)",
     re.IGNORECASE,
 )
+# Instructions that hand the next step to the user without asking a question:
+# an imperative at the start of a sentence, line or list item (optionally after
+# "please", "and" or "then"), so the assistant narrating its own or an agent's
+# work ("it will report back", "I'll paste it here") does not count.
+_HANDBACK_START = (
+    r"(?:^|(?<=[.!?:;])\s+|\b(?:and|then)\s+)"
+    r"(?:[-*>]\s*|\d+[.)]\s*|\*\*)?(?:please\s+)?"
+)
+HANDBACK_RE = re.compile(
+    _HANDBACK_START + r"(?:paste (?:it |them |this |that |the [\w-]+ )?back"
+    r"|paste [^.\n]{0,40}\bhere\b|report back|send (?:me|it|them)\b)"
+    r"|\bonce you(?:['\u2019]ve| have) (?:run|done|pasted|tried|finished|checked"
+    r"|copied|sent)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+# gh's answer for a repository or PR that does not exist (or is not visible).
+_NOT_FOUND_RE = re.compile(
+    r"could not resolve to a (?:repository|pullrequest)", re.IGNORECASE
+)
 INTERRUPT_MARKER = "[Request interrupted"
 # Text that opens a user entry but is not the user speaking.
 _NOT_A_PROMPT_PREFIXES = (
@@ -804,6 +823,28 @@ def _open_offer(text: str, entry: _Entry) -> dict | None:
     )
 
 
+def _hand_back(blocks: list[tuple[str, _Entry]]) -> dict | None:
+    """An ``open_offer`` finding if any block hands the next step to the user.
+
+    Checks every given text block whole, newest first, not only the last
+    block or its closing characters.
+    """
+    for text, entry in reversed(blocks):
+        match = HANDBACK_RE.search(text)
+        if not match:
+            continue
+        line = next(
+            (item for item in text.splitlines() if match.group(0) in item), text
+        )
+        phrase = match.group(0).strip(" -*>")
+        return _finding(
+            "open_offer",
+            f"hands the next step to the user {phrase!r}: {_excerpt(line)!r}",
+            entry,
+        )
+    return None
+
+
 class _Scanner:
     def __init__(
         self,
@@ -820,6 +861,7 @@ class _Scanner:
         self.gh = gh
         self.app_data_dir = app_data_dir
         self.errors: list[dict] = []
+        self._not_found: dict[str, str] = {}
         self.entries: list[_Entry] = []
         self.malformed: list[int] = []
         self._repositories: dict[str, str | None] = {}
@@ -870,6 +912,7 @@ class _Scanner:
         prs, pr_stops = self._prs(conversation)
         result["prs_acted_on"] = prs
         hard_stops.extend(pr_stops)
+        review_flags.extend(_not_found_flags(prs, prompts))
         recent = self._recent(conversation, latest)
         if recent:
             hard_stops.append(recent)
@@ -996,6 +1039,8 @@ class _Scanner:
         # the text since the last such point.
         shown: list[tuple[str, _Entry]] = []
         current: tuple[str, _Entry] | None = None
+        # Every text block the user has not answered, for hand-back phrases.
+        blocks: list[tuple[str, _Entry]] = []
         for entry in tail:
             if entry.kind == "user":
                 results = _tool_results(entry)
@@ -1006,7 +1051,7 @@ class _Scanner:
                     ):
                         # The user answered the card: earlier text was addressed.
                         del pending_cards[card_id]
-                        shown, current = [], None
+                        shown, current, blocks = [], None, []
                 if not results and not _is_interrupt(entry) and current:
                     shown.append(current)
                     current = None
@@ -1014,6 +1059,7 @@ class _Scanner:
             for part in entry.parts():
                 if part.get("type") == "text" and str(part.get("text", "")).strip():
                     current = (str(part["text"]).strip(), entry)
+                    blocks.append(current)
                 if part.get("type") != "tool_use":
                     continue
                 name = str(part.get("name", ""))
@@ -1043,11 +1089,16 @@ class _Scanner:
         for detail, entry in questions:
             stops.append(_finding("open_question", detail, entry))
         if not questions and not _is_interrupt(last):
-            for text, entry in reversed(shown):
-                offer = _open_offer(text, entry)
-                if offer:
-                    stops.append(offer)
-                    break
+            offer = next(
+                (
+                    found
+                    for text, entry in reversed(shown)
+                    if (found := _open_offer(text, entry))
+                ),
+                None,
+            ) or _hand_back(blocks)
+            if offer:
+                stops.append(offer)
         bad_tail = [index for index in self.malformed if index > last_prompt]
         if bad_tail and not stops:
             stops.append(
@@ -1137,6 +1188,8 @@ class _Scanner:
             url = f"https://github.com/{item['repository']}/pull/{item['number']}"
             item["url"] = url
             item["state"] = self._pr_state(url)
+            if url in self._not_found:
+                item["note"] = self._not_found[url]
             prs.append(item)
             if item["state"] in ("OPEN", None):
                 state = item["state"] or "of unknown state"
@@ -1159,6 +1212,16 @@ class _Scanner:
         try:
             payload = self.gh(["pr", "view", url, "--json", "state,url"])
         except RuntimeError as err:
+            found = _NOT_FOUND_RE.search(str(err))
+            if found:
+                self._error("pr_state", "not_found", str(err))
+                self._not_found[url] = (
+                    "gh cannot see the repository: it may not exist, or the "
+                    "token may not have access"
+                    if found.group(0).lower().endswith("repository")
+                    else "the repository is visible but has no such PR"
+                )
+                return "NOT_FOUND"
             match = re.match(r"^gh command failed \((?P<category>[a-z]+)\)", str(err))
             self._error(
                 "pr_state", match.group("category") if match else "command", str(err)
@@ -1285,6 +1348,41 @@ class _Scanner:
                         )
                     )
         return flags
+
+
+def _not_found_flags(prs: list[dict], prompts: list[_Entry]) -> list[dict]:
+    """A ``pr_not_found`` review flag for each PR gh could not find.
+
+    gh gives the same answer for a PR that does not exist (a placeholder in a
+    test command) and one in a repository the user cannot see, so a person
+    checks it rather than the scan passing it silently.
+    """
+    flags: list[dict] = []
+    for item in prs:
+        if item.get("state") != "NOT_FOUND":
+            continue
+        index = (item.get("evidence") or {}).get("index", -1)
+        before = [prompt for prompt in prompts if prompt.index <= index]
+        preceding = (
+            {
+                "index": before[-1].index,
+                "timestamp": before[-1].timestamp,
+                "excerpt": _excerpt(before[-1].text()),
+            }
+            if before
+            else None
+        )
+        flags.append(
+            {
+                "code": "pr_not_found",
+                "detail": f"{item['repository']}#{item['number']} ({item['how']}): "
+                f"{item.get('note') or 'not found'}",
+                "evidence": item.get("evidence"),
+                "pr": item.get("url"),
+                "preceding_prompt": preceding,
+            }
+        )
+    return flags
 
 
 def _url_repository(url: str) -> str | None:

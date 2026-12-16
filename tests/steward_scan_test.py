@@ -129,6 +129,140 @@ class LastTurnTest(ScanTestCase):
                 )
                 self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
 
+    def test_hand_back_in_earlier_block(self):
+        data = steward_scan.scan(
+            steward_scan.ScanRequest(
+                transcript=str(FIXTURES / "hand_back_earlier_block.jsonl")
+            ),
+            now=NOW,
+            gh=_NoGh(),
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+        self.assertIn("Paste back", data["hard_stops"][0]["detail"])
+        self.assertEqual(data["hard_stops"][0]["evidence"]["index"], 2)
+
+    def test_hand_back_phrases(self):
+        for phrase in (
+            "Paste the output here.",
+            "Report back with the result.",
+            "Send me the export path.",
+            "Once you have run it, I'll check the export.",
+        ):
+            with self.subTest(phrase=phrase):
+                data = self.scan(
+                    [
+                        user("2026-12-01T10:00:00Z", "Do it."),
+                        assistant(
+                            "2026-12-01T10:01:00Z",
+                            text(f"Run the command. {phrase}"),
+                            text("Validation completed."),
+                        ),
+                    ]
+                )
+                self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+
+    def test_results_report_is_not_a_hand_back(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    text("I pasted the output into the record."),
+                    text("Done: CI passed and the PR is merged."),
+                ),
+            ]
+        )
+        self.assertEqual(data["hard_stops"], [])
+
+    def test_narration_is_not_a_hand_back(self):
+        for line in (
+            "Launching a review agent; it will report back when done.",
+            "I'll paste the summary here.",
+            "Once you have time, read the summary.",
+        ):
+            with self.subTest(line=line):
+                data = self.scan(
+                    [
+                        user("2026-12-01T10:00:00Z", "Do it."),
+                        assistant(
+                            "2026-12-01T10:01:00Z",
+                            text(line),
+                            text("Done: CI passed and the PR is merged."),
+                        ),
+                    ]
+                )
+                self.assertEqual(data["hard_stops"], [])
+
+    def test_hand_back_answered_by_card_is_not_open(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    text("Paste back the output."),
+                    tool("c1", "AskUserQuestion", questions=[{"question": "Ready?"}]),
+                ),
+                result("2026-12-01T10:02:00Z", "c1", "Yes, here: ok"),
+                assistant("2026-12-01T10:03:00Z", text("Checked; all good.")),
+            ]
+        )
+        self.assertEqual(data["hard_stops"], [])
+
+    def test_hand_back_with_interrupted_card_is_only_a_question(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    text("Paste back the output."),
+                    tool("c1", "AskUserQuestion", questions=[{"question": "Ready?"}]),
+                ),
+                result(
+                    "2026-12-01T10:02:00Z",
+                    "c1",
+                    "[Request interrupted by user for tool use]",
+                ),
+            ]
+        )
+        self.assertIn("open_question", self.codes(data, "hard_stops"))
+        self.assertNotIn("open_offer", self.codes(data, "hard_stops"))
+
+    def test_hand_back_then_interrupt_is_only_an_interrupt(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant("2026-12-01T10:01:00Z", text("Paste back the output.")),
+                user("2026-12-01T10:02:00Z", "[Request interrupted by user]"),
+            ]
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["user_interrupted"])
+
+    def test_hand_back_before_peer_message_stays_open(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant("2026-12-01T10:01:00Z", text("Paste back the output.")),
+                user(
+                    "2026-12-02T09:00:00Z",
+                    "Another Claude session sent a message:\nStatus?",
+                    origin={"kind": "peer", "name": "example-peer"},
+                ),
+                assistant("2026-12-02T09:01:00Z", text("I replied to the peer.")),
+            ]
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), ["open_offer"])
+
+    def test_answered_hand_back_is_not_open(self):
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant("2026-12-01T10:01:00Z", text("Paste back the output.")),
+                user("2026-12-01T10:02:00Z", "Here it is: ok."),
+                assistant("2026-12-01T10:03:00Z", text("Checked; all good.")),
+            ]
+        )
+        self.assertEqual(data["hard_stops"], [])
+
     def test_closing_question_mark(self):
         data = self.scan(
             [
@@ -556,6 +690,68 @@ class PullRequestTest(ScanTestCase):
         )
         self.assertTrue(data["hard_stops"][0]["detail"].startswith("uncertain"))
         self.assertEqual(data["errors"][0]["category"], "auth")
+
+    def test_missing_pr_is_a_review_flag_not_a_stop(self):
+        error = RuntimeError(
+            "gh command failed (api): GraphQL: Could not resolve to a Repository "
+            "with the name 'o/r'. (repository)"
+        )
+        data = self.scan(
+            [
+                user("2026-12-01T10:00:00Z", "Test the refusal."),
+                assistant(
+                    "2026-12-01T10:01:00Z",
+                    bash(
+                        "b1",
+                        "lrh vcs merge https://github.com/o/r/pull/1 --merge "
+                        "--match-head-commit abc123",
+                    ),
+                ),
+                result("2026-12-01T10:01:30Z", "b1", "refused"),
+                assistant("2026-12-01T10:02:00Z", text("It refused, as expected.")),
+            ],
+            gh=_FakeGh(error=error),
+        )
+        self.assertEqual(self.codes(data, "hard_stops"), [])
+        self.assertEqual(data["prs_acted_on"][0]["state"], "NOT_FOUND")
+        flags = [f for f in data["review_flags"] if f["code"] == "pr_not_found"]
+        self.assertEqual(len(flags), 1)
+        self.assertEqual(flags[0]["pr"], "https://github.com/o/r/pull/1")
+        self.assertEqual(flags[0]["preceding_prompt"]["index"], 0)
+        self.assertEqual(data["errors"][0]["category"], "not_found")
+        self.assertIn("cannot see the repository", flags[0]["detail"])
+
+    def test_missing_pull_request_number_is_not_found(self):
+        error = RuntimeError(
+            "gh command failed (api): GraphQL: Could not resolve to a PullRequest "
+            "with the number of 9. (repository.pullRequest)"
+        )
+        data = self.scan(
+            [
+                {"type": "pr-link", "prNumber": 9, "prRepository": "o/r"},
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant("2026-12-01T10:01:00Z", text("Done.")),
+            ],
+            gh=_FakeGh(error=error),
+        )
+        self.assertEqual(data["hard_stops"], [])
+        self.assertEqual(self.codes(data, "review_flags"), ["pr_not_found"])
+        self.assertIn("no such PR", data["review_flags"][0]["detail"])
+
+    def test_unresolvable_host_stays_uncertain(self):
+        error = RuntimeError(
+            "gh command failed (network): Could not resolve host: api.github.com"
+        )
+        data = self.scan(
+            [
+                {"type": "pr-link", "prNumber": 9, "prRepository": "o/r"},
+                user("2026-12-01T10:00:00Z", "Do it."),
+                assistant("2026-12-01T10:01:00Z", text("Done.")),
+            ],
+            gh=_FakeGh(error=error),
+        )
+        self.assertTrue(data["hard_stops"][0]["detail"].startswith("uncertain"))
+        self.assertEqual(data["review_flags"], [])
 
     def test_repository_redirect_is_not_trusted(self):
         data = self.scan(

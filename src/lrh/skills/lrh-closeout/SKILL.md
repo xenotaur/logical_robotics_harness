@@ -641,9 +641,9 @@ checkout and open PRs. Step 2 already ran it and the plan showed its
 result; this run confirms that result still holds for the confirmed `slug`
 and `work_item`:
 
-- Same result as the plan showed: proceed. For a `failed`, `reverted`, or
-  `superseded` match, add `--rerun-of <its execution_id>` to
-  `record-execution`, as shown at the gate.
+- Same result as the plan showed: proceed. On exit `0` with a match listed,
+  add `--rerun-of` to `record-execution`, set to the match the tool names
+  in its "Non-blocking: most recent match (...)" line, as shown at the gate.
 - A different result (the user changed `slug` or `work_item` at Step 4, or
   a record appeared since Step 2): stop, show the new result and the
   `rerun_of` value it implies, and re-ask before creating the record.

@@ -148,7 +148,7 @@ rows into the plan.
 | `agent` | Backend that did the work (ask if not this session) |
 | `instruction_source` | WI path, or e.g. `Ad-hoc user request (no /lrh-implement run); see PR #N` |
 | `session_transcript` | Resolved per Step 3 for that `agent` |
-| Prior run under the slug | Step 2's pre-mint slug-check result: none, or every listed record and its `source`, on exit `0` as well as `1`; every match is classified before acting; when none belongs to this PR, exit `0` keeps the slug with the tool's "most recent match" (`failed`/`reverted`/`superseded`) as `rerun_of`, and exit `1` means a distinct slug (a remote match whose `pr:` names this PR stops the run: a closeout PR is pending; one with a blank, `null`, or missing `pr:` is put to the user) |
+| Prior run under the slug | Step 2's pre-mint slug-check result: none, or every listed record and its `source`, on exit `0` as well as `1`; every match is classified before acting, on either exit code (a remote match whose `pr:` names this PR stops the run: a closeout PR is pending; one with a blank, `null`, or missing `pr:` is put to the user); when none belongs to this PR, exit `0` keeps the slug with the tool's "most recent match" (`failed`/`reverted`/`superseded`) as `rerun_of`, and exit `1` means a distinct slug |
 
 ### Commands
 

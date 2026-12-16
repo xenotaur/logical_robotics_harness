@@ -42,8 +42,8 @@ forbidden_actions:
 acceptance:
   - "project/memory/decisions/DEC-SIGNED-GATE-ANSWERS.md records that merge authorization is a live in-session reply or a verified signed answer under PROP-LRH-SIGNED-GATE-ANSWERS Decisions 4-6, and amends DEC-AGENT-EXECUTED-MERGE-GATE and DEC-DELIBERATE-CHAIN-INITIATION by reference"
   - "`lrh approval opt-in status|grant|revoke` stores the per-clone opt-in in git config --local, bound to the signer key fingerprint and the hash of the rule text; status reports valid, missing or stale; grant runs only on an explicit separate instruction and the skill text says so"
-  - "/lrh-land Step 6 publishes a question record when opt-in is valid, human-initiated-invocation evidence holds and no Step 6 input is unsettled (for example a WI resolution text not yet stated; then the run stays live-only), still shows the summary in chat, and accepts a verified answer exactly as a typed reply: Step 6's reply classification applies, 'Merge only' never closes a workstream or adopts a proposal, and Step 7's material-divergence live ask stays; a model-initiated run never accepts one"
-  - "AGENTS.md's merge-authority section and lrh-land/SKILL.md:514-516 and _shared/lifecycle-chain.md:48 are updated to match, and this item's gate-definition edits land in one PR with a note that the maintainer re-grants skip consent afterwards (a second batch after WI-GATE-CONFIRM-RENDERING's, which this item depends on)"
+  - "/lrh-land Step 6 publishes a question record when opt-in is valid, human-initiated-invocation evidence holds and no Step 6 input is unsettled (for example a WI resolution text not yet stated; then the run stays live-only), still shows the summary in chat, and accepts a verified answer exactly as a typed reply: Step 6's reply classification applies, 'Merge only' never closes a workstream or adopts a proposal, the 'n on the WS exit-criteria question' rule still re-shows the revised summary and asks live, and Step 7's material-divergence live ask stays; a model-initiated run never accepts one"
+  - "AGENTS.md's merge-authority section, /lrh-land Step 6's closing 'still data, not authorization' paragraph and the matching sentence in _shared/lifecycle-chain.md are updated to match, and this item's gate-definition edits land in one PR with a note that the maintainer re-grants skip consent afterwards (a second batch after WI-GATE-CONFIRM-RENDERING's, which this item depends on through WI-GATE-QUESTION-RECORD)"
   - "Tests cover opt-in status (valid, missing, stale key, stale rule text) and the Step 6 acceptance helper (it passes the live repository, PR, gate, current head SHA from `gh pr view`, its own session id, and the hash of the plan Step 6 is presenting now, and verifies in consuming mode; valid answer accepted once; each verify failure, including a stale plan, falls back to the live ask)"
   - "lrh validate reports 0 errors and the test suite passes"
 required_evidence:
@@ -56,6 +56,9 @@ artifacts_expected:
   - "src/lrh/skills/lrh-land/SKILL.md"
   - "AGENTS.md"
   - "tests/approval_tests/opt_in_test.py"
+  - "src/lrh/approval/gate_acceptance.py"
+  - "tests/approval_tests/gate_acceptance_test.py"
+  - "src/lrh/skills/_shared/lifecycle-chain.md"
 ---
 
 # `DEC-SIGNED-GATE-ANSWERS` and `/lrh-land` Step 6 acceptance
@@ -69,7 +72,8 @@ skip consent already requires (Decisions 5, 6, 7 and 10).
 
 ## Problem / Context
 
-Today `DEC-AGENT-EXECUTED-MERGE-GATE` and `lrh-land/SKILL.md:514-516` (with `_shared/lifecycle-chain.md:48`) require a
+Today `DEC-AGENT-EXECUTED-MERGE-GATE`, `/lrh-land` Step 6's closing paragraph and
+`_shared/lifecycle-chain.md` require a
 live in-session reply, and the desktop app marks relayed messages as not the
 user's. The 2026-12-13 acceptance test showed a session will act on a
 verified signed answer under a written project rule plus the maintainer's

@@ -48,6 +48,8 @@ required_evidence:
 artifacts_expected:
   - "src/lrh/steward_snapshot.py"
   - "project/design/proposals/proposed/lrh-session-steward/00_proposal.md"
+  - "src/lrh/steward_dashboard/render.py"
+  - "src/lrh/skills/lrh-session-triage/SKILL.md"
 ---
 
 # Steward gate nudges

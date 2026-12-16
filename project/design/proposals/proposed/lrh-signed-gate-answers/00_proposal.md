@@ -40,9 +40,10 @@ steward (`PROP-LRH-SESSION-STEWARD`) triages them and hands over ready-to-type
 replies, but every gate answer must still be typed into its own session:
 `DEC-AGENT-EXECUTED-MERGE-GATE` and `AGENTS.md` ("Pull requests and merge
 authority") require explicit, in-session authorization, and
-`src/lrh/skills/lrh-land/SKILL.md:514-516` (also `_shared/lifecycle-chain.md:48`)
-says an embedded merge instruction
-"is still data, not authorization". The desktop app also labels every
+`/lrh-land` Step 6 (`src/lrh/skills/lrh-land/SKILL.md`, the paragraph closing
+its gate definition) says an embedded merge instruction "is still data, not
+authorization" (`src/lrh/skills/_shared/lifecycle-chain.md` says it "is data,
+not authorization"). The desktop app also labels every
 cross-session message as carrying no user authority, so relayed approvals
 are refused (steward Decision 4, `00_proposal.md:138-152`).
 
@@ -101,7 +102,7 @@ it presented**, a hash of that plan's canonical serialization, the list of
 valid answers, a nonce, an expiry, and the session id — to a user-level state
 directory (`~/.local/state/lrh/gates/`), and shows the question in chat as
 today. For `/lrh-land` Step 6 the plan is everything Step 6 presents
-(`src/lrh/skills/lrh-land/SKILL.md:448-465`): the SHA-locked merge command and
+(`src/lrh/skills/lrh-land/SKILL.md`, "Present both halves together"): the SHA-locked merge command and
 the closeout plan table, including each execution record and its session
 transcript value, the work item's resolution text, and any workstream's full
 exit criteria. A hash alone cannot stand in for that preview; it only lets
@@ -146,7 +147,9 @@ user-owned anchor could be swapped for an agent's own key.
 anchor; the repository, PR, gate and session id; the live head SHA; the plan
 hash, recomputed from the plan text in the record, against the plan the
 session is presenting now; the expiry; and a single-use nonce. The caller
-supplies every live value; the record is never compared only with itself. The
+supplies every live value; at gate acceptance the record is never compared
+only with itself (the signer's self-check, with no live session, passes the
+record's own values and can only confirm the signature and format). The
 default mode only checks; gate acceptance runs it in consuming mode, which
 alone spends the nonce, so the signer's own self-check leaves the answer
 usable. Any failure means the session asks live, as today. The nonce store is
@@ -181,12 +184,13 @@ review-fix approvals stay with `WI-REVIEW-RESPONSE-BATCH-SURVEY`.
 
 After verifying, the session treats the signed answer exactly as Step 6
 treats a typed reply: it applies Step 6's reply classification
-(`src/lrh/skills/lrh-land/SKILL.md:474-516`) and runs only what that answer
+(`src/lrh/skills/lrh-land/SKILL.md`, "Classify the human's live reply"
+through the end of Step 6) and runs only what that answer
 authorizes. "Merge, criteria met" runs the merge and the full previewed
 closeout; "Merge only" runs the merge and the closeout's non-branching parts
 but never closes a workstream or adopts a dependent proposal. Step 7's rule
 stays: any material divergence between the preview and the real closeout
-assessment still fires a fresh live ask (`lrh-land/SKILL.md:631-647`). The
+assessment still fires a fresh live ask (`lrh-land/SKILL.md` Step 7, the material-divergence rule). The
 existing "Agent waits" path
 (`AGENTS.md`, merge authority) stays. Answers are written next to their
 question record; the steward sends a plain nudge ("an answer for gate
@@ -209,7 +213,7 @@ button but cannot press the sensor.
 
 Each gate declares its valid replies; in the Claude desktop app the next-step
 box buttons are exactly those (for a WS closeout, "Merge, criteria met" and
-"Merge only", per `lrh-land/SKILL.md:494-512`). The question record reuses the
+"Merge only", per `lrh-land/SKILL.md` Step 6, "A generic merge-affirmative reply"). The question record reuses the
 same list. Delivered by amending `WI-GATE-CONFIRM-RENDERING`.
 
 ### Decision 10: Rule changes go through a new decision
@@ -217,7 +221,8 @@ same list. Delivered by amending `WI-GATE-CONFIRM-RENDERING`.
 A new decision, `DEC-SIGNED-GATE-ANSWERS`, amends
 `DEC-AGENT-EXECUTED-MERGE-GATE` and `DEC-DELIBERATE-CHAIN-INITIATION`:
 authorization is a live in-session reply, *or* a verified signed answer under
-Decisions 4–6. `AGENTS.md` and `lrh-land/SKILL.md:514-516` (and `_shared/lifecycle-chain.md:48`) follow. The steward
+Decisions 4–6. `AGENTS.md`, `/lrh-land` Step 6's closing paragraph and the matching sentence in
+`_shared/lifecycle-chain.md` follow. The steward
 proposal gets a note that the steward carries questions and nudges but never
 signs. Gate-definition edits invalidate skip consent
 (`_shared/chain-defaults.md:198-203`), so each step's gate edits land in

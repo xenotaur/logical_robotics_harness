@@ -36,9 +36,9 @@ forbidden_actions:
   - "drop or weaken any existing hard stop or Decision 7 case to make a new fixture pass"
   - "implement any steward skill or decide archive verdicts in the CLI"
 acceptance:
-  - "A last assistant turn that hands the next step to the user with an instruction rather than a question (for example 'paste back to me', 'paste the output here', 'report back', 'send me', 'once you have run') produces an open_offer hard stop whose detail names the phrase, wherever it appears in that turn, not only in its last 400 characters"
+  - "A last assistant turn that hands the next step to the user with an instruction rather than a question (for example 'paste back to me', 'paste the output here', 'report back', 'send me', 'once you have run') produces an open_offer hard stop whose detail names the phrase, wherever it appears in that turn: in any of its unanswered text blocks, not only the last block or its last 400 characters"
   - "A PR that gh reports does not exist or cannot be resolved (for example 'Could not resolve to a Repository' or 'Could not resolve to a PullRequest') is recorded in prs_acted_on with state NOT_FOUND and raises a pr_not_found review flag, not an open_pr_acted_on hard stop; any other gh failure still produces the uncertain: open_pr_acted_on stop"
-  - "Synthetic fixtures cover both new rules, plus a turn that only reports results (no hand-back) and a transient gh failure, which keep their current results; the nine Decision 7 case fixtures still pass unchanged"
+  - "Synthetic fixtures cover both new rules, including a last turn whose hand-back phrase sits in an earlier text block followed by a plain status block, plus a turn that only reports results (no hand-back) and a transient gh failure, which keep their current results; the nine Decision 7 case fixtures still pass unchanged"
   - "docs/reference/cli/steward.md documents the hand-back phrases and the pr_not_found flag; scripts/test passes and lrh validate reports 0 errors"
 required_evidence:
   - test_output
@@ -92,15 +92,19 @@ recorded only in this session's trial report.
 ## Required Changes
 
 1. In `src/lrh/steward_scan.py`, add a hand-back pattern (for example
-   `paste (it |them |the \w+ )?back|paste .{0,30} here|report back|send me|once you(?:'ve| have)`)
-   and apply it to the whole final assistant text in `_open_offer`, keeping the
-   existing `?` and `OFFER_RE` checks as they are.
+   `paste (it |them |the \w+ )?back|paste .{0,30} here|report back|send me|once you(?:'ve| have)`).
+   `_last_turn` keeps only the most recent text block (`current` is
+   overwritten per block), so also keep every text block of the last turn that
+   no later user reply or card answer has addressed, and check all of them for
+   hand-back phrases. Keep the existing `?` and `OFFER_RE` checks on the final
+   block exactly as they are.
 2. In `_pr_state`, recognize gh's "Could not resolve to a Repository" and
    "Could not resolve to a PullRequest" errors and return `NOT_FOUND`. In the
    PR collector, record that state and add a `pr_not_found` review flag with the
    PR URL and evidence instead of a hard stop.
-3. Add synthetic JSONL fixtures and tests for both rules, plus the negative
-   cases in the acceptance criteria.
+3. Add synthetic JSONL fixtures and tests for both rules, including a last
+   turn with several text blocks where the hand-back phrase is not in the last
+   one, plus the negative cases in the acceptance criteria.
 4. Document both in the scan section of `docs/reference/cli/steward.md`.
 
 ## Non-Goals
@@ -113,7 +117,8 @@ recorded only in this session's trial report.
 ## Acceptance Criteria
 
 - A last turn that hands the next step to the user by instruction raises
-  `open_offer`, naming the phrase.
+  `open_offer`, naming the phrase, even when the phrase is in an earlier text
+  block of that turn.
 - A PR gh cannot find is `NOT_FOUND` with a `pr_not_found` review flag; other gh
   failures still raise the `uncertain:` stop.
 - New synthetic fixtures cover both rules and their negative cases; the nine

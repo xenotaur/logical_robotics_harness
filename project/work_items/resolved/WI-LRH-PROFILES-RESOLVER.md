@@ -2,10 +2,10 @@
 id: "WI-LRH-PROFILES-RESOLVER"
 title: "Add the lrh.meta.profiles resolver for named profile paths"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #945: lrh.meta.profiles resolves named profile paths; no caller yet.'
 owner: "anthony"
 contributors:
 - "anthony"

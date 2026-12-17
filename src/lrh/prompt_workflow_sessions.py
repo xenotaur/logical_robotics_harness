@@ -23,6 +23,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import typing
 import zipfile
 
@@ -46,9 +47,12 @@ class SessionRecord:
     branch: str | None = None
     written_branches: tuple[str, ...] = ()
     updated_at: str | None = None
+    # When the newest export zip applied to this row was written. It lives in
+    # the row so that it is kept or discarded along with what it protects.
+    export_modified_at: float | None = None
 
     def to_json_dict(self) -> dict[str, typing.Any]:
-        return {
+        data = {
             "host_id": self.host_id,
             "child_ids": list(self.child_ids),
             "title": self.title,
@@ -57,6 +61,10 @@ class SessionRecord:
             "written_branches": list(self.written_branches),
             "updated_at": self.updated_at,
         }
+        # Written only when set, so rows without it are not rewritten.
+        if self.export_modified_at is not None:
+            data["export_modified_at"] = self.export_modified_at
+        return data
 
 
 @dataclasses.dataclass(frozen=True)
@@ -150,6 +158,7 @@ def load_session_index(
             branch=data.get("branch"),
             written_branches=tuple(data.get("written_branches") or ()),
             updated_at=data.get("updated_at"),
+            export_modified_at=data.get("export_modified_at"),
         )
     return records
 
@@ -555,7 +564,10 @@ def _merge(
     branch: str | None,
     written_branches: typing.Sequence[str] | None,
     updated_at: str,
+    export_modified_at: float | None = None,
 ) -> SessionRecord:
+    if existing and existing.export_modified_at is not None:
+        export_modified_at = max(existing.export_modified_at, export_modified_at or 0.0)
     child_ids = set(existing.child_ids) if existing else set()
     if child_id:
         child_ids.add(child_id)
@@ -575,6 +587,7 @@ def _merge(
         ),
         written_branches=tuple(sorted(written)),
         updated_at=updated_at,
+        export_modified_at=export_modified_at,
     )
 
 
@@ -588,6 +601,7 @@ def record_session_observation(
     pr: str | None = None,
     branch: str | None = None,
     written_branches: typing.Sequence[str] | None = None,
+    export_modified_at: float | None = None,
 ) -> pathlib.Path:
     """Merge one observation into the session identity for ``host_id``.
 
@@ -609,6 +623,7 @@ def record_session_observation(
         branch=branch,
         written_branches=written_branches,
         updated_at=updated_at,
+        export_modified_at=export_modified_at,
     )
     path = index_path(project_root)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -638,9 +653,9 @@ class ArchiveRootResolutionError(ValueError):
 
 def default_archive_root() -> pathlib.Path:
     """Default local archive root when neither an override nor the env var
-    is set. The proposal's archive-root-location open question is not
-    resolved by this default -- it is only a starting point, and both
-    ``--archive-root`` and ``LRH_SESSION_ARCHIVE_ROOT`` take precedence.
+    is set. This is the confirmed location (``PROP-LRH-SESSION-ARCHIVE-SYNC``
+    Decision 7); both ``--archive-root`` and ``LRH_SESSION_ARCHIVE_ROOT``
+    take precedence.
 
     ``Path.home()`` raises ``RuntimeError`` on the same unresolvable-home
     conditions ``Path.expanduser()`` does (e.g. ``HOME`` unset and no passwd
@@ -690,6 +705,52 @@ def resolve_archive_root(
             description=f"{ARCHIVE_ROOT_ENV_VAR} value",
         )
     return default_archive_root()
+
+
+def _repository_name(project_root: str | pathlib.Path) -> str:
+    """Name of the repository containing ``project_root``.
+
+    Every linked worktree resolves to the main checkout's name, so they all
+    share one exports folder. Falls back to the directory's own name outside
+    git.
+    """
+
+    root = pathlib.Path(project_root).expanduser().resolve()
+    # GIT_DIR and friends would override ``-C`` and name another repository.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+    except OSError:
+        return root.name
+    common = completed.stdout.strip()
+    if completed.returncode != 0 or not common:
+        return root.name
+    common_dir = (root / common).resolve()
+    name = common_dir.name.removesuffix(".git")
+    # ".git", ".bare" and "git" describe the layout, not the repository.
+    if name in ("", "git") or name.startswith("."):
+        return common_dir.parent.name
+    return name
+
+
+def default_exports_dir(
+    archive_root: pathlib.Path, project_root: str | pathlib.Path
+) -> pathlib.Path:
+    """Default folder of ``session-export-*.zip`` files for one repository.
+
+    Per repository on purpose: harvest indexes every zip it finds into the
+    project's committed session index, so a folder shared by all projects
+    would leak one project's titles and PRs into another. Repositories (or
+    submodules) whose names match do still share a folder.
+    """
+
+    return archive_root / "incoming" / _repository_name(project_root)
 
 
 # ---------------------------------------------------------------------------
@@ -1148,6 +1209,28 @@ def sync_export(
     first_child_id = child_id if isinstance(child_id, str) and child_id else None
     first_title = title if isinstance(title, str) else None
     first_branch = branch if isinstance(branch, str) else None
+
+    # Zips stay in the exports folder and are re-read on every sync, so one
+    # no newer than what this row already took must not replace anything.
+    modified = export_zip.stat().st_mtime
+    existing = load_session_index(project_root).get(session_key)
+    if existing is not None:
+        applied = existing.export_modified_at
+        superseded = applied is not None and modified <= applied
+        if superseded:
+            first_title = None if existing.title is not None else first_title
+            first_branch = None if existing.branch is not None else first_branch
+        # A newer zip with a title or branch is written even when it matches
+        # the row, so that an older zip cannot replace them afterwards.
+        if (
+            (superseded or (first_title is None and first_branch is None))
+            and (first_child_id is None or first_child_id in existing.child_ids)
+            and first_title in (None, existing.title)
+            and first_branch in (None, existing.branch)
+            and all(url is None or url in existing.prs for url in pr_urls)
+        ):
+            return existing
+
     for index, pr_url in enumerate(pr_urls):
         record_session_observation(
             project_root,
@@ -1157,6 +1240,7 @@ def sync_export(
             title=first_title if index == 0 else None,
             pr=pr_url,
             branch=first_branch if index == 0 else None,
+            export_modified_at=modified,
         )
     return load_session_index(project_root).get(session_key)
 

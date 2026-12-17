@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import pathlib
 import plistlib
 import subprocess
@@ -9,7 +10,7 @@ import unittest
 import unittest.mock
 import zipfile
 
-from lrh import sessions_workflow
+from lrh import prompt_workflow_sessions, sessions_workflow
 from tests import testing_support
 
 
@@ -251,6 +252,219 @@ class SessionsCliTest(unittest.TestCase):
             self.assertIn("1 export(s) harvested", completed.stdout)
             index_path = project_root / "project" / "sessions" / "index.jsonl"
             self.assertIn("host-1", index_path.read_text())
+
+    def _write_export_zip(
+        self,
+        directory: pathlib.Path,
+        name: str = "session-export-1.zip",
+        *,
+        title: str | None = None,
+        modified: float | None = None,
+    ) -> pathlib.Path:
+        directory.mkdir(parents=True, exist_ok=True)
+        metadata = {"sessionId": "local_host-1", "cliSessionId": "c-1"}
+        if title is not None:
+            metadata["title"] = title
+        zip_path = directory / name
+        with zipfile.ZipFile(zip_path, "w") as archive:
+            archive.writestr("metadata.json", json.dumps(metadata))
+        if modified is not None:
+            os.utime(zip_path, (modified, modified))
+        return zip_path
+
+    def _harvest(self, root: pathlib.Path, zip_path: pathlib.Path) -> None:
+        prompt_workflow_sessions.sync_export(
+            root,
+            root / "archive",
+            zip_path,
+            updated_at="2026-02-01T00:00:00+00:00",
+        )
+
+    def _title(self, root: pathlib.Path) -> str | None:
+        return prompt_workflow_sessions.load_session_index(root)["host-1"].title
+
+    def _sync_with_default_exports(
+        self, tmp: str, *extra: str
+    ) -> tuple[subprocess.CompletedProcess, pathlib.Path]:
+        root = pathlib.Path(tmp)
+        (root / "claude-projects").mkdir()
+        project_root = root / "proj"
+        project_root.mkdir()
+        self._write_export_zip(root / "archive" / "incoming" / "proj")
+        completed = self._run(
+            "sync",
+            "--claude-projects-root",
+            str(root / "claude-projects"),
+            "--archive-root",
+            str(root / "archive"),
+            "--project-root",
+            str(project_root),
+            *extra,
+        )
+        return completed, project_root / "project" / "sessions" / "index.jsonl"
+
+    def test_sync_harvests_from_default_exports_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            completed, index_path = self._sync_with_default_exports(tmp)
+
+            self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+            self.assertIn("1 export(s) harvested", completed.stdout)
+            self.assertIn("host-1", index_path.read_text())
+
+    def test_sync_empty_exports_dir_skips_harvest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            completed, index_path = self._sync_with_default_exports(
+                tmp, "--exports-dir", ""
+            )
+
+            self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+            self.assertIn("0 export(s) harvested", completed.stdout)
+            self.assertFalse(index_path.exists())
+
+    def test_schedule_keeps_empty_exports_dir(self) -> None:
+        plist = sessions_workflow.build_launchd_plist(project_root=".", exports_dir="")
+
+        self.assertIn("--exports-dir '' ", plist["ProgramArguments"][-1] + " ")
+
+    def test_default_exports_dir_is_shared_by_worktrees(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            main = pathlib.Path(tmp) / "myrepo"
+            linked = pathlib.Path(tmp) / "linked-worktree"
+            main.mkdir()
+            identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+            # An inherited GIT_DIR would send these commands to a real repo.
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+            for command in (
+                ["init", "-q"],
+                [*identity, "commit", "-q", "--allow-empty", "-m", "init"],
+                ["worktree", "add", "-q", str(linked)],
+            ):
+                subprocess.run(
+                    ["git", "-C", str(main), *command],
+                    check=True,
+                    capture_output=True,
+                    env=env,
+                )
+            archive_root = pathlib.Path(tmp) / "archive"
+
+            for project_root in (main, linked):
+                self.assertEqual(
+                    prompt_workflow_sessions.default_exports_dir(
+                        archive_root, project_root
+                    ),
+                    archive_root / "incoming" / "myrepo",
+                )
+
+    def test_default_exports_dir_looks_past_layout_directory_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for name in ("alpha", "beta"):
+                subprocess.run(
+                    ["git", "init", "-q", "--bare", str(root / name / ".bare")],
+                    check=True,
+                    capture_output=True,
+                    env={
+                        k: v for k, v in os.environ.items() if not k.startswith("GIT_")
+                    },
+                )
+                (root / name / ".git").write_text("gitdir: ./.bare\n")
+
+            with unittest.mock.patch.dict(os.environ, {"GIT_DIR": str(root)}):
+                for name in ("alpha", "beta"):
+                    self.assertEqual(
+                        prompt_workflow_sessions.default_exports_dir(root, root / name),
+                        root / "incoming" / name,
+                    )
+
+    def test_rereading_a_zip_does_not_undo_a_newer_title(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            zip_path = self._write_export_zip(root / "exports", title="from zip")
+            self._harvest(root, zip_path)
+            prompt_workflow_sessions.record_session_observation(
+                root,
+                host_id="host-1",
+                title="newer",
+                updated_at="2026-03-01T00:00:00+00:00",
+            )
+            index_path = root / "project" / "sessions" / "index.jsonl"
+            before = index_path.read_text()
+
+            self._harvest(root, zip_path)
+
+            self.assertEqual(index_path.read_text(), before)
+
+    def test_newest_of_several_zips_wins_in_either_order(self) -> None:
+        for order in ((1, 2), (2, 1)):
+            with self.subTest(order=order), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                zips = {
+                    number: self._write_export_zip(
+                        root / "exports",
+                        f"session-export-{number}.zip",
+                        title=title,
+                        modified=number * 1000.0,
+                    )
+                    for number, title in ((1, "old"), (2, "new"))
+                }
+                for _ in range(2):
+                    for number in order:
+                        self._harvest(root, zips[number])
+
+                self.assertEqual(self._title(root), "new")
+
+    def test_newer_zip_reapplies_after_its_index_change_is_discarded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            prompt_workflow_sessions.record_session_observation(
+                root,
+                host_id="host-1",
+                title="old",
+                updated_at="1970-01-01T00:00:00+00:00",
+            )
+            index_path = root / "project" / "sessions" / "index.jsonl"
+            committed = index_path.read_text()
+            zip_path = self._write_export_zip(root / "exports", title="new")
+            self._harvest(root, zip_path)
+
+            index_path.write_text(committed)
+            self._harvest(root, zip_path)
+
+            self.assertEqual(self._title(root), "new")
+
+    def test_older_zip_cannot_replace_a_title_a_newer_zip_confirmed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            prompt_workflow_sessions.record_session_observation(
+                root,
+                host_id="host-1",
+                child_id="c-1",
+                title="new",
+                updated_at="1970-01-01T00:00:00+00:00",
+            )
+            older = self._write_export_zip(
+                root / "exports", "session-export-1.zip", title="old", modified=1000.0
+            )
+            newer = self._write_export_zip(
+                root / "exports", "session-export-2.zip", title="new", modified=2000.0
+            )
+
+            self._harvest(root, newer)
+            self._harvest(root, older)
+
+            self.assertEqual(self._title(root), "new")
+
+    def test_harvest_accepts_an_index_row_without_updated_at(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            index_path = root / "project" / "sessions" / "index.jsonl"
+            index_path.parent.mkdir(parents=True)
+            index_path.write_text('{"host_id": "host-1"}\n')
+
+            self._harvest(root, self._write_export_zip(root / "exports", title="t"))
+
+            self.assertEqual(self._title(root), "t")
 
     def test_sync_mirrors_nested_file_without_alias_reconciliation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

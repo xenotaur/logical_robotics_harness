@@ -1114,9 +1114,33 @@ def _compatibility_issues(
                 )
             )
         else:
-            issues.extend(_codex_policy_issues(skill_name, metadata))
+            if _openai_yaml_root_is_falsy_non_mapping(openai_yaml):
+                issues.append(
+                    SkillCheckIssue(
+                        skill_name=skill_name,
+                        code="invalid_codex_metadata",
+                        message=(
+                            "Codex metadata in agents/openai.yaml must be a mapping"
+                        ),
+                    )
+                )
+            else:
+                issues.extend(_codex_policy_issues(skill_name, metadata))
 
     return issues
+
+
+def _openai_yaml_root_is_falsy_non_mapping(source_content: bytes) -> bool:
+    """Return True for a falsy non-mapping top level the Codex loader hides.
+
+    `CodexSkillRenderer._load_openai_yaml` reads every falsy top level (`[]`,
+    `false`, `0`, `""`, `no`, ...) as empty metadata, and install relies on
+    that. `lrh skills export --target chatgpt` rejects these files, so check
+    reports them; only `None` (an empty, null, or comments-only file) means
+    no metadata. Call only after the loader succeeded on the same bytes.
+    """
+    loaded = yaml.safe_load(source_content.decode("utf-8"))
+    return loaded is not None and not isinstance(loaded, dict)
 
 
 def _codex_policy_issues(

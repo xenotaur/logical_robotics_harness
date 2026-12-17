@@ -184,12 +184,18 @@ most 300 characters of any one passage, and never code or diffs.
   rules out an archive recommendation, whatever the reading. Only the
   maintainer can override one; this skill never does, and says what would
   clear each.
-- **Review flags** (`multi_day_prompts`, `memory_write`, `risky_action`):
-  read *all* the user's prompts, not just the tail (`list_events`, paging
-  back with `before_uuid`). For each flag, state in one line whether the
-  flagged action was asked for, using the scan's preceding prompt, and why
-  the session's standing task is or isn't finished. An unapproved risky
-  action is a loose end, reported first.
+- **Review flags** (`multi_day_prompts`, `memory_write`, `risky_action`,
+  `pr_not_found`): read *all* the user's prompts, not just the tail
+  (`list_events`, paging back with `before_uuid`). For each flag, state in
+  one line whether the flagged action was asked for, using the scan's
+  preceding prompt, and why the session's standing task is or isn't
+  finished. An unapproved risky action is a loose end, reported first.
+- **`pr_not_found`**: gh could not find a PR the session acted on. Decide
+  whether it was ever real: a placeholder in a test command (such as
+  `o/r#1`) needs only a note. If the flag says gh could not see the
+  repository and the session's own words show a real PR there, treat it as
+  an open PR you cannot check: a loose end, so no archive recommendation
+  until the maintainer confirms its state.
 
 ### 6. Judge
 

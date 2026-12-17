@@ -14,16 +14,23 @@ session_transcript: claude-app:bc80892c-f46b-4e29-8a25-293f1b41d320
 
 # Summary
 
-TODO: Briefly summarize the intended prompt-driven work.
+PR-mode self-review of PR 949, two cold-subagent rounds, substituting for bot re-review.
 
 # Result
 
-TODO: Fill in what happened.
+Round 1 (head d9886836): one blocking finding, reproduced: the applied-export marker in
+the shared archive outlived discarded index changes. Fixed by moving it into the index row
+(maintainer's choice). Round 2 (head 4f7f9412): no blocking findings.
 
 # Validation
 
-TODO: List tests or checks run.
+`scripts/test` (2,996 tests), format and lint pass; `lrh validate` reports 0 errors.
 
 # Follow-up
 
-TODO: List deferred work.
+- A row with no `export_modified_at` takes any zip once, even an old one (as `main` did).
+- Code without this field drops it when it rewrites the index, so a stale install can
+  let old zips replace later titles.
+- Freshness uses file modification time; a copied or touched old export looks new.
+- A newest zip with no title or branch, processed first, can leave a stale value.
+- The archived metadata copy holds the last processed zip (predates this change).

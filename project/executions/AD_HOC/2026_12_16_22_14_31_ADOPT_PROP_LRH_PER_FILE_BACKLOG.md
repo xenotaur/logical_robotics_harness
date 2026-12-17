@@ -2,10 +2,10 @@
 execution_id: 2026_12_16_22_14_31_ADOPT_PROP_LRH_PER_FILE_BACKLOG
 prompt_id: PROMPT(AD_HOC:ADOPT_PROP_LRH_PER_FILE_BACKLOG)[2026-12-16T22:14:30+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
-pr:
-commit:
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/952
+commit: 2bb1c77d2162d41216de2db739db60ceebcf7343
 created_at: 2026-12-16T22:14:31+00:00
 agent: claude_app
 instruction_source: project/executions/AD_HOC/2026_12_16_07_01_30_PER_FILE_BACKLOG_RELATED_RULE_CLOSEOUT_NOTE.md

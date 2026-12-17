@@ -2,10 +2,10 @@
 execution_id: 2026_12_16_07_17_36_WI_LRH_FOCUS_STATUS_SEMANTICS_IMPL_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_FOCUS_STATUS_SEMANTICS_IMPL_SELFREVIEW)[2026-12-16T07:17:36+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_16_07_17_54_WI_LRH_FOCUS_STATUS_SEMANTICS_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/947
-commit:
+commit: c2998286bb15b058afd8735080826a10164adcda
 created_at: 2026-12-16T07:17:36+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-FOCUS-STATUS-SEMANTICS.md

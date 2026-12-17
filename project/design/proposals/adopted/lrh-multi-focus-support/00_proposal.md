@@ -4,10 +4,11 @@ type: design_proposal
 title: "Focus Model Gaps and Multi-Focus Support: Options and Recommendation"
 status: adopted
 created_on: 2026-10-11
-updated_on: 2026-12-15
+updated_on: 2026-12-16
 implementation_status: partial
 implemented_by:
   - "WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE"
+  - "WI-LRH-FOCUS-STATUS-SEMANTICS"
 supersedes: []
 superseded_by: null
 related_design:

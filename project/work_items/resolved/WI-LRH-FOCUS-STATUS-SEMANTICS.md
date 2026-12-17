@@ -2,10 +2,10 @@
 id: "WI-LRH-FOCUS-STATUS-SEMANTICS"
 title: "Give a non-active current focus one meaning in core state, the resolver and snapshots"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #947: only a current focus with status active counts as the focus, in core state, the precedence resolver, the focus-scoped snapshot and the dashboard summary. The dashboard summary function has no production caller, so that part is not user-visible.'
 owner: "anthony"
 contributors:
 - "anthony"

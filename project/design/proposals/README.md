@@ -189,9 +189,9 @@ Status: `adopted` / `implemented`.
 definitions of active leaf, an unused precedence resolver, and little focus
 display in `lrh serve`) and recommends closing them and adding a read-only
 focus registry before supporting several active foci. Status: `adopted` /
-`partial` (active-leaf decoupling is implemented via
-`WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE`; focus-status semantics, the registry and
-the deferred decisions remain under `WS-LRH-FOCUS-MODEL`).
+`partial` (active-leaf decoupling and focus-status semantics are implemented via
+`WI-LRH-FOCUS-ACTIVE-LEAF-DECOUPLE` and `WI-LRH-FOCUS-STATUS-SEMANTICS`; the
+registry and the deferred decisions remain under `WS-LRH-FOCUS-MODEL`).
 
 [`adopted/lrh-pii-scan/`](adopted/lrh-pii-scan/)
 — Sets LRH's approach to detecting personally identifiable information and

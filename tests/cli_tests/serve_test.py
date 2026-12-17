@@ -1526,6 +1526,55 @@ class TestLrhServeRoutes(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(json.loads(body)["error"], "no_project_directory")
 
+    def test_explicit_project_dir_loop_is_reported_when_resolve_does_not_raise(
+        self,
+    ) -> None:
+        # From Python 3.13, non-strict Path.resolve() returns a looping path
+        # instead of raising RuntimeError. Simulate that on older Pythons so
+        # the stat-based ELOOP check is exercised in CI.
+        original_resolve = pathlib.Path.resolve
+
+        def lenient_resolve(path: pathlib.Path, strict: bool = False):
+            try:
+                return original_resolve(path, strict=strict)
+            except RuntimeError:
+                return pathlib.Path(os.path.abspath(path))
+
+        patcher = unittest.mock.patch.object(pathlib.Path, "resolve", lenient_resolve)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        root, _base_url = self._registered_selector_server()
+        repo = root / "repos" / "loopnew"
+        repo.mkdir(parents=True)
+        (repo / "project").symlink_to("project")
+        _write_project_record(
+            root, "loopnew", str(repo), display_name="loopnew", project_dir="project"
+        )
+        unset = root / "repos" / "loopnewunset"
+        unset.mkdir(parents=True)
+        (unset / "project").symlink_to("project")
+        _write_project_record(
+            root,
+            "loopnewunset",
+            str(unset),
+            display_name="loopnewunset",
+            project_dir=None,
+        )
+        _httpd, base_url = self._start_server(root)
+
+        self._assert_project_path_unreadable(
+            base_url,
+            "loopnew",
+            expected_actions=["lrh meta set loopnew --project-dir DIR"],
+            # The stat-based branch's wording, not the RuntimeError one's.
+            reason="a symlink loop at",
+        )
+        status, _content_type, body = self._read_error(
+            base_url + "/api/project/loopnewunset/dependency-maps/main"
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(json.loads(body)["error"], "no_project_directory")
+
     @unittest.skipIf(
         sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
         "permission bits are not enforced for root or on Windows",

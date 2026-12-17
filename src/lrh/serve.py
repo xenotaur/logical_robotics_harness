@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import datetime
+import errno
 import hashlib
 import html
 import http.server
@@ -2946,6 +2947,20 @@ def _config_for_project_selector(
             reason=_path_error_reason(error, resolved_path),
             checkout_unreadable=checkout_unsearchable,
         ) from error
+    if not project_is_dir and selection.record.project_dir is not None:
+        # From Python 3.13 non-strict resolve() no longer raises on a symlink
+        # loop, so an explicit project_dir loop reaches here. Stat it to keep
+        # the error and report the loop rather than a missing directory.
+        try:
+            os.stat(resolved_path)
+        except OSError as error:
+            if error.errno == errno.ELOOP:
+                raise _project_path_unreadable_error(
+                    project_selector,
+                    registry_name=registry_name,
+                    reason=f'a symlink loop at "{resolved_path}"',
+                    checkout_unreadable=False,
+                ) from error
     if not project_is_dir:
         raise _no_project_directory_error(
             project_selector,

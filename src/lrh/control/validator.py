@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from lrh.control import (
+    backlog,
     execution_readiness,
     frontmatter_lint,
     models,
@@ -469,11 +470,42 @@ def validate_project(
             continue
         _validate_execution_record(project_root, artifact, issues)
 
+    _validate_backlog(project_root, issues)
+
     _validate_frontmatter_lint(
         project_root, sorted(project_root.glob("**/*.md")), issues
     )
 
     return ValidationReport(issues=issues)
+
+
+def _validate_backlog(project_root: Path, issues: list[ValidationIssue]) -> None:
+    """PROP-LRH-PER-FILE-BACKLOG Decision 7 checks, run only when
+    ``backlog/`` exists in the project directory."""
+
+    if not backlog.backlog_dir(project_root).is_dir():
+        return
+    layout = backlog.scan_layout(project_root)
+    records = []
+    for entry in layout.entries:
+        data = _parse_markdown_frontmatter(project_root, entry.path, issues)
+        if data is not None:
+            records.append((entry, data))
+    findings = [
+        *backlog.check_entries(records),
+        *backlog.check_misplaced(layout.misplaced),
+        *backlog.check_stray_legacy(project_root),
+    ]
+    for finding in findings:
+        issues.append(
+            _issue(
+                project_root,
+                finding.path,
+                finding.severity,
+                finding.code,
+                finding.message,
+            )
+        )
 
 
 def _validate_frontmatter_lint(

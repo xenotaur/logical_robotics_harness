@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-SCAN-GAPS
 title: "lrh steward scan: catch hand-back instructions and stop treating missing PRs as open"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Fixed the two lrh steward scan gaps from the first /lrh-session-triage trial in PR #956: imperative hand-back instructions in any unanswered block of the last turn raise open_offer, and a PR gh cannot resolve is a pr_not_found review flag instead of a hard stop.'
 owner: anthony
 contributors:
   - anthony

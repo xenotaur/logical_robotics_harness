@@ -58,7 +58,8 @@ scope and stays live.
 
 Review-fix approvals are one of the largest groups of asks the maintainer
 types (steward count, 2026-12-13). `/lrh-land` does not let chain initiation
-skip a sub-skill's own gate (`src/lrh/skills/lrh-land/SKILL.md:839-841`), and
+skip a sub-skill's own gate (`src/lrh/skills/lrh-land/SKILL.md`, "What This Skill Does Not Do": "Does
+not bypass any internal confirmation gate"), and
 `DEC-DELIBERATE-CHAIN-INITIATION.md:79-105` allows only a pure-restatement
 exception. `confirm_fixes_batch` got its exemption because an earlier
 decision already reduced asking at that gate

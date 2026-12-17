@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: implemented_by
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-LRH-WORK-AUDIT
 title: Implement lrh-work-audit Claude Code skill
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

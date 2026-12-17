@@ -2,7 +2,7 @@
 execution_id: 2026_12_16_22_20_44_WI_SKILLS_LRH_WORK_AUDIT_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_LRH_WORK_AUDIT_SELFREVIEW)[2026-12-16T22:20:39+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_16_22_22_07_WI_SKILLS_LRH_WORK_AUDIT
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/953
 commit:

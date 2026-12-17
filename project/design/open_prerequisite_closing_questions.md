@@ -162,9 +162,13 @@ landed, so the flag now exists, and the deny path behaves well. It would read
 `lrh work-items readiness <WI> --format json`: a blocked item shows as
 `prompt_ready: false` with a `blocking_reasons` entry starting
 `work item is marked blocked:`. There is no structured `blocked` field, so
-either add one or match that prefix. Readiness reads the working tree, so the
-"not available on `origin/main`" half of `/lrh-execute` Step 1 needs a separate
-git check (`git cat-file -e origin/main:<path>`). Limits: Claude only; it catches
+either add one or match that prefix. Readiness reads the working tree, so a
+branch that has cleared the flag passes while `origin/main` is still blocked.
+The hook must therefore apply `/lrh-execute` Step 1's own rules against
+`origin/main` (`lrh-execute/references/creation-pr-check.md`): a successful
+`git fetch origin main`, the work item present there with `status: proposed`,
+and `blocked` not true there. It denies when the fetch fails or any of these
+cannot be read. Limits: Claude only; it catches
 only questions that name the work item; it cannot see decisions that live only
 in chat; it needs `lrh` on `PATH` and a cwd in an LRH repo; checked-in project
 settings affect every contributor, so ship it as an opt-in `lrh` command plus

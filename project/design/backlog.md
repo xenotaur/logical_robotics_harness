@@ -2653,7 +2653,8 @@ is Claude-only, catches only questions that name the work item, needs `lrh` on
 every contributor.
 
 **Next step:** decide whether to file a work item for an opt-in hook that
-reads `lrh work-items readiness <WI> --format json` plus a git check for
-`origin/main` (recommended in D5).
+reads `lrh work-items readiness <WI> --format json` plus `/lrh-execute`
+Step 1's `origin/main` checks (fetch, `status: proposed`, `blocked` not true;
+recommended in D5).
 
 **Status:** Open.

@@ -3,8 +3,8 @@ execution_id: 2026_12_17_19_04_06_MEMORY_FORCE_HELP_TEXT_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:MEMORY_FORCE_HELP_TEXT_SELFREVIEW)[2026-12-17T19:04:05+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
-pr:
+rerun_of: 2026_12_17_19_08_55_MEMORY_FORCE_HELP_TEXT
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/967
 commit:
 created_at: 2026-12-17T19:04:06+00:00
 agent: claude_app

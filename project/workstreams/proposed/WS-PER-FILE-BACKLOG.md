@@ -14,7 +14,7 @@ summary: >
 related_focus: []
 related_roadmap: []
 related_design:
-  - project/design/proposals/proposed/lrh-per-file-backlog/00_proposal.md
+  - project/design/proposals/adopted/lrh-per-file-backlog/00_proposal.md
   - project/design/backlog.md
   - project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md
   - project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md
@@ -94,10 +94,11 @@ are:
    across `open/` and `closed/`, `title` present, status vocabulary,
    status/bucket agreement, `noted` date, `promoted_to` when promoted, `(kind,
    subject)` uniqueness among open and deferred entries, `revisit_when` for
-   `deferred`, the `closed` date, `related:` shapes, stray legacy files); `lrh
-   backlog list` (filters `--status`, `--kind`, `--priority`; open entries by
-   default; text, table, and JSON output) and `lrh backlog search` (including
-   legacy content). Filed as `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`.
+   `deferred`, the `closed` date, `related:` shapes, misplaced files under
+   `project/backlog/`, stray legacy files); `lrh backlog list` (filters
+   `--status`, `--kind`, `--priority`, `--all`; open entries by default; text,
+   table, and JSON output) and `lrh backlog search` (including legacy
+   content). Filed as `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS`.
 2. **Migrate LRH** — convert the entries in `project/design/backlog.md` (50
    as of 2026-12-15) and the two proposal-local backlogs, resolved and
    obsolete ones into `closed/` with a `closed` date; replace each legacy
@@ -176,6 +177,6 @@ are:
 
 ## Relationship to Design
 
-- Design proposal: `project/design/proposals/proposed/lrh-per-file-backlog/00_proposal.md`
+- Design proposal: `project/design/proposals/adopted/lrh-per-file-backlog/00_proposal.md`
 - Structural precedent: `project/workstreams/resolved/WS-LRH-MEMORY-COMMAND.md`
 - Current backlog: `project/design/backlog.md`

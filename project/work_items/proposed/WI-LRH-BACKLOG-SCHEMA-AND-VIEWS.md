@@ -14,7 +14,7 @@ related_roadmap: []
 related_workstreams:
   - WS-PER-FILE-BACKLOG
 related_design:
-  - project/design/proposals/proposed/lrh-per-file-backlog/00_proposal.md
+  - project/design/proposals/adopted/lrh-per-file-backlog/00_proposal.md
   - project/design/backlog.md
 depends_on: []
 blocked_by: []
@@ -31,7 +31,7 @@ forbidden_actions:
   - migrate_lrh_backlog
   - implement_semantic_search
 acceptance:
-  - "lrh validate applies every PROP-LRH-PER-FILE-BACKLOG Decision 7 check to files under project/backlog/open/ and project/backlog/closed/, and runs no backlog checks when project/backlog/ is absent"
+  - "lrh validate applies every PROP-LRH-PER-FILE-BACKLOG Decision 7 check to files under project/backlog/open/ and project/backlog/closed/ at the severity Decision 7 assigns (error or warning), treats null, empty-string and empty-list optional fields as absent, and runs no backlog checks when project/backlog/ is absent"
   - "lrh backlog list filters by --status, --kind and --priority, selects by the status field rather than the bucket, shows only status open entries unless --status or --all says otherwise, and prints text, table and JSON"
   - "lrh backlog search does deterministic substring matching over frontmatter and body, consistent with lrh search and lrh memory search, and also searches the Decision 7 legacy candidate files that fail the stub test, labelling those matches legacy"
   - "lrh validate warns about Decision 7 stray legacy candidates (found by walking the validated project directory, not via git) that are neither pointer stubs nor marked backlog_exempt, and never flags repository docs outside the project directory"
@@ -132,25 +132,27 @@ it.
    not resolve `related:` values, and `list`/`search` treat them as opaque
    strings.
 3. Add backlog checks to `src/lrh/control/validator.py`, run only when
-   `project/backlog/` exists, implementing every Decision 7 rule: `id`
-   present, lowercase-kebab and equal to the filename stem; `id` unique across
+   `project/backlog/` exists, implementing every Decision 7 rule at the
+   severity Decision 7 lists. Errors: `id` present, lowercase-kebab with at
+   least one letter, and equal to the filename stem; `id` unique across
    `open/` and `closed/`; `title` present and non-empty; `status` in `open |
-   deferred | promoted | resolved | dropped`; status/bucket agreement as a
-   warning; `noted` parses as a date; `promoted_to` set when `status` is
-   `promoted`; `revisit_when` non-empty when `status` is `deferred`;
-   `closed`, when present, parses as a date; `closed` present for every
-   entry in `closed/` (warning); `(kind, subject)` unique among entries
-   whose `status` is `open` or `deferred` when both are set; each `related:`
-   item is a string, is bare, and matches a Decision 4 shape (warning); any
-   `.md` under `project/backlog/` not directly inside `open/` or `closed/`
-   (warning). Also implement Decision 7's stray-legacy check: walk the
-   validated project directory (no git), take as candidates the files
-   outside `project/backlog/` whose basename matches `*backlog*.md`
-   (case-sensitive) or that sit under a directory named `backlog`, and warn
-   on each that is neither marked `backlog_exempt` nor a pointer stub under
-   Decision 7's stub test (`type: backlog_pointer` frontmatter; a prose-only
-   body with at most a leading `# ` title, no other heading, no table rows
-   or list items, at most 20 non-blank lines). Bodies of entries are not
+   deferred | promoted | resolved | dropped`; `noted` parses as a date;
+   `promoted_to` set when `status` is `promoted`; `revisit_when` non-empty
+   when `status` is `deferred`; `closed`, when set, parses as a date; `(kind,
+   subject)` unique among entries whose `status` is `open` or `deferred` when
+   both are set. Warnings: status/bucket disagreement; an entry in `closed/`
+   without `closed`; `priority` not `P0`-`P3`; an all-hex `id` of 7 to 40
+   characters; a `related:` item that is not a string, not bare, or matches no
+   Decision 4 shape; any `.md` under `project/backlog/` not directly inside
+   `open/` or `closed/`. Optional fields set to `null`, `""`, or `[]` count as
+   absent. Also implement Decision 7's stray-legacy check: walk the validated
+   project directory (no git), take as candidates the files outside
+   `project/backlog/` whose basename matches `*backlog*.md` (case-sensitive)
+   or that sit under a directory named `backlog`, and warn on each that is
+   neither marked `backlog_exempt` nor a pointer stub under Decision 7's stub
+   test (`type: backlog_pointer` frontmatter; a prose-only body with at most a
+   leading `# ` title, no other heading, no table rows or list items after any
+   leading whitespace, at most 20 non-blank lines). Bodies of entries are not
    validated.
 4. Implement `src/lrh/backlog_workflow.py` with `list` (filters `--status`,
    `--kind`, `--priority`, `--all`; `--format text|table|json`; selects by
@@ -211,10 +213,17 @@ it.
 - `docs/reference/schemas/backlog-entry.md` documents Decision 4's
   `related:` rule, and `lrh validate` warns on a `related:` item that is not
   a string, is not bare, or matches none of its shapes, with a test for each
-  shape, an unquoted `PR #441`, a digits-only commit, an annotated item, a
-  `;`-joined item, a comma-joined item, a backtick-wrapped path, a
-  multi-segment absolute path, `..` segments, a trailing full stop, and a
-  path with a trailing note.
+  shape (including `./src/lrh/cli/main.py` as a path) and these expected
+  results: an unquoted `PR #441` warns (it loads as `PR`, unrecognized); an
+  unquoted `0123456` warns (it loads as an integer) while a quoted
+  `"0123456"` is a commit; an annotated item, a `;`-joined item, a
+  comma-joined item, a backtick-wrapped path, a multi-segment absolute path,
+  a path with a `..` segment, `src/a.py.` (trailing full stop), and a path
+  with a trailing note are each unrecognized.
+- `lrh validate` reports each Decision 7 error check as an error and each
+  warning check as a warning, with tests for an example entry whose
+  optional fields are `null`, a `priority: p2`, a digits-only `id`, and an
+  all-hex `id`.
 - `lrh validate` reports 0 errors and `scripts/test` passes.
 
 ## Validation
@@ -245,5 +254,5 @@ it.
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/proposed/WS-PER-FILE-BACKLOG.md` (item 1)
-- Design: `project/design/proposals/proposed/lrh-per-file-backlog/00_proposal.md`
+- Design: `project/design/proposals/adopted/lrh-per-file-backlog/00_proposal.md`
   (Decisions 2-8)

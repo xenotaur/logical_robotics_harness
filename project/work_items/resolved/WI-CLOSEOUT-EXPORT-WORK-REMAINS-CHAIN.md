@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #957: /lrh-closeout Step 8 recommends /lrh-work-remains before the transcript archival offer, without invoking it.'
 blocked_reason: null
 blocked: false
 id: WI-CLOSEOUT-EXPORT-WORK-REMAINS-CHAIN
 title: Recommend /lrh-work-remains before the /lrh-closeout export offer
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

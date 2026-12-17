@@ -1460,6 +1460,166 @@ class TestLrhServeRoutes(unittest.TestCase):
                 self.assertEqual(status, 409)
                 self.assertEqual(json.loads(body)["error"], "no_project_directory")
 
+    def _assert_project_path_unreadable(
+        self, base_url: str, name: str, *, expected_actions: list[str], reason: str
+    ) -> None:
+        for route in (
+            f"/project/{name}/dependency-maps",
+            f"/project/{name}/dependency-maps/main",
+            f"/project/{name}/work-items/WI-A",
+            f"/project/{name}/work-items/WI-A/prompt",
+        ):
+            with self.subTest(project=name, route=route):
+                status, content_type, body = self._read_error(base_url + route)
+                self.assertEqual(status, 409)
+                self.assertIn("text/html", content_type)
+                self.assertIn("Project path can&#x27;t be used", body)
+                self.assertIn(reason, body)
+                for command in expected_actions:
+                    self.assertIn(f"<code>{html.escape(command)}</code>", body)
+                head_status, head_type, _ = self._read_error(
+                    base_url + route, head=True
+                )
+                self.assertEqual(head_status, 409)
+                self.assertIn("text/html", head_type)
+        with self.subTest(project=name, api=True):
+            status, content_type, body = self._read_error(
+                base_url + f"/api/project/{name}/dependency-maps/main"
+            )
+            payload = json.loads(body)
+            self.assertEqual(status, 409)
+            self.assertIn("application/json", content_type)
+            self.assertEqual(payload["error"], "project_path_unreadable")
+            self.assertEqual(payload["next_actions"], expected_actions)
+            self.assertIn(reason, payload["message"])
+
+    def test_project_routes_explain_an_explicit_project_dir_symlink_loop(
+        self,
+    ) -> None:
+        root, _base_url = self._registered_selector_server()
+        for name, project_dir in (("loopproj", "project"), ("loopctl", "control")):
+            repo = root / "repos" / name
+            repo.mkdir(parents=True)
+            (repo / project_dir).symlink_to(project_dir)
+            _write_project_record(
+                root, name, str(repo), display_name=name, project_dir=project_dir
+            )
+        # Without an explicit project_dir the loop stays a missing directory.
+        unset = root / "repos" / "loopunset"
+        unset.mkdir(parents=True)
+        (unset / "project").symlink_to("project")
+        _write_project_record(
+            root, "loopunset", str(unset), display_name="loopunset", project_dir=None
+        )
+        _httpd, base_url = self._start_server(root)
+
+        for name in ("loopproj", "loopctl"):
+            self._assert_project_path_unreadable(
+                base_url,
+                name,
+                expected_actions=[f"lrh meta set {name} --project-dir DIR"],
+                reason="symlink loop",
+            )
+        status, _content_type, body = self._read_error(
+            base_url + "/api/project/loopunset/dependency-maps/main"
+        )
+        self.assertEqual(status, 409)
+        self.assertEqual(json.loads(body)["error"], "no_project_directory")
+
+    @unittest.skipIf(
+        sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+        "permission bits are not enforced for root or on Windows",
+    )
+    def test_project_routes_explain_an_unreadable_project_path(self) -> None:
+        root, _base_url = self._registered_selector_server()
+
+        # A checkout with no read or search access.
+        locked_repo = root / "repos" / "lockedrepo"
+        _write_minimal_project(locked_repo)
+        _write_project_record(
+            root, "lockedrepo", str(locked_repo), display_name="lockedrepo"
+        )
+        # The same, for a record without project_dir: Meta does not stat the
+        # project directory, so serve's own is_dir() call meets the error.
+        locked_unset = root / "repos" / "lockedunset"
+        _write_minimal_project(locked_unset)
+        _write_project_record(
+            root,
+            "lockedunset",
+            str(locked_unset),
+            display_name="lockedunset",
+            project_dir=None,
+        )
+        # A nested project_dir whose middle directory is unreadable, inside a
+        # readable checkout: a new checkout path would not help.
+        nested = root / "repos" / "nested"
+        (nested / "a" / "b").mkdir(parents=True)
+        _write_project_record(
+            root, "nested", str(nested), display_name="nested", project_dir="a/b"
+        )
+        # <repo>/project linking into a directory whose parent is unreadable.
+        linkpar = root / "repos" / "linkpar"
+        linkpar.mkdir(parents=True)
+        sealed = root / "sealed"
+        (sealed / "inner").mkdir(parents=True)
+        (linkpar / "project").symlink_to(sealed / "inner")
+        _write_project_record(
+            root, "linkpar", str(linkpar), display_name="linkpar", project_dir=None
+        )
+        # <repo>/project linking to a directory that is itself mode 000, under
+        # searchable parents: is_dir() passes, so only an access check sees it.
+        target = root / "repos" / "target"
+        target.mkdir(parents=True)
+        closed = root / "closed-target"
+        closed.mkdir()
+        (target / "project").symlink_to(closed)
+        _write_project_record(
+            root, "target", str(target), display_name="target", project_dir=None
+        )
+        for path in (locked_repo, locked_unset, sealed, closed, nested / "a"):
+            os.chmod(path, 0)
+            self.addCleanup(os.chmod, path, 0o755)
+        _httpd, base_url = self._start_server(root)
+
+        for name in ("lockedrepo", "lockedunset"):
+            self._assert_project_path_unreadable(
+                base_url,
+                name,
+                expected_actions=[
+                    f"lrh meta set {name} --local-repo-path PATH",
+                    f"lrh meta set {name} --project-dir DIR",
+                ],
+                reason="permission denied",
+            )
+        for name in ("linkpar", "target", "nested"):
+            self._assert_project_path_unreadable(
+                base_url,
+                name,
+                expected_actions=[f"lrh meta set {name} --project-dir DIR"],
+                reason="permission denied",
+            )
+
+    @unittest.skipIf(
+        sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+        "permission bits are not enforced for root or on Windows",
+    )
+    def test_search_only_checkout_with_readable_project_still_serves(self) -> None:
+        root, _base_url = self._registered_selector_server()
+        repo = root / "repos" / "searchonly"
+        _write_viewer_project(repo)
+        _write_project_record(root, "searchonly", str(repo), display_name="S")
+        os.chmod(repo, 0o111)
+        self.addCleanup(os.chmod, repo, 0o755)
+        _httpd, base_url = self._start_server(root)
+
+        for route in (
+            "/project/searchonly/dependency-maps",
+            "/project/searchonly/work-items/WI-A",
+        ):
+            with self.subTest(route=route):
+                status, _content_type, _body = self._read(base_url + route)
+                self.assertEqual(status, 200)
+
     def test_project_routes_offer_only_fixes_that_work_around_a_project_file(
         self,
     ) -> None:

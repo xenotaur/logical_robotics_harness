@@ -47,9 +47,12 @@ class SessionRecord:
     branch: str | None = None
     written_branches: tuple[str, ...] = ()
     updated_at: str | None = None
+    # When the newest export zip applied to this row was written. It lives in
+    # the row so that it is kept or discarded along with what it protects.
+    export_modified_at: float | None = None
 
     def to_json_dict(self) -> dict[str, typing.Any]:
-        return {
+        data = {
             "host_id": self.host_id,
             "child_ids": list(self.child_ids),
             "title": self.title,
@@ -58,6 +61,10 @@ class SessionRecord:
             "written_branches": list(self.written_branches),
             "updated_at": self.updated_at,
         }
+        # Written only when set, so rows without it are not rewritten.
+        if self.export_modified_at is not None:
+            data["export_modified_at"] = self.export_modified_at
+        return data
 
 
 @dataclasses.dataclass(frozen=True)
@@ -151,6 +158,7 @@ def load_session_index(
             branch=data.get("branch"),
             written_branches=tuple(data.get("written_branches") or ()),
             updated_at=data.get("updated_at"),
+            export_modified_at=data.get("export_modified_at"),
         )
     return records
 
@@ -556,7 +564,10 @@ def _merge(
     branch: str | None,
     written_branches: typing.Sequence[str] | None,
     updated_at: str,
+    export_modified_at: float | None = None,
 ) -> SessionRecord:
+    if existing and existing.export_modified_at is not None:
+        export_modified_at = max(existing.export_modified_at, export_modified_at or 0.0)
     child_ids = set(existing.child_ids) if existing else set()
     if child_id:
         child_ids.add(child_id)
@@ -576,6 +587,7 @@ def _merge(
         ),
         written_branches=tuple(sorted(written)),
         updated_at=updated_at,
+        export_modified_at=export_modified_at,
     )
 
 
@@ -589,6 +601,7 @@ def record_session_observation(
     pr: str | None = None,
     branch: str | None = None,
     written_branches: typing.Sequence[str] | None = None,
+    export_modified_at: float | None = None,
 ) -> pathlib.Path:
     """Merge one observation into the session identity for ``host_id``.
 
@@ -610,6 +623,7 @@ def record_session_observation(
         branch=branch,
         written_branches=written_branches,
         updated_at=updated_at,
+        export_modified_at=export_modified_at,
     )
     path = index_path(project_root)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1162,24 +1176,6 @@ def persist_export_metadata(
     return dest
 
 
-# Key added to the persisted copy: when the zip it came from was written.
-_EXPORT_MODIFIED_FIELD = "exportModifiedAt"
-
-
-def _harvested_export_time(
-    archive_root: pathlib.Path, session_key: str
-) -> float | None:
-    """Modification time of the newest export harvested for a session."""
-
-    try:
-        stored = json.loads(
-            exports_path(archive_root, session_key).read_text(encoding="utf-8")
-        )
-        return float(stored[_EXPORT_MODIFIED_FIELD])
-    except (OSError, ValueError, TypeError, KeyError):
-        return None
-
-
 def sync_export(
     project_root: str | pathlib.Path,
     archive_root: pathlib.Path,
@@ -1198,18 +1194,7 @@ def sync_export(
 
     metadata = harvest_export_metadata(export_zip)
     session_key = session_key_from_metadata(metadata)
-    archive_key = session_key or export_zip.stem
-    # Zips stay in the exports folder and are re-read on every sync, so one
-    # no newer than what was already harvested must not replace anything.
-    modified = export_zip.stat().st_mtime
-    harvested = _harvested_export_time(archive_root, archive_key)
-    superseded = harvested is not None and modified <= harvested
-    if not superseded:
-        persist_export_metadata(
-            archive_root,
-            archive_key,
-            {**metadata, _EXPORT_MODIFIED_FIELD: modified},
-        )
+    persist_export_metadata(archive_root, session_key or export_zip.stem, metadata)
     if session_key is None:
         return None
 
@@ -1225,13 +1210,21 @@ def sync_export(
     first_title = title if isinstance(title, str) else None
     first_branch = branch if isinstance(branch, str) else None
 
+    # Zips stay in the exports folder and are re-read on every sync, so one
+    # no newer than what this row already took must not replace anything.
+    modified = export_zip.stat().st_mtime
     existing = load_session_index(project_root).get(session_key)
     if existing is not None:
+        applied = existing.export_modified_at
+        superseded = applied is not None and modified <= applied
         if superseded:
             first_title = None if existing.title is not None else first_title
             first_branch = None if existing.branch is not None else first_branch
+        # A newer zip with a title or branch is written even when it matches
+        # the row, so that an older zip cannot replace them afterwards.
         if (
-            (first_child_id is None or first_child_id in existing.child_ids)
+            (superseded or (first_title is None and first_branch is None))
+            and (first_child_id is None or first_child_id in existing.child_ids)
             and first_title in (None, existing.title)
             and first_branch in (None, existing.branch)
             and all(url is None or url in existing.prs for url in pr_urls)
@@ -1247,6 +1240,7 @@ def sync_export(
             title=first_title if index == 0 else None,
             pr=pr_url,
             branch=first_branch if index == 0 else None,
+            export_modified_at=modified,
         )
     return load_session_index(project_root).get(session_key)
 

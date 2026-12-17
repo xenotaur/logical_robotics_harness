@@ -414,6 +414,47 @@ class SessionsCliTest(unittest.TestCase):
 
                 self.assertEqual(self._title(root), "new")
 
+    def test_newer_zip_reapplies_after_its_index_change_is_discarded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            prompt_workflow_sessions.record_session_observation(
+                root,
+                host_id="host-1",
+                title="old",
+                updated_at="1970-01-01T00:00:00+00:00",
+            )
+            index_path = root / "project" / "sessions" / "index.jsonl"
+            committed = index_path.read_text()
+            zip_path = self._write_export_zip(root / "exports", title="new")
+            self._harvest(root, zip_path)
+
+            index_path.write_text(committed)
+            self._harvest(root, zip_path)
+
+            self.assertEqual(self._title(root), "new")
+
+    def test_older_zip_cannot_replace_a_title_a_newer_zip_confirmed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            prompt_workflow_sessions.record_session_observation(
+                root,
+                host_id="host-1",
+                child_id="c-1",
+                title="new",
+                updated_at="1970-01-01T00:00:00+00:00",
+            )
+            older = self._write_export_zip(
+                root / "exports", "session-export-1.zip", title="old", modified=1000.0
+            )
+            newer = self._write_export_zip(
+                root / "exports", "session-export-2.zip", title="new", modified=2000.0
+            )
+
+            self._harvest(root, newer)
+            self._harvest(root, older)
+
+            self.assertEqual(self._title(root), "new")
+
     def test_harvest_accepts_an_index_row_without_updated_at(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

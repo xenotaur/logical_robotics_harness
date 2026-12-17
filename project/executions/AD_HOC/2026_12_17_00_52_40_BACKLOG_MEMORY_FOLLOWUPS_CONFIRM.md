@@ -2,10 +2,10 @@
 execution_id: 2026_12_17_00_52_40_BACKLOG_MEMORY_FOLLOWUPS_CONFIRM
 prompt_id: PROMPT(AD_HOC:BACKLOG_MEMORY_FOLLOWUPS_CONFIRM)[2026-12-17T00:52:40+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_16_22_23_57_BACKLOG_MEMORY_FOLLOWUPS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/955
-commit:
+commit: 81124ce9306b84d7bb4240a4073d4c072605815f
 created_at: 2026-12-17T00:52:40+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/955

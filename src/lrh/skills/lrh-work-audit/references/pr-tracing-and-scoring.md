@@ -59,7 +59,7 @@ closeout was skipped. Record the PR URL as the suggested closeout target.
 | Classification | Condition | Suggested action |
 |----------------|-----------|-----------------|
 | `likely-landed` | A matching merged PR was found | `run /lrh-closeout <pr-url>` |
-| `truly-orphaned` | No matching merged or open PR found | `manually set status: failed or abandoned` |
+| `truly-orphaned` | No matching merged or open PR found | `manually set status: failed` |
 | `needs-review` | Multiple candidate PRs found | Investigate which PR is the actual one before acting |
 
 For `likely-landed` records, include the PR URL in the audit artifact's
@@ -84,7 +84,7 @@ How much completing this WI would unblock or accelerate other work:
 | 2 | 1 other WI depends on this, or it is in the project's current workstream |
 | 1 | No other WIs depend on this, and it is not in an active workstream |
 
-Check via: `grep -r "<WI-ID>" project/work_items/proposed/ project/work_items/active/ | grep "depends_on"`.
+Check via: `git grep -l "<WI-ID>" -- project/work_items/proposed/ project/work_items/active/`, then read each found file and confirm `<WI-ID>` appears in the frontmatter `depends_on:` list (not just in the body or commit notes). Block-style YAML puts each dependency on its own line under `depends_on:`, so a pipe to `grep "depends_on"` would miss them; read the frontmatter directly.
 
 ### Axis 2 — Feasibility (1–3)
 
@@ -96,15 +96,15 @@ How ready the WI is to execute right now:
 | 2 | `prompt_ready: yes` but minor readiness warnings present, or one dependency is `active` (in-flight) |
 | 1 | `prompt_ready: no`, or `blocked: true`, or a dependency is still `proposed` |
 
-### Axis 3 — Risk (1–3, lower = higher risk to defer)
+### Axis 3 — Risk (1–3, higher = higher risk to defer)
 
 How much worse things get if this WI stays unexecuted:
 
 | Score | Condition |
 |-------|-----------|
-| 3 | Deferring causes no known degradation (new feature, additive only) |
+| 3 | Deferring blocks other WIs, leaves a known defect unfixed, or accumulates drift in a critical system |
 | 2 | Deferring leaves a known gap in tooling or documentation that slows future work |
-| 1 | Deferring blocks other WIs, leaves a known defect unfixed, or accumulates drift in a critical system |
+| 1 | Deferring causes no known degradation (new feature, additive only) |
 
 ### Axis 4 — Momentum (1–3)
 
@@ -113,7 +113,7 @@ Existing signals that this WI is in motion:
 | Score | Condition |
 |-------|-----------|
 | 3 | Has an `in_progress` execution record and/or an open PR |
-| 2 | Has a `failed` or `abandoned` execution record (prior attempt, worth resuming) or recent git commits reference the WI |
+| 2 | Has a `failed` or `reverted` execution record (prior attempt, worth resuming) or recent git commits reference the WI |
 | 1 | No prior execution record, no recent git activity |
 
 ### Interpreting the Composite Score

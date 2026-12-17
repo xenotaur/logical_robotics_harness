@@ -66,7 +66,7 @@ For each in-scope work item, run these checks in order:
 2. **Check execution records**: `ls project/executions/<WI-ID>/` and read the
    highest-status record's `status:` field.
 
-3. **Check git log**: `git log --oneline --grep="<WI-ID>" -- HEAD` for merged
+3. **Check git log**: `git log --oneline --grep="<WI-ID>" HEAD` for merged
    commits referencing this WI.
 
 4. **Check open PRs**: `gh pr list --search "<WI-ID> in:title,body" --state open`.

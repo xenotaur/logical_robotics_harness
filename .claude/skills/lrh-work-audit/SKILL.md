@@ -128,8 +128,8 @@ Score each `proposed` and `active` item using the rubric from
 - **Impact** (1–3): how many other items depend on this, or how central it is
   to the project's stated goals
 - **Feasibility** (1–3): `prompt_ready`, depends_on satisfied, no blockers
-- **Risk** (1–3, lower = riskier): items touching core infrastructure or with
-  many dependents score lower (more risk to defer)
+- **Risk** (1–3, higher = riskier): items touching core infrastructure or with
+  many dependents score higher (more risk to defer)
 - **Momentum** (1–3): has an `in_progress` execution record, an open PR, or
   recent git activity in its acceptance-criteria files
 

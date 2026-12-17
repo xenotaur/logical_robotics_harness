@@ -886,6 +886,13 @@ one-line reason:
 
 If no offers were skipped, omit this section.
 
+**Session-wide check (just before the archival offer):** recommend that the
+user run `/lrh-work-remains` before archiving, when that skill is available.
+Closeout sees only its target's artifact chain; `/lrh-work-remains` checks
+the whole session. Make the recommendation whether or not "Pending offers"
+is non-empty. It is a recommendation only: never invoke `/lrh-work-remains`
+from closeout.
+
 **Transcript archival offer:** offer the
 backend-appropriate local transcript archival/export workflow when one is
 available. Always make this offer, whether or not offers are pending —
@@ -943,6 +950,8 @@ Before reporting completion, verify:
 - [ ] `lrh validate` reports 0 errors before commit
 - [ ] Committed to `main` (not a feature branch)
 - [ ] `session_transcript: pending` reminder included in report if applicable
+- [ ] `/lrh-work-remains` recommended, not invoked, just before the
+      transcript archival offer when that skill is available
 - [ ] Transcript archival offer made after the Pending offers section, with
       the not-resolved wording when that section was non-empty
 

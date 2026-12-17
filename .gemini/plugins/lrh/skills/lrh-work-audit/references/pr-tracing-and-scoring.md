@@ -38,11 +38,15 @@ the commit SHA and date.
 
 ### Step 3 — Identify the PR
 
-Convert the commit SHA to a PR number using the GitHub API:
+Convert the commit SHA to a PR number using the GitHub commits API:
 
 ```bash
-gh pr list --search "<commit-sha>" --state merged --json number,url,title
+gh api repos/<OWNER>/<REPO>/commits/<commit-sha>/pulls \
+  --jq '.[] | {number, url: .html_url, title}'
 ```
+
+Replace `<OWNER>/<REPO>` with the repository's owner and name (e.g. from
+`gh repo view --json owner,name --jq '"\\(.owner.login)/\\(.name)"'`).
 
 Or search by WI-ID directly:
 

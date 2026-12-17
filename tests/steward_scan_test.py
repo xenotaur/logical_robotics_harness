@@ -147,6 +147,9 @@ class LastTurnTest(ScanTestCase):
             "Report back with the result.",
             "Send me the export path.",
             "Once you have run it, I'll check the export.",
+            "Next steps\n  - Paste the output here.",
+            "Next steps\n- **Paste back** the output.",
+            "Run both commands, then paste back the output.",
         ):
             with self.subTest(phrase=phrase):
                 data = self.scan(
@@ -179,6 +182,9 @@ class LastTurnTest(ScanTestCase):
             "Launching a review agent; it will report back when done.",
             "I'll paste the summary here.",
             "Once you have time, read the summary.",
+            "I'll check the logs and send them to the archive.",
+            "I'll check the logs and report back when done.",
+            "The review agent will finish its checks, then send me the summary.",
         ):
             with self.subTest(line=line):
                 data = self.scan(

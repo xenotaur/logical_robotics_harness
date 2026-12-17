@@ -50,12 +50,16 @@ OFFER_RE = re.compile(
     re.IGNORECASE,
 )
 # Instructions that hand the next step to the user without asking a question:
-# an imperative at the start of a sentence, line or list item (optionally after
-# "please", "and" or "then"), so the assistant narrating its own or an agent's
-# work ("it will report back", "I'll paste it here") does not count.
+# an imperative at the start of a sentence or of a (possibly indented, possibly
+# bold) list item, optionally after "please" or after another imperative and
+# "and"/"then" ("Run it and paste the output here"). The assistant narrating
+# its own or an agent's work ("it will report back", "I'll check the logs and
+# send them") does not count.
 _HANDBACK_START = (
-    r"(?:^|(?<=[.!?:;])\s+|\b(?:and|then)\s+)"
-    r"(?:[-*>]\s*|\d+[.)]\s*|\*\*)?(?:please\s+)?"
+    r"(?:^[ \t]*|(?<=[.!?:;])[ \t]+)"
+    r"(?:(?:[-*>]|\d+[.)])[ \t]*)?(?:\*\*)?(?:please\s+)?"
+    r"(?:(?:run|open|try|copy|execute|type|start|launch)\b[^.\n]{0,80}?"
+    r"\b(?:and|then)\s+)?"
 )
 HANDBACK_RE = re.compile(
     _HANDBACK_START + r"(?:paste (?:it |them |this |that |the [\w-]+ )?back"
@@ -836,7 +840,7 @@ def _hand_back(blocks: list[tuple[str, _Entry]]) -> dict | None:
         line = next(
             (item for item in text.splitlines() if match.group(0) in item), text
         )
-        phrase = match.group(0).strip(" -*>")
+        phrase = match.group(0).strip(" \t-*>")
         return _finding(
             "open_offer",
             f"hands the next step to the user {phrase!r}: {_excerpt(line)!r}",

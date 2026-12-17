@@ -5,7 +5,7 @@ work_item: AD_HOC
 status: in_progress
 rerun_of: 2026_08_14_23_52_21_WI_SKILLS_TUTORIAL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/558
-commit: 69401196
+commit: "69401196"
 created_at: 2026-12-17T00:59:46+00:00
 agent: claude-code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/558

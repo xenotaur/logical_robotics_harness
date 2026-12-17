@@ -2,13 +2,13 @@
 execution_id: 2026_12_15_19_57_29_WI_CONVERSATIONS_EXPORT_MANIFEST_KIND_VALIDATION
 prompt_id: PROMPT(AD_HOC:WI_CONVERSATIONS_EXPORT_MANIFEST_KIND_VALIDATION)[2026-12-15T19:50:57+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/938
-commit:
+commit: 54a48c55b18a3fdf417cf1e224acf22bd9d8e6d5
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CONVERSATIONS-EXPORT-MANIFEST-KIND-VALIDATION.md
-session_transcript: pending
+session_transcript: claude-app:fc298588-4176-48c4-97a3-fc1feb7c9d07
 created_at: 2026-12-15T19:57:29+00:00
 ---
 

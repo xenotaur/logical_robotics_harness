@@ -171,6 +171,13 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   `assigned_by`), or renaming or removing a field, increments
   `schema_version`, so a validator for one version rejects the next instead
   of misreading it.
+- **PRs seen only by the scan** (amended 2026-12-17,
+  `WI-LRH-STEWARD-DASHBOARD-POLISH`). A PR a session acted on, known from the
+  transcript scan but not from evidence, is stored with `head_sha: null`. An
+  `ask.locks` entry may never name such a PR: a ready reply is always pinned to
+  a known head.
+- **Open inbox rows with no listed session** go in an optional top-level
+  `inbox_items` list (same amendment), so the page can show them.
 - **Files.** `snapshots/<UTC-timestamp>.json` plus `snapshots/latest.json`.
 - **Documentation.** `docs/reference/schemas/steward-snapshot.md`, with the
   `threads.yaml` format.
@@ -195,6 +202,12 @@ steps, merges, simple yes, choose, real decisions, moot close-outs); a
 table; then **Parked**, **Ready to close** and **Unsorted**. Status is shown as
 text plus a shape, never colour alone.
 
+*Amended 2026-12-17 (`WI-LRH-STEWARD-DASHBOARD-POLISH`):* until steward
+judgments exist, Needs you ends with an **Untriaged signals** block: open
+closing questions the scan found, and open inbox rows that name no listed
+session. It is labelled unverified, kept apart from the judged groups, and not
+counted as waiting on the maintainer.
+
 ### Decision 6: Replies are copied, never sent
 
 The page has no path to a session: pages get no session tools, and the steward
@@ -206,8 +219,15 @@ the session rather than acting on new code. Evidence older than 24 hours is
 marked "check before sending"; once GitHub is connected, a live head check
 marks a card stale. An optional "I sent it" tick is a hint for the steward to
 re-read that session, never an approval. Pages may link only to `https://`
-addresses found in data, so the clickable session links stay in the steward's
-chat digest.
+addresses found in data.
+
+*Amended 2026-12-17 (`WI-LRH-STEWARD-DASHBOARD-POLISH`):* a session title may
+link to `claude://code/continue?session=<id>`, which the desktop app's URL
+handler accepts. The link is built from a session id that matches
+`^local_[A-Za-z0-9-]+$`, never copied from data, so the rule above still holds
+for every address taken from data. Opening a session is not sending to it: the
+reply is still copied and pasted. If the link does not open from an artifact
+page, titles stay plain text with a Copy session id control.
 
 ### Decision 7: Refresh by phase; no timer
 
@@ -268,12 +288,19 @@ one work item at a time:
    Depends on D1, D3 and the workstream's evidence and scan steps.
 5. `/lrh-steward-digest` (workstream step 7) also writes the snapshot and,
    behind a gate, renders and publishes the dashboard. Depends on D2 and D4.
+6. **D5 `WI-LRH-STEWARD-DASHBOARD-POLISH`** (added 2026-12-17 after the first
+   live dashboard): title case, session links, PRs from the scan, and the
+   Untriaged signals block. Depends on D2 and D4.
+7. **D6 `WI-LRH-STEWARD-DASHBOARD-REFRESH`** (added 2026-12-17): the Decision 8
+   spike, brought into the workstream because the maintainer asked for a
+   refresh button. Ends in a recommendation and a follow-up work item for the
+   button. Depends on D2 and D4.
 
 Phase 1 runs before D2 lands: the hand-run steward writes snapshots to this
 schema and publishes a prototype page that reads its embedded snapshot, which D2
-turns into the template. Later, outside the workstream's exit criteria: a
-live-refresh spike (Decision 8, GitHub checks from the page, and whether a Data
-dataset can reach a local MCP server).
+turns into the template. The live-refresh spike (Decision 8) is now D6;
+GitHub checks from the page stay later, outside the workstream's exit
+criteria.
 
 ## Open Questions
 
@@ -285,7 +312,7 @@ dataset can reach a local MCP server).
   contributor's PRs); Embodied AI; Taurcode (AI prompts); Taurworks (CLI task
   switcher); Replication Vector / Velumin (game, backing library).
 - Whether to connect GitHub on claude.ai for live PR checks.
-- Phase 3 trust level (Decision 8).
+- Phase 3 trust level (Decision 8); D6 recommends one.
 - Vendor asks, beside the steward's attested-approvals ask: a read-only session
   API, and an allowed `claude://` session link from pages.
 

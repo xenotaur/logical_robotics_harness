@@ -170,6 +170,9 @@ them or a validated skip. If the user's live reply diverges from the stored
 values, apply the profile-update offer at the end of the run (see the
 propose-and-confirm flow doc) rather than silently persisting the override.
 
+**Valid replies** (Step 2 gate; shown per Gate presentation below):
+"Yes, start" · "Change conditions" · "Not now". A validated `skip_if_opted_in` skip shows the conditions without asking.
+
 ### Step 3 — Resolve session transcript
 
 Resolve a transcript value for the backend that authored the primary
@@ -540,6 +543,9 @@ re-check rather than proceeding — Step 7 commits control-plane files to
 merge that never reaches `MERGED` (rejected, dequeued, failed) is a
 stop-work condition, not a silent retry — report it and wait for direction.
 
+**Valid replies** (Step 6 gate; shown per Gate presentation below):
+"Merge it" · "I'll merge" · "Not now". When a workstream closeout is offered: "Merge, criteria met" · "Merge only" · "I'll merge" · "Not now"; "Merge only" merges and runs the non-branching closeout but never closes the workstream or adopts the proposal, as Step 6 already says.
+
 ### Step 7 — Execute the previewed closeout
 
 <!-- GATE-DEFINITION -->
@@ -760,6 +766,31 @@ Report to the user:
 - Execution record path and prompt ID
 - CHAIN-NOTE summary (cycles, stops, gates, friction)
 - Any friction or stops encountered during the run
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 

@@ -27,7 +27,7 @@ forbidden_actions:
 acceptance:
   - STYLE.md §"Test Tree Layout" documents the <mod>_tests/ subdirectory convention
   - tests/cli_tests/main_tests/__init__.py exists
-  - tests/cli_tests/main_tests/survey_test.py exists with identical content to the former tests/cli_tests/survey_test.py
+  - tests/cli_tests/main_tests/survey_test.py exists with content identical to the former tests/cli_tests/survey_test.py except for the repo-root depth fix (parents[2] to parents[3])
   - tests/cli_tests/survey_test.py no longer exists
   - scripts/test passes with 0 failures
   - lrh validate passes with 0 errors
@@ -81,8 +81,10 @@ as the first step of a two-part layout migration (see
 2. Create `tests/cli_tests/main_tests/__init__.py` (empty).
 
 3. Move `tests/cli_tests/survey_test.py` to
-   `tests/cli_tests/main_tests/survey_test.py`. No content changes — this
-   is a pure relocation. Update any import paths if affected.
+   `tests/cli_tests/main_tests/survey_test.py`. The only content change is
+   the repo-root expression `pathlib.Path(__file__).resolve().parents[2]`,
+   which must become `parents[3]` because the file is one directory deeper.
+   Update any import paths if affected.
 
 ## Non-Goals
 
@@ -90,7 +92,8 @@ as the first step of a two-part layout migration (see
   `main_tests/` — that is `WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION`.
 - Do not address the `meta_tests/` directory ambiguity — that is
   `WI-META-TESTS-LAYOUT-AUDIT`.
-- Do not add or modify any test logic.
+- Do not add or modify any test logic beyond the `parents[N]` repo-root depth
+  fix that the move requires.
 - Do not create new tests for any subcommand.
 
 ## Acceptance Criteria
@@ -99,7 +102,8 @@ as the first step of a two-part layout migration (see
   convention with a concrete example (`main_tests/survey_test.py`).
 - `tests/cli_tests/main_tests/__init__.py` exists.
 - `tests/cli_tests/main_tests/survey_test.py` exists with content identical
-  to the former `tests/cli_tests/survey_test.py`.
+  to the former `tests/cli_tests/survey_test.py`, except for the repo-root
+  depth fix (`parents[2]` to `parents[3]`).
 - `tests/cli_tests/survey_test.py` no longer exists.
 - `scripts/test` passes with 0 failures.
 - `lrh validate` passes with 0 errors.
@@ -113,9 +117,8 @@ as the first step of a two-part layout migration (see
 ## Risk Notes
 
 - `unittest` discovery (`python -m unittest discover -s tests -p '*_test.py'`,
-  as used by `scripts/test`) recurses into subdirectories by default, so the
-  new `tests/cli_tests/main_tests/` directory should be discovered automatically.
-  Verify after the move that `scripts/test` still finds and runs the relocated file.
-- The `__init__.py` is required for consistency with all other test
-  subdirectories; omitting it causes `unittest` to fail to import test modules
-  that use package-relative imports.
+  as used by `scripts/test`) recurses only into subdirectories that contain an
+  `__init__.py`. Verify after the move that `scripts/test` still finds and runs
+  the relocated file.
+- Omitting the `__init__.py` does not raise an error: discovery silently skips
+  the directory and the suite still reports success without running its tests.

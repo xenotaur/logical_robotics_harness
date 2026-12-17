@@ -1,0 +1,146 @@
+---
+id: WI-CLOSING-QUESTION-HOOK
+title: 'Add an opt-in PreToolUse hook that denies a closing question offering /lrh-execute for a blocked or unavailable work item'
+type: deliverable
+status: proposed
+blocked: false
+blocked_reason: null
+resolution: null
+owner: anthony
+contributors:
+  - anthony
+assigned_agents: []
+related_focus: []
+related_roadmap: []
+related_workstreams: []
+related_design:
+  - project/design/open_prerequisite_closing_questions.md
+  - project/design/backlog.md
+depends_on: []
+blocked_by: []
+expected_actions:
+  - edit_file
+  - add_tests
+forbidden_actions:
+  - force_push
+  - delete_branch
+  - merge_pr
+  - 'add_hook_to_checked_in_claude_settings'
+  - 'edit_user_global_claude_settings'
+acceptance:
+  - 'A new `lrh` subcommand reads a Claude Code PreToolUse hook payload on stdin and, for `mcp__ccd_turn__wrap_up` only, denies (permissionDecision "deny") when `tool_input.ask` or any `tool_input.actions[].label` offers `/lrh-execute` or `/lrh-implement` for a work item that /lrh-execute Step 1 would stop on; every other call gets no decision (exit 0, no output)'
+  - 'The work-item check applies /lrh-execute Step 1 rules against origin/main (`lrh-execute/references/creation-pr-check.md`): a successful `git fetch origin main`, the work item present there with `status: proposed`, and `blocked` not true there; the flag is read from origin/main frontmatter with the existing parser, not by matching readiness text'
+  - 'In an LRH repo, a failed fetch or an unreadable work item denies with a reason saying so; outside an LRH repo (no project/work_items) the command makes no decision'
+  - 'The deny reason quotes `blocked_reason` word for word (or names the unmet availability rule) and tells Claude to ask about that item and to show /lrh-execute only as "After that (not actionable yet)"; it is computed fresh on every call, so a settled decision no longer denies'
+  - 'Unit tests cover allow, deny-blocked, deny-unavailable, deny-fetch-failed, no-WI-named, non-wrap_up tool and non-LRH cwd; a how-to doc gives an opt-in `.claude/settings.local.json` (or user settings) snippet with a timeout, and states the limits; `lrh validate` reports 0 errors'
+required_evidence:
+  - unit_tests
+  - lrh_validate
+  - manual_review
+artifacts_expected:
+  - 'src/lrh/ (new hook-check module and CLI subcommand)'
+  - 'tests/ (unit tests for the hook check)'
+  - 'docs/ (how-to: opt in to the closing-question hook)'
+  - 'project/design/open_prerequisite_closing_questions.md (D5 status)'
+  - 'project/design/backlog.md (close the deferred-hook entry)'
+---
+
+# WI-CLOSING-QUESTION-HOOK
+
+## Summary
+
+Sessions still sometimes end with a question box offering `/lrh-execute <WI>`
+while that work item is blocked or not yet available on `origin/main`. The
+skill rule (D4) is advisory. This work item adds the deterministic layer from
+D5: an `lrh` command, used as an opt-in Claude Code `PreToolUse` hook on
+`mcp__ccd_turn__wrap_up`, that denies such a question with a reason Claude can
+act on.
+
+## Problem / Context
+
+- Design: `project/design/open_prerequisite_closing_questions.md` D5; backlog
+  entry "Deferred: a PreToolUse hook on the closing-question box".
+- D1-D4 have landed (`WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`,
+  `WI-EXECUTE-BLOCKED-WI-STOP`, `WI-SKILLS-LRH-NEXT-STEP-REPORTING`), so
+  `blocked: true` with `blocked_reason` now exists on proposed work items.
+- Evidence (PR #950, 2026-12-16): the hook fires on `wrap_up`, its input
+  carries `tool_input.ask` and `tool_input.actions[].label`, and a deny works.
+  Claude gets an `is_error` result with the reason, retries once with a
+  question built from it, and does not loop. A stale deny (fixed-text reason
+  after the decision was settled) left the turn with no question box, so the
+  check must read live state on every call. The retry's buttons were guesses,
+  so the reason must quote `blocked_reason`.
+- Readiness JSON has no structured `blocked` field, and its text drops the
+  colon when `blocked_reason` is empty (`src/lrh/assist/work_item_prompt_core.py:113-114`).
+  So the check reads the frontmatter itself. Readiness reads the working tree,
+  so the check reads `origin/main`.
+
+Prior art check:
+- Duplication: none. No `PreToolUse` handling exists in `src/`. `PROP-LRH-SIGNED-GATE-ANSWERS`
+  cites the deferred hook as related, not a duplicate. External: Claude Code's
+  own hook mechanism is adopted, not rebuilt.
+- Demand: the backlog entry above and D5's recommendation (PR #950). Close the
+  backlog entry when this lands.
+
+## Scope
+
+- One `lrh` subcommand (name chosen at implementation, e.g.
+  `lrh hooks closing-question`) that reads the hook payload on stdin and
+  prints a PreToolUse decision or nothing.
+- The origin/main work-item check, reusing the existing frontmatter parser and
+  the Step 1 rules.
+- Unit tests and an opt-in how-to with a settings snippet and its limits.
+- D5 and backlog status updates.
+
+## Required Changes
+
+1. Add the hook-check module: parse the payload; act only on
+   `mcp__ccd_turn__wrap_up`; find `/lrh-execute` or `/lrh-implement` in `ask`
+   or `actions[].label`; collect `WI-*` IDs from those texts.
+2. For each ID, run `git fetch origin main` once, read the work item from
+   `origin/main`, and apply the Step 1 rules. Deny on the first failure, with a
+   reason that quotes `blocked_reason` or names the unmet rule.
+3. Outside an LRH repo, make no decision. Inside one, deny on fetch failure or
+   an unreadable item.
+4. Wire the subcommand into the CLI, with tests for each case in Acceptance.
+5. Write the how-to: the opt-in settings snippet (`matcher:
+   "mcp__ccd_turn__wrap_up"`, a command hook with a timeout), what the user
+   sees on a deny, and the limits below.
+6. Update D5 (built, opt-in) and close the backlog entry.
+
+## Non-Goals
+
+- No checked-in `.claude/settings.json` hook, and no edits to anyone's user
+  settings: it affects every contributor, so it stays opt-in.
+- No `AskUserQuestion` matching until a fire-and-deny test confirms its payload
+  shape.
+- Not catching questions that do not name the work item, decisions that live
+  only in chat, or backends other than Claude.
+- No change to `/lrh-execute` Step 1 itself.
+
+## Acceptance Criteria
+
+- `wrap_up` offering `/lrh-execute` for a blocked or unavailable work item is
+  denied with a reason quoting the blocker; other calls get no decision.
+- The check reads `origin/main` frontmatter, after a fresh fetch, on every call.
+- Fetch failure or an unreadable item in an LRH repo denies; a non-LRH cwd
+  makes no decision.
+- Unit tests cover the cases listed in the frontmatter; the how-to exists.
+- `lrh validate` reports 0 errors.
+
+## Validation
+
+- `scripts/format --check --diff`
+- `scripts/lint`
+- `scripts/test`
+- `lrh validate`
+- Manual: install the snippet in a scratch clone's `.claude/settings.local.json`, start a desktop session, and confirm a deny for a blocked fixture WI and no deny once it is unblocked.
+
+## Risk Notes
+
+- Latency: a fetch on every `wrap_up` that names `/lrh-execute`. The hook only
+  fetches when such text is present; set a timeout in the snippet.
+- Offline use denies these offers (fail safe, same as Step 1); the reason says
+  the fetch failed so the user knows why.
+- A stale `lrh` on `PATH` (another checkout) runs old logic; the how-to says
+  which `lrh` the snippet calls.

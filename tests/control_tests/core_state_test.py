@@ -126,6 +126,29 @@ class TestCoreState(unittest.TestCase):
         self.assertEqual(leaf_ids, ["WI-A", "WI-B"])
         self.assertEqual(list(state.planning.active_leaf_ids), leaf_ids)
 
+    def test_non_active_focus_relates_no_work_items(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            _write_representative_project(root)
+            focus_file = root / "project" / "focus" / "current_focus.md"
+            focus_file.write_text(
+                focus_file.read_text(encoding="utf-8").replace(
+                    "status: active", "status: paused"
+                ),
+                encoding="utf-8",
+            )
+
+            state = core_state.load_core_project_state(root)
+
+        self.assertEqual(state.validation.error_count, 0)
+        self.assertEqual(state.current_focus.status, "paused")
+        self.assertFalse(
+            any(item.is_current_focus_related for item in state.work_items)
+        )
+        self.assertEqual(
+            [item.id for item in state.active_leaf_work_items], ["WI-A", "WI-B"]
+        )
+
     def test_typed_summary_preserves_source_runtime_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

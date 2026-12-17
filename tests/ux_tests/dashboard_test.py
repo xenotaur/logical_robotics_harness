@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import pathlib
 import tempfile
 import unittest
@@ -400,6 +401,17 @@ class CoreStateAdapterTest(unittest.TestCase):
 
         self.assertEqual(summary.active_work_count, 1)
         self.assertEqual(summary.status, dashboard.OperationalStatus.ACTIVE_WORK)
+
+    def test_project_summary_labels_a_non_active_focus(self) -> None:
+        active = dashboard.project_summary_from_core_state(
+            _core_state(current_focus=_focus())
+        )
+        paused = dashboard.project_summary_from_core_state(
+            _core_state(current_focus=dataclasses.replace(_focus(), status="paused"))
+        )
+
+        self.assertEqual(active.current_focus, "Current Focus")
+        self.assertEqual(paused.current_focus, "Current Focus (paused)")
 
     def test_project_summary_counts_blockers_before_active_work(self) -> None:
         blocked_item = _work_item(

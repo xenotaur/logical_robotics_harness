@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from lrh import core_state
+from lrh.control import models as control_models
 from lrh.meta import workspace as meta_workspace
 
 
@@ -360,6 +361,16 @@ def evidence_summary_from_core_state(
     return EvidenceSummaryView(state="available", total_count=total)
 
 
+def _focus_label(focus: core_state.FocusState | None) -> str | None:
+    """Focus title, marked with its status when it is not the active focus."""
+
+    if focus is None:
+        return None
+    if control_models.is_active_focus_status(focus.status):
+        return focus.title
+    return f"{focus.title} ({focus.status})"
+
+
 def project_summary_from_core_state(
     state: core_state.CoreProjectState,
 ) -> ProjectSummaryView:
@@ -374,7 +385,7 @@ def project_summary_from_core_state(
         steady=_is_known_steady(state),
     )
     status = derive_operational_status(inputs)
-    focus = state.current_focus.title if state.current_focus is not None else None
+    focus = _focus_label(state.current_focus)
     return ProjectSummaryView(
         project_id=str(state.identity.project_root),
         name=state.identity.project_name,

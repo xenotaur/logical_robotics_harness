@@ -2,14 +2,14 @@
 execution_id: 2026_12_17_00_51_23_SKILLS_DOC_RELATED_DESIGN_REPOINT_CONFIRM
 prompt_id: PROMPT(AD_HOC:SKILLS_DOC_RELATED_DESIGN_REPOINT_CONFIRM)[2026-12-17T00:51:14+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_16_22_22_21_SKILLS_DOC_RELATED_DESIGN_REPOINT
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/954
-commit:
+commit: 81bd90b869fc8a27e8dd4c359d7cc22c73e03846
 created_at: 2026-12-17T00:51:23+00:00
 agent: claude_code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/954
-session_transcript: pending
+session_transcript: claude-app:b8ccff86-7173-4b64-858b-1dc6f386f062
 ---
 
 # Summary

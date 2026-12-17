@@ -2,14 +2,14 @@
 execution_id: 2026_12_16_22_22_21_SKILLS_DOC_RELATED_DESIGN_REPOINT
 prompt_id: PROMPT(WI-SKILLS-DOC-RELATED-DESIGN-REPOINT:SKILLS_DOC_RELATED_DESIGN_REPOINT)[2026-12-16T18:30:05+00:00]
 work_item: WI-SKILLS-DOC-RELATED-DESIGN-REPOINT
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/954
-commit:
+commit: 81bd90b869fc8a27e8dd4c359d7cc22c73e03846
 created_at: 2026-12-16T22:22:21+00:00
 agent: claude_code
 instruction_source: project/work_items/proposed/WI-SKILLS-DOC-RELATED-DESIGN-REPOINT.md
-session_transcript: pending
+session_transcript: claude-app:b8ccff86-7173-4b64-858b-1dc6f386f062
 ---
 
 # Summary

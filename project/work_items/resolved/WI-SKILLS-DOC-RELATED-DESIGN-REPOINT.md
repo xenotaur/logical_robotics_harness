@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Repointed related_design in the three resolved doc-skills work items at the adopted lrh-doc-skills proposal; merged in PR #954 (commit 81bd90b).'
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-DOC-RELATED-DESIGN-REPOINT
 title: Repoint three resolved doc-skills WIs' related_design at the adopted proposal
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

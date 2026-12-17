@@ -2,10 +2,10 @@
 execution_id: 2026_12_17_00_53_07_SIGNED_GATE_ANSWERS_NITS_CONFIRM
 prompt_id: PROMPT(AD_HOC:SIGNED_GATE_ANSWERS_NITS_CONFIRM)[2026-12-17T00:53:07+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/951
-commit:
+commit: e0cfa357a872f113f0bd4b67e36dacbe9211ad6a
 created_at: 2026-12-17T00:53:07+00:00
 agent: claude-code (claude-opus-5-5)
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/951

@@ -2,13 +2,13 @@
 execution_id: 2026_12_16_22_43_24_WI_TEST_LAYOUT_SUBDIRECTORY_CONVENTION_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_TEST_LAYOUT_SUBDIRECTORY_CONVENTION_CONFIRM)[2026-12-16T22:43:24+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_16_22_28_15_WI_TEST_LAYOUT_SUBDIRECTORY_CONVENTION
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/958
-commit:
+commit: e1aa6aa5e6ee08042dde510499cac72a7bb776f1
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/958
-session_transcript: pending
+session_transcript: claude-app:56e26950-a2c7-4fe5-acae-55216781527b
 created_at: 2026-12-16T22:43:24+00:00
 ---
 

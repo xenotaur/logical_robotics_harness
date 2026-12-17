@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Documented the <module>_tests/ test layout in STYLE.md and moved survey_test.py to tests/cli_tests/main_tests/ in PR #958 (commit e1aa6aa5e6ee08042dde510499cac72a7bb776f1)'
 blocked_reason: null
 blocked: false
 id: WI-TEST-LAYOUT-SUBDIRECTORY-CONVENTION
 title: Extend STYLE.md test layout rule and migrate survey_test.py to main_tests/
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

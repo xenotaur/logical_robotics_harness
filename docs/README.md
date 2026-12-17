@@ -16,6 +16,8 @@ LRH uses a lightweight, GitHub-rendered, Diátaxis-inspired structure:
 
 Use [Documentation structure](reference/documentation-structure.md) when deciding where future documentation belongs.
 
+Use [LRH skills](reference/skills.md) to look up what an individual LRH skill does, when to use it, and whether an agent may invoke it unprompted.
+
 ## Current how-to guides
 
 - [Validate a project control directory](how-to/validate-a-project.md) — run current `lrh validate` checks against an LRH `project/` directory.

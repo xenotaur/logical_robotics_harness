@@ -2,14 +2,14 @@
 execution_id: 2026_12_16_07_18_39_WI_SKILLS_CODEX_CHECK_FALSY_OPENAI_YAML_IMPL
 prompt_id: PROMPT(WI-SKILLS-CODEX-CHECK-FALSY-OPENAI-YAML:WI_SKILLS_CODEX_CHECK_FALSY_OPENAI_YAML_IMPL)[2026-12-16T04:56:15+00:00]
 work_item: WI-SKILLS-CODEX-CHECK-FALSY-OPENAI-YAML
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/948
-commit:
+commit: d801d85f9b689c1714ea990e14126ed98fcd207e
 created_at: 2026-12-16T07:18:39+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-SKILLS-CODEX-CHECK-FALSY-OPENAI-YAML.md
-session_transcript: pending
+session_transcript: claude-app:9a96d262-76e5-4e8e-92e0-0e30d7776fbf
 ---
 
 # Summary

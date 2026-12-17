@@ -32,6 +32,7 @@ acceptance:
   - True module mirrors (argcomplete_adapter, completion_sources, desktop_protocol, desktop_supervisor, github_cli, pr_brief, serve, serve_triage, vcs) remain at tests/cli_tests/
   - tests/cli_tests/main_test.py remains at tests/cli_tests/ (whole-CLI wiring)
   - No orphaned files remain at the old paths
+  - No current guidance names a moved file at its old path, including in adopted or resolved artifacts
   - Every test file left at tests/cli_tests/ is listed as staying or was classified as staying by the same rule
   - scripts/test runs the same number of tests before and after the move
   - scripts/test passes with 0 failures
@@ -80,10 +81,9 @@ resolved (PR #958). That WI documented the `<module>_tests/` convention in
 `STYLE.md`, created `tests/cli_tests/main_tests/__init__.py`, and moved
 `survey_test.py` as the proof of concept.
 
-PR #949 edits `tests/cli_tests/sessions_test.py`, and PR #700 adds
-`tests/cli_tests/branches_test.py`. Both were open when this WI was refreshed
-on 2026-12-16. Check their state before starting: landing them first avoids a
-rename conflict and leaves no new file at the old location.
+PR #700 adds `tests/cli_tests/branches_test.py` and was still open on
+2026-12-17. Check its state before starting: landing it first means its new
+file can move with the others instead of appearing at the old location later.
 
 ## Problem / Context
 
@@ -166,17 +166,23 @@ files, since each file ends up one level deeper:
 Check every moved file for these patterns before committing. No other logic
 changes are permitted.
 
-Update references to the moved files' old paths in user-facing documentation
-and in work items that are still open. Known at the refresh:
+Update references to the moved files' old paths wherever they act as current
+guidance, even in an adopted or resolved artifact (`AGENTS.md` § Gate policy).
+Search the repository for the old paths and judge each statement. Known at the
+refresh:
 
 - `WI-SESSION-ARCHIVE-CLOSEOUT-SAFETY` names `sessions_test.py`, including in
   a validation command.
 - `WI-CLI-WIRING-TESTS-VALIDATE-GITHUB-WORKSTREAMS` names `work_items_test.py`.
 - `WI-LRH-BACKLOG-SCHEMA-AND-VIEWS` plans a new `backlog_test.py` at the old
   location.
+- The adopted proposal
+  `project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md`
+  lists `skills_test.py` under "Existing tests to extend, not replace".
 
-Leave resolved work items, adopted proposals, evidence, audits and execution
-records as they are; they describe the tree at the time.
+Leave historical narrative as it is, such as execution records, audits,
+evidence, and completed acceptance criteria that say where a file was when the
+work was done.
 
 Files that stay at `tests/cli_tests/` (true module mirrors or whole-CLI):
 
@@ -207,6 +213,8 @@ Files that stay at `tests/cli_tests/` (true module mirrors or whole-CLI):
 - Every `*_test.py` file left at `tests/cli_tests/` is on the "Files that
   stay" list or was classified as staying by the same rule.
 - `scripts/test` runs the same number of tests before and after the move.
+- No current guidance names a moved file at its old path, including in adopted or
+  resolved artifacts.
 - True module mirror files and `main_test.py` remain at `tests/cli_tests/`.
 - `scripts/test` passes with 0 failures.
 - `lrh validate` passes with 0 errors.

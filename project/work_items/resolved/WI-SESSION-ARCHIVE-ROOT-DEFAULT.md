@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Merged in PR #949: --exports-dir defaults to a per-repository folder under the archive root; archive-root location recorded as Decision 7 of PROP-LRH-SESSION-ARCHIVE-SYNC.'
 blocked_reason: null
 blocked: false
 id: WI-SESSION-ARCHIVE-ROOT-DEFAULT
 title: Confirm the archive-root-location decision and wire Claude export-zip ingestion
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

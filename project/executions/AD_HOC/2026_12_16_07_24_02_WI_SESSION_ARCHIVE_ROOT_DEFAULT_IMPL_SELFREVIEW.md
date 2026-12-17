@@ -2,10 +2,10 @@
 execution_id: 2026_12_16_07_24_02_WI_SESSION_ARCHIVE_ROOT_DEFAULT_IMPL_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_SESSION_ARCHIVE_ROOT_DEFAULT_IMPL_SELFREVIEW)[2026-12-16T07:24:02+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_16_07_24_02_WI_SESSION_ARCHIVE_ROOT_DEFAULT_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/949
-commit:
+commit: 02db374a4c6c04be24577bac275151aaf18f9f7c
 created_at: 2026-12-16T07:24:02+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-SESSION-ARCHIVE-ROOT-DEFAULT.md

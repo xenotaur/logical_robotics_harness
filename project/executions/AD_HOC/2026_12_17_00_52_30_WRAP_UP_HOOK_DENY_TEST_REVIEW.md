@@ -2,10 +2,10 @@
 execution_id: 2026_12_17_00_52_30_WRAP_UP_HOOK_DENY_TEST_REVIEW
 prompt_id: PROMPT(AD_HOC:WRAP_UP_HOOK_DENY_TEST_REVIEW)[2026-12-16T22:12:14+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/950
-commit: a3812ccd4e704bfbd37862162e6afa97a8fdc5f2
+commit: b62ed867b06e2ae9d10cf222451e9a226d2daed8
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/950
 session_transcript: claude-app:125fec3b-9757-484f-9234-42a89f4808cf

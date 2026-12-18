@@ -2,10 +2,10 @@
 execution_id: 2026_12_18_03_48_45_LRH_DOC_SKILLS_ADOPTED_PATH
 prompt_id: PROMPT(AD_HOC:LRH_DOC_SKILLS_ADOPTED_PATH)[2026-12-18T03:41:51+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/969
-commit:
+commit: 0a616d3293abb99bb24f12a744d569d98bbcd380
 created_at: 2026-12-18T03:48:45+00:00
 agent: claude_code
 instruction_source: "Ad-hoc user request: follow-up to PR #954"

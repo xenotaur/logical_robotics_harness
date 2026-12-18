@@ -26,7 +26,7 @@ forbidden_actions:
 acceptance:
   - docs/tutorials/using-claude-code-skills.md exists, following the Step-based shape of first-lrh-project.md (numbered Steps, "What success looks like", "Where to go next")
   - The tutorial's worked examples are /lrh-work-remains (report-only) followed by /lrh-work-item (stopping at its Step 5 confirm gate, before any file write)
-  - The tutorial teaches that a skill can be run by typing its command or asking in plain words, and notes that lrh-antigravity-export, lrh-codex-export, and lrh-codex-session must be typed, without naming disable-model-invocation or when_to_use
+  - The tutorial teaches that a skill can be run by typing its command or asking in plain words, without naming deprecated skill aliases, disable-model-invocation, or when_to_use
   - The tutorial links to docs/reference/export-and-session-id-skills.md, and to a general skills catalog if one exists, without repeating their content
   - The tutorial explicitly defers chain-authorization (/lrh-land, /lrh-execute, completion/stop-work conditions) to a future tutorial, named in "Where to go next"
   - docs/tutorials/README.md's "Currently relevant docs" list has a new one-line entry for the tutorial, matching the existing three entries' format
@@ -94,10 +94,10 @@ Rechecked 2026-12-16 with tracked files only:
    and including its Step 5 confirm-before-write gate, without completing
    the write, to show what a confirm gate looks like and why it exists.
 3. Teach that a skill can be run by typing its command or asking in plain
-   words, and note that a few (`lrh-antigravity-export`, `lrh-codex-export`,
-   `lrh-codex-session`) must be typed. Recheck that list against the skill
-   sources when writing. Do not name `disable-model-invocation` or
-   `when_to_use` — that is reference-level detail, out of scope here.
+   words. Do not list the typed-only skills: as of 2026-12-18 they are all
+   deprecated stubs for old names, which a newcomer should not learn. Do not
+   name `disable-model-invocation` or `when_to_use`, which is reference-level
+   detail.
 4. "Where to go next" section: link to `use-lrh-with-agent-assistants.md`
    for install/config and to
    `docs/reference/export-and-session-id-skills.md` (plus a general skills
@@ -125,9 +125,9 @@ Rechecked 2026-12-16 with tracked files only:
   Step-based shape of `first-lrh-project.md`.
 - The tutorial's worked examples are `/lrh-work-remains` then `/lrh-work-item`
   (stopping at the confirm gate).
-- The tutorial teaches typing a command or asking in plain words, and notes
-  the few skills that must be typed, without naming
-  `disable-model-invocation` or `when_to_use`.
+- The tutorial teaches typing a command or asking in plain words, without
+  naming deprecated skill aliases, `disable-model-invocation`, or
+  `when_to_use`.
 - The tutorial links to the export and session-ID skills reference page (and a
   general skills catalog, if one exists) without repeating it.
 - The tutorial defers chain-authorization to a future tutorial, noted in

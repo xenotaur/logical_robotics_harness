@@ -2,10 +2,10 @@
 id: "WI-SERVE-PROJECT-PATH-ERRORS-FRAMED"
 title: "Return a framed error, not a dropped connection, for unresolvable or unreadable project paths in lrh serve"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #964: lrh serve returns a framed 409 project_path_unreadable for unresolvable or unreadable project paths.'
 owner: "anthony"
 contributors:
 - "anthony"

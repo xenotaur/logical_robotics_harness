@@ -2,14 +2,14 @@
 execution_id: 2026_12_17_01_00_39_WI_SKILLS_TUTORIAL_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_TUTORIAL_CONFIRM)[2026-12-17T01:00:18+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_08_14_23_52_21_WI_SKILLS_TUTORIAL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/558
-commit:
+commit: 3a174545a1c566f6c4f01564841b29c08d26e0c2
 created_at: 2026-12-17T01:00:39+00:00
 agent: claude-code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/558
-session_transcript: pending
+session_transcript: claude-app:2e2d17d8-1e0b-4166-bd0a-3df08ec48bdc
 ---
 
 # Summary

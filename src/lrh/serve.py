@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import datetime
+import errno
 import hashlib
 import html
 import http.server
@@ -2842,8 +2843,9 @@ def _config_for_project_selector(
     checkout. ``main``, the served project's own selector, falls back to the
     served project only when no Meta workspace exists or the registry reads
     cleanly and no record matches it. A registered project without a local
-    checkout, or whose checkout has no LRH project directory, raises a 409
-    ``ProjectSelectorError`` and anything else,
+    checkout, whose checkout has no LRH project directory, or whose project
+    path cannot be resolved or read, raises a 409 ``ProjectSelectorError``
+    and anything else,
     including an ambiguous selector or an unreadable registry, a 404, so a
     page never shows the served project's data under another project's name.
     """
@@ -2884,6 +2886,18 @@ def _config_for_project_selector(
             error="project_not_found",
             message=str(error),
         ) from error
+    except (OSError, RuntimeError) as error:
+        # Meta resolves the record's paths; a symlink loop or a permission
+        # error there would otherwise escape and drop the connection.
+        if isinstance(error, RuntimeError) and not _is_symlink_loop(error):
+            raise
+        record = _registered_record_for(workspace, project_selector)
+        raise _project_path_unreadable_error(
+            project_selector,
+            registry_name=record.registry_name if record else project_selector,
+            reason=_path_error_reason(error),
+            checkout_unreadable=_failed_checkout_unsearchable(error, record),
+        ) from error
     resolved_path = selection.resolved_project_path
     if (
         resolved_path is None
@@ -2919,19 +2933,168 @@ def _config_for_project_selector(
             ),
             registry_name=registry_name,
         )
-    if not resolved_path.is_dir():
+    repo_path = selection.resolved_repo_path
+    # The checkout itself is consulted only once the project directory fails,
+    # so a search-only checkout with a readable project directory still works.
+    checkout_unsearchable = repo_path is not None and not os.access(repo_path, os.X_OK)
+    try:
         # is_dir, as /meta's missing_project check uses: a file is no project.
+        project_is_dir = resolved_path.is_dir()
+    except OSError as error:
+        raise _project_path_unreadable_error(
+            project_selector,
+            registry_name=registry_name,
+            reason=_path_error_reason(error, resolved_path),
+            checkout_unreadable=checkout_unsearchable,
+        ) from error
+    if not project_is_dir:
+        # From Python 3.13 non-strict resolve() no longer raises on a symlink
+        # loop, and is_dir() returns False instead of raising on any OSError
+        # (EACCES included). Stat the path to recover the error, so a path
+        # the server cannot use is not reported as a missing directory.
+        try:
+            os.stat(resolved_path)
+        except OSError as error:
+            if error.errno == errno.ELOOP:
+                # A loop with no explicit project_dir stays a missing
+                # directory, as on Python 3.11.
+                if selection.record.project_dir is not None:
+                    raise _project_path_unreadable_error(
+                        project_selector,
+                        registry_name=registry_name,
+                        reason=f'a symlink loop at "{resolved_path}"',
+                        checkout_unreadable=False,
+                    ) from error
+            elif error.errno not in (errno.ENOENT, errno.ENOTDIR):
+                raise _project_path_unreadable_error(
+                    project_selector,
+                    registry_name=registry_name,
+                    reason=_path_error_reason(error, resolved_path),
+                    checkout_unreadable=checkout_unsearchable,
+                ) from error
+    if not project_is_dir:
         raise _no_project_directory_error(
             project_selector,
             registry_name=registry_name,
-            repo_path=selection.resolved_repo_path,
+            repo_path=repo_path,
             project_path=resolved_path,
+        )
+    if not os.access(resolved_path, os.R_OK | os.X_OK):
+        # A directory with mode 000 under searchable parents passes is_dir()
+        # but cannot be listed.
+        raise _project_path_unreadable_error(
+            project_selector,
+            registry_name=registry_name,
+            reason=(
+                f'the project directory "{resolved_path}" cannot be read '
+                "(permission denied)"
+            ),
+            checkout_unreadable=checkout_unsearchable,
         )
     return ServeConfig(
         host=config.host,
         port=config.port,
         project_root=resolved_path,
         allow_nonlocal_host=config.allow_nonlocal_host,
+    )
+
+
+def _is_symlink_loop(error: RuntimeError) -> bool:
+    """Return whether ``error`` is Python 3.11's resolve() symlink-loop error."""
+
+    return "symlink loop" in str(error).lower()
+
+
+def _path_error_reason(error: BaseException, path: Path | None = None) -> str:
+    """Describe why a project path cannot be used, for a 409 message."""
+
+    if isinstance(error, RuntimeError):
+        return f"a symlink loop ({error})"
+    if isinstance(error, OSError):
+        target = error.filename if error.filename is not None else path
+        detail = error.strerror or type(error).__name__
+        if target is not None:
+            return f'"{target}": {detail.lower()}'
+        return detail.lower()
+    return str(error)
+
+
+def _registered_record_for(
+    workspace: meta_workspace.MetaWorkspace, project_selector: str
+) -> meta_workspace.MetaProjectRecord | None:
+    """Return the registry record a selector matches, or None.
+
+    Used when inspecting the record failed, so the inspection result is not
+    available.
+    """
+
+    try:
+        records = meta_workspace.list_registered_projects_in_workspace(workspace)
+    except (meta_workspace.MetaRegistryError, OSError, RuntimeError):
+        return None
+    for record in records:
+        if project_selector in (
+            record.project_id,
+            record.short_name,
+            record.registry_name,
+        ):
+            return record
+    return None
+
+
+def _failed_checkout_unsearchable(
+    error: BaseException, record: meta_workspace.MetaProjectRecord | None
+) -> bool:
+    """Return whether an inspect-time OSError comes from an unsearchable checkout.
+
+    Meta stats ``<checkout>/<project_dir>``, so the checkout is the failing
+    path with the record's ``project_dir`` components taken off. A nested
+    directory that is unreadable inside a searchable checkout is not a
+    checkout problem.
+    """
+
+    if not isinstance(error, OSError) or error.filename is None:
+        return False
+    failed = Path(os.fsdecode(error.filename))
+    project_dir = Path((record.project_dir if record else None) or "project")
+    depth = len(project_dir.parts)
+    if depth == 0 or failed.parts[-depth:] != project_dir.parts:
+        return False
+    checkout = failed.parents[depth - 1]
+    return not os.access(checkout, os.X_OK)
+
+
+def _project_path_unreadable_error(
+    project_selector: str,
+    *,
+    registry_name: str,
+    reason: str,
+    checkout_unreadable: bool,
+) -> ProjectSelectorError:
+    """Build the 409 for a project path that cannot be resolved or read.
+
+    A repoint to another project directory always helps; a new checkout path
+    is offered too when the checkout itself cannot be read.
+    """
+
+    name = shlex.quote(registry_name)
+    next_actions: tuple[str, ...] = (f"lrh meta set {name} --project-dir DIR",)
+    if checkout_unreadable:
+        next_actions = (
+            f"lrh meta set {name} --local-repo-path PATH",
+            *next_actions,
+        )
+    return ProjectSelectorError(
+        project_selector,
+        status=409,
+        error="project_path_unreadable",
+        message=(
+            f"Project {registry_name!r} has a project path that cannot be used: "
+            f"{reason}. Fix the permissions or the link, or point the project "
+            "at a readable directory."
+        ),
+        registry_name=registry_name,
+        next_actions=next_actions,
     )
 
 
@@ -3056,6 +3219,17 @@ def render_project_selector_error_page(error: ProjectSelectorError) -> str:
             f"<p>{html.escape(error.message)}</p>"
             "<p>Point the project at its LRH project directory, or create one, "
             "then reload this page:</p>"
+            f"<ul>{commands}</ul>"
+        )
+    elif error.error == "project_path_unreadable":
+        title = "Project path can't be used"
+        commands = "".join(
+            f"<li><code>{html.escape(command)}</code></li>"
+            for command in error.next_actions
+        )
+        detail = (
+            f"<p>{html.escape(error.message)}</p>"
+            "<p>Then reload this page, or run one of these:</p>"
             f"<ul>{commands}</ul>"
         )
     elif error.next_action is None:

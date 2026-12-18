@@ -208,8 +208,11 @@ gh pr create --base <base> --head closeout-<tag> --title "chore(closeout): <summ
   (`/lrh-confirm-fixes/references/confirm-fixes-workflow.md`, bounded
   background-poll wait). A failing check or an open finding is reported, not
   merged over.
-- Present the exact `lrh vcs merge <closeout-pr-url> --merge --match-head-commit <sha>`
-  command and ask the human for a merge reply. Authorization is per PR: the
+- Present the exact
+  `lrh vcs merge <closeout-pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>`
+  command, choosing the mode flag (`--merge`, `--squash` or `--rebase`) this
+  project treats as standard, as `/lrh-land` Step 6 does (a repository may allow
+  only some of them), and ask the human for a merge reply. Authorization is per PR: the
   reply that merged the PR being landed does not cover this one. Classify the
   reply as `/lrh-land` Step 6 does (execute, wait, ambiguous).
 - Exit `1` (queued) is waited on until the PR reads `MERGED`.

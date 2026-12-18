@@ -140,7 +140,7 @@ A short list of related design proposals, canonical design docs, or prior
 workstreams that govern this workstream's scope:
 
 ```
-- Design proposal: project/design/proposals/proposed/lrh-doc-skills/00_proposal.md
+- Design proposal: project/design/proposals/adopted/lrh-doc-skills/00_proposal.md
 - Canonical design: project/design/architecture.md
 - Prior workstream: project/workstreams/resolved/WS-SKILLS.md
 ```

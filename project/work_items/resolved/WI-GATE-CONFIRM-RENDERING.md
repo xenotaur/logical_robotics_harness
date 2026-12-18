@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #966 (commit e702f047)'
 blocked_reason: null
 blocked: false
 id: WI-GATE-CONFIRM-RENDERING
 title: Platform-neutral confirm-gate phrasing across the LRH skill corpus, plus a bounded structured-choice spike
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

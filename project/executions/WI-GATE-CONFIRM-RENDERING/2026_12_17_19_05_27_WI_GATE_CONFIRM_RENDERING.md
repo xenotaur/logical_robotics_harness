@@ -2,10 +2,10 @@
 execution_id: 2026_12_17_19_05_27_WI_GATE_CONFIRM_RENDERING
 prompt_id: PROMPT(WI-GATE-CONFIRM-RENDERING:WI_GATE_CONFIRM_RENDERING)[2026-12-17T03:23:42+00:00]
 work_item: WI-GATE-CONFIRM-RENDERING
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/966
-commit:
+commit: e702f04721389fac8516590247e17c49e8defa8a
 created_at: 2026-12-17T19:05:27+00:00
 agent: claude-code (claude-opus-5-5)
 instruction_source: project/work_items/proposed/WI-GATE-CONFIRM-RENDERING.md

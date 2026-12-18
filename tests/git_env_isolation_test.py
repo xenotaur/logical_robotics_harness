@@ -8,7 +8,13 @@ import tempfile
 import unittest
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
-_INHERITED = {"GIT_DIR": "/nonexistent/.git", "GIT_WORK_TREE": "/nonexistent"}
+# Two names git sets for hooks and one made up, so that isolation narrowed to a
+# list of known names fails too.
+_INHERITED = {
+    "GIT_DIR": "/nonexistent/.git",
+    "GIT_INDEX_FILE": "/nonexistent/index",
+    "GIT_LRH_PROBE": "1",
+}
 
 
 def _write_fake_python(path: pathlib.Path) -> None:

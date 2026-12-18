@@ -499,9 +499,10 @@ class SessionReportTest(unittest.TestCase):
         cid: str,
         *,
         source_tool: str = export_manifest.SOURCE_TOOL_ANTIGRAVITY,
+        kind: str = export_manifest.KIND_ANTIGRAVITY,
     ) -> str:
         manifest = export_manifest.ConversationExportManifest(
-            kind=export_manifest.KIND_ANTIGRAVITY,
+            kind=kind,
             schema_version=export_manifest.SCHEMA_VERSION,
             source_tool=source_tool,
             source_adapter="antigravity_transcript_jsonl",
@@ -592,7 +593,16 @@ class SessionReportTest(unittest.TestCase):
             )
             (antigravity_dir / "wrong_tool.md").write_text(
                 self._create_antigravity_export_text(
-                    cid, source_tool=export_manifest.SOURCE_TOOL_CODEX
+                    cid,
+                    source_tool=export_manifest.SOURCE_TOOL_CODEX,
+                    kind=export_manifest.KIND,
+                ),
+                encoding="utf-8",
+            )
+            # The constructor rejects a mismatched pair, so edit the text.
+            (antigravity_dir / "mismatched_pair.md").write_text(
+                self._create_antigravity_export_text(cid).replace(
+                    export_manifest.KIND_ANTIGRAVITY, export_manifest.KIND
                 ),
                 encoding="utf-8",
             )

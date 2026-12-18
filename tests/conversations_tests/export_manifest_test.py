@@ -12,6 +12,12 @@ from lrh.conversations import (
 
 SOURCE_SHA256 = "a" * 64
 EXPORTED_AT = "2026-08-03T16:45:59+00:00"
+# Spelled out, not imported, so a wrong mapping in the module fails the tests.
+VALID_PAIRS = (
+    ("lrh_codex_conversation_export", "codex"),
+    ("lrh_antigravity_conversation_export", "antigravity"),
+    ("lrh_claude_conversation_export", "claude_code"),
+)
 
 
 class TestTranscriptStatistics(unittest.TestCase):
@@ -307,6 +313,42 @@ transcript_statistics:
 """,
             manifest.to_frontmatter(),
         )
+
+
+class TestKindSourceToolPair(unittest.TestCase):
+    def test_accepts_each_matching_pair(self) -> None:
+        for kind, source_tool in VALID_PAIRS:
+            with self.subTest(kind=kind, source_tool=source_tool):
+                mapping = _valid_mapping()
+                mapping["kind"] = kind
+                mapping["source_tool"] = source_tool
+
+                manifest = ConversationExportManifest.from_mapping(mapping)
+
+                self.assertEqual(manifest.kind, kind)
+                self.assertEqual(manifest.source_tool, source_tool)
+
+    def test_rejects_each_mismatched_pair(self) -> None:
+        for kind, expected_tool in VALID_PAIRS:
+            for _other_kind, source_tool in VALID_PAIRS:
+                if source_tool == expected_tool:
+                    continue
+                with self.subTest(kind=kind, source_tool=source_tool):
+                    mapping = _valid_mapping()
+                    mapping["kind"] = kind
+                    mapping["source_tool"] = source_tool
+
+                    with self.assertRaisesRegex(
+                        ConversationExportManifestError, "source_tool must be"
+                    ):
+                        ConversationExportManifest.from_mapping(mapping)
+
+    def test_rejects_removed_generic_kind(self) -> None:
+        mapping = _valid_mapping()
+        mapping["kind"] = "lrh_conversation_export"
+
+        with self.assertRaisesRegex(ConversationExportManifestError, "kind must be"):
+            ConversationExportManifest.from_mapping(mapping)
 
 
 def _valid_mapping() -> dict[str, object]:

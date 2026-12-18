@@ -1,5 +1,22 @@
 """Typed manifest helpers for private Codex conversation exports."""
 
+# Not every conversation-export-shaped artifact uses this manifest. Static
+# external transcript import (``pdf_import.py``, "Family 3") keeps its own
+# contract on purpose: it converts a foreign, non-LRH-tool artifact rather than
+# exporting an LRH tool's session. See Decision 2 of the taxonomy note,
+# project/design/proposals/adopted/lrh-conversations-storage-interop/
+# 02_export_manifest_taxonomy.md; the Family 3 contract itself is in
+# project/design/proposals/proposed/lrh-conversations-storage-interop/
+# 01_chatgpt_pdf_import.md.
+#
+# Enforcement trigger (Decision 5 of that note): if a Family-1 adapter for a
+# fourth tool or a second Family-2 adapter ships without using the relevant
+# contract, escalate to a lint/conformance-test enforcement design.
+#
+# Deferral exception: while the Family 2 contract is deferred, Jules ingestion
+# shipping without it does not trip this trigger. Once that contract lands, the
+# trigger applies to any Family-2 adapter that does not use it, including Jules.
+
 from __future__ import annotations
 
 import dataclasses
@@ -12,7 +29,6 @@ from lrh.conversations.frontmatter import yaml_mapping
 KIND = "lrh_codex_conversation_export"
 KIND_ANTIGRAVITY = "lrh_antigravity_conversation_export"
 KIND_CLAUDE = "lrh_claude_conversation_export"
-SUPPORTED_KINDS = (KIND, KIND_ANTIGRAVITY, KIND_CLAUDE, "lrh_conversation_export")
 SCHEMA_VERSION = 1
 SOURCE_TOOL_CODEX = "codex"
 SOURCE_TOOL_ANTIGRAVITY = "antigravity"
@@ -22,6 +38,13 @@ SUPPORTED_SOURCE_TOOLS = (
     SOURCE_TOOL_ANTIGRAVITY,
     SOURCE_TOOL_CLAUDE_CODE,
 )
+# Each per-tool kind discriminates only if it fixes source_tool.
+SOURCE_TOOL_FOR_KIND = {
+    KIND: SOURCE_TOOL_CODEX,
+    KIND_ANTIGRAVITY: SOURCE_TOOL_ANTIGRAVITY,
+    KIND_CLAUDE: SOURCE_TOOL_CLAUDE_CODE,
+}
+SUPPORTED_KINDS = tuple(SOURCE_TOOL_FOR_KIND)
 DEFAULT_SOURCE_ADAPTER = "codex_manual_export"
 DEFAULT_PRIVACY = "private"
 DEFAULT_AUTHORITY = "non_authoritative_context"
@@ -114,6 +137,7 @@ class ConversationExportManifest:
         _require_in(self.kind, SUPPORTED_KINDS, "kind")
         _require_exact(self.schema_version, SCHEMA_VERSION, "schema_version")
         _require_in(self.source_tool, SUPPORTED_SOURCE_TOOLS, "source_tool")
+        _require_matching_source_tool(self.kind, self.source_tool)
         _require_non_empty_string(self.source_adapter, "source_adapter")
         _require_exact(self.privacy, DEFAULT_PRIVACY, "privacy")
         _require_exact(self.authority, DEFAULT_AUTHORITY, "authority")
@@ -393,6 +417,14 @@ def _require_in(value: object, expected: tuple[object, ...], field: str) -> None
     if value not in expected:
         raise ConversationExportManifestError(
             f"{field} must be one of {expected!r}, got {value!r}"
+        )
+
+
+def _require_matching_source_tool(kind: str, source_tool: str) -> None:
+    expected = SOURCE_TOOL_FOR_KIND[kind]
+    if source_tool != expected:
+        raise ConversationExportManifestError(
+            f"source_tool must be {expected!r} for kind {kind!r}, got {source_tool!r}"
         )
 
 

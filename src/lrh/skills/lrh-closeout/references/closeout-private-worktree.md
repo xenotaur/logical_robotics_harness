@@ -86,6 +86,14 @@ Before using the worktree, look in the session checkout (`git status --short`):
 - **Untracked execution records for this PR** (`project/executions/**`): move
   them with `mv` into the same relative path in the private worktree, so no
   copy remains.
+  <!-- GATE-DEFINITION -->
+- **An accepted profile write** (`project/config/chain-defaults.yaml`: a
+  first-encounter profile, or a condition change the human accepted in this
+  run): write it in the private worktree, before any re-stamp, never in the
+  session checkout. If the session checkout already holds a new, untracked
+  profile, move it across with `mv` like the records above. A first-encounter
+  profile has no Step 2 preview to compare: stamp it with a dry run and that
+  run's digest.
 - **A pending chain-defaults re-stamp**: never stamp in the session checkout.
   The `/lrh-land` Step 2 gate shows a preview taken before the merge, which is
   informational only: the plan digest covers the new stamp commit (HEAD), and
@@ -93,11 +101,20 @@ Before using the worktree, look in the session checkout (`git status --short`):
   can never be reused. At closeout, in the private worktree, run a fresh
   `lrh chain-defaults restamp --project-root <path> --dry-run` and compare it
   with the Step 2 preview: the same stale-files list and fingerprint plan (a
-  different stamp SHA alone is expected) means proceed with `--expect-digest
-  <this run's plan_digest>` and commit the re-stamp with the closeout commit; any
-  other difference is a material divergence, so show it and ask. A re-stamp
-  already written into the session checkout is an uncommitted tracked change,
-  covered by the next bullet.
+  different stamp SHA alone is expected). Those two can match while gate text
+  changed again (a file already listed as stale stays listed), so also run
+  `lrh chain-defaults check-staleness --confirmed-commit <the preview's
+  new_confirmed_commit> --project-root <path>`, which compares gate regions
+  between the preview's commit and the worktree's HEAD. A repository-tracked
+  file it lists changed after the preview. (Installed copies outside the
+  repository are compared with stored fingerprints instead, which the
+  fingerprint plan covers.) With no such file and no other difference, proceed
+  with `--expect-digest <this run's plan_digest>` and commit the re-stamp with
+  the closeout commit; otherwise it is a material divergence, so show it and
+  ask. If either command fails, stop and report. A re-stamp already written
+  into the session checkout is an uncommitted tracked change, covered by the
+  next bullet.
+  <!-- /GATE-DEFINITION -->
 - **Any other uncommitted tracked change** (modified, deleted or staged): stop
   and report. Clearing it would need `git restore` or `git checkout --`, which
   this repository's `permissions.deny` blocks.
@@ -133,8 +150,10 @@ git diff --name-only --no-renames origin/<base>...<sha>
   change the human accepted in this run; plus the link repoints closeout makes
   when it moves a file (`project/design/backlog.md`, `project/evidence/**`,
   `docs/**`, limited to edited links).
+  <!-- GATE-DEFINITION -->
 - A path outside that set stops the run and asks the human. The human can
   approve it for this run and continue; the approval is not remembered.
+  <!-- /GATE-DEFINITION -->
 
 Re-run this check after any rebase.
 
@@ -208,6 +227,7 @@ gh pr create --base <base> --head closeout-<tag> --title "chore(closeout): <summ
   (`/lrh-confirm-fixes/references/confirm-fixes-workflow.md`, bounded
   background-poll wait). A failing check or an open finding is reported, not
   merged over.
+  <!-- GATE-DEFINITION -->
 - Present the exact
   `lrh vcs merge <closeout-pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>`
   command, choosing the mode flag (`--merge`, `--squash` or `--rebase`) this
@@ -215,6 +235,7 @@ gh pr create --base <base> --head closeout-<tag> --title "chore(closeout): <summ
   only some of them), and ask the human for a merge reply. Authorization is per PR: the
   reply that merged the PR being landed does not cover this one. Classify the
   reply as `/lrh-land` Step 6 does (execute, wait, ambiguous).
+  <!-- /GATE-DEFINITION -->
 - Exit `1` (queued) is waited on until the PR reads `MERGED`.
 - A declined or ambiguous reply leaves the PR open and the worktree in place;
   report both the PR URL and the worktree path.

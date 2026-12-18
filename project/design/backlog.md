@@ -2708,3 +2708,33 @@ entry if the idea is dropped.
 **Related:** `project/design/proposals/adopted/lrh-memory-command/00_proposal.md`;
 `project/work_items/resolved/WI-LRH-MEMORY-TRANSFER-SAFETY.md`;
 `docs/how-to/move-memories-between-projects.md`; PR #606.
+
+---
+
+## Session export harvest: known limits after the default exports folder
+
+**Noted:** 2026-12-18, from the reviews of PR #949
+(`WI-SESSION-ARCHIVE-ROOT-DEFAULT`). Deferred because each case is unlikely or
+needs a design choice first.
+
+**Limits:**
+
+- A stale install that predates `export_modified_at` drops it from every row
+  when it rewrites `project/sessions/index.jsonl`, so the next sync can put old
+  titles and branches back. New code cannot fix installs already in place.
+- Freshness uses the zip's file modification time, so a copied or touched old
+  export looks new. Whether the zip holds a better export time is unchecked.
+- Repositories or submodules with the same name share
+  `<archive-root>/incoming/<name>/`.
+- A row with no `export_modified_at` takes any zip once, even an older one.
+- If the newest zip has no title or branch and is processed first, a value from
+  an older zip can stay.
+- The archived metadata copy holds the last zip processed, not the newest.
+
+**Next step:** act on a limit when it is seen in practice; the first two are
+the most likely.
+
+**Status:** Open.
+
+**Related:** `src/lrh/prompt_workflow_sessions.py` (`sync_export`,
+`default_exports_dir`); `docs/reference/cli/sessions.md`; PR #949.

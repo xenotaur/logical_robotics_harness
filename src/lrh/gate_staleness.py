@@ -48,6 +48,7 @@ DEFAULT_WATCHED_FILES: tuple[str, ...] = (
     "src/lrh/skills/lrh-review-response/SKILL.md",
     "src/lrh/skills/lrh-closeout/SKILL.md",
     "src/lrh/skills/lrh-closeout/references/closeout-workflow.md",
+    "src/lrh/skills/lrh-closeout/references/closeout-private-worktree.md",
 )
 
 #: Same gate-bearing skills as `DEFAULT_WATCHED_FILES`, named relative to a

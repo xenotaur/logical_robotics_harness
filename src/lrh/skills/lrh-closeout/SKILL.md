@@ -603,6 +603,9 @@ redirects, updates the resolution text, or asks to skip an action, adjust the
 plan and show it again.
 <!-- /GATE-DEFINITION -->
 
+**Valid replies** (Step 4 gate; shown per Gate presentation below):
+"Run closeout" · "Adjust plan" · "Stop". When a workstream closeout is offered: "Yes, criteria met" · "Skip WS closeout" · "Stop". "Skip WS closeout" is an `n` to the criteria question: drop the workstream closeout (and any dependent proposal adoption), show the revised plan, and wait for a fresh answer, as this step already requires.
+
 ### Step 5 — Execute confirmed actions
 
 Execute all confirmed actions. Abort on any error rather than partially completing.
@@ -971,6 +974,31 @@ the work itself.
 Any work item this closeout marked blocked (Step 5 "Blocked marks") is
 open by definition: name its `blocked_reason` and ask about that, not about
 implementing it.
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 

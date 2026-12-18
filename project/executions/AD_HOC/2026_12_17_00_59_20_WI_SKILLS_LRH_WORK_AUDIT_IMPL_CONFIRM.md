@@ -2,13 +2,13 @@
 execution_id: 2026_12_17_00_59_20_WI_SKILLS_LRH_WORK_AUDIT_IMPL_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_LRH_WORK_AUDIT_IMPL_CONFIRM)[2026-12-17T00:59:00+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/953
-commit:
+commit: 32e8090a
 agent: claude_code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/953
-session_transcript: pending
+session_transcript: claude-app:aee573a9
 created_at: 2026-12-17T00:59:20+00:00
 ---
 

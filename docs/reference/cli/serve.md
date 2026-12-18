@@ -183,7 +183,8 @@ The dependency-map routes, the work-item browser, and the
     directory itself is that file, the message says it exists but is not a
     directory. A symlink loop is handled this way only for a record without
     an explicit `project_dir`; a record whose explicit `project_dir` is a
-    symlink loop is not yet handled by these routes.
+    symlink loop gets the "Project path can't be used" page described
+    below.
   - A record whose explicit `project_dir` resolves outside the checkout,
     for example through such a symlink, is reported as having no local
     checkout instead, because the Meta registry does not resolve a project
@@ -194,6 +195,16 @@ The dependency-map routes, the work-item browser, and the
   HEAD returns the same status as GET. A project directory that exists but
   declares no views is not an error: its dependency-map index returns 200
   with "No dependency-map views".
+- A registered project whose project path cannot be resolved or read also
+  returns 409 Conflict. That covers a record whose explicit `project_dir` is
+  a symlink loop, a checkout the server cannot read, and a project directory,
+  or the target of a symlink to one, that exists but has no read or search
+  access. The HTML routes render a "Project path can't be used" page that
+  names the path and the reason. It offers `lrh meta set <name> --project-dir
+  DIR`, and also `lrh meta set <name> --local-repo-path PATH` when the
+  checkout itself cannot be entered. The JSON route returns an object whose
+  `error` is `project_path_unreadable`, with `next_action` and
+  `next_actions`. HEAD returns the same status as GET.
 - Any other `project_id` returns 404, including an ambiguous selector or a
   registry that cannot be read: a "Project not found" page from the HTML
   routes, or an object whose `error` is `project_not_found` from the JSON

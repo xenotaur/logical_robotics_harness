@@ -29,10 +29,10 @@ forbidden_actions:
   - 'edit_user_global_claude_settings'
 acceptance:
   - 'A new `lrh` subcommand reads a Claude Code PreToolUse hook payload on stdin and, for `mcp__ccd_turn__wrap_up` only, denies (permissionDecision "deny") when `tool_input.ask` or any `tool_input.actions[].label` offers `/lrh-execute` or `/lrh-implement` for a work item that /lrh-execute Step 1 would stop on; every other call gets no decision (exit 0, no output)'
-  - 'The work-item check applies /lrh-execute Step 1 rules against origin/main (`lrh-execute/references/creation-pr-check.md`): a successful `git fetch origin main`, the work item present there with `status: proposed`, and `blocked` not true there; the flag is read from origin/main frontmatter with the existing parser, not by matching readiness text'
+  - 'The work-item check applies /lrh-execute Step 1 rules against origin/main (`lrh-execute/references/creation-pr-check.md`): one successful `git fetch origin main` per hook call, the work item present there with `status: proposed`, and `blocked` not true there; the flag is read from origin/main frontmatter with the existing parser, not by matching readiness text'
   - 'In an LRH repo, a failed fetch or an unreadable work item denies with a reason saying so; outside an LRH repo (no project/work_items) the command makes no decision'
   - 'The deny reason quotes `blocked_reason` word for word (or names the unmet availability rule) and tells Claude to ask about that item and to show /lrh-execute only as "After that (not actionable yet)"; it is computed fresh on every call, so a settled decision no longer denies'
-  - 'Unit tests cover allow, deny-blocked, deny-unavailable, deny-fetch-failed, no-WI-named, non-wrap_up tool, non-LRH cwd, and allow for a mixed question that offers a ready item and only mentions a blocked one ("Run /lrh-execute WI-READY instead of WI-BLOCKED?"); a how-to doc gives an opt-in `.claude/settings.local.json` (or user settings) snippet with a timeout, and states the limits; `lrh validate` reports 0 errors'
+  - 'Unit tests cover allow, deny-blocked, deny-unavailable, deny-fetch-failed, no-WI-named, non-wrap_up tool, non-LRH cwd, and allow for a mixed question that offers a ready item and only mentions a blocked one ("Run /lrh-execute WI-READY instead of WI-BLOCKED?"), both with no command in the labels and with a bare-command label; a how-to doc gives an opt-in `.claude/settings.local.json` (or user settings) snippet with a timeout, and states the limits; `lrh validate` reports 0 errors'
 required_evidence:
   - unit_tests
   - lrh_validate
@@ -97,8 +97,9 @@ Prior art check:
 1. Add the hook-check module: parse the payload; act only on
    `mcp__ccd_turn__wrap_up`; find `/lrh-execute` or `/lrh-implement` in `ask`
    or `actions[].label`. Only offered IDs count: a `WI-*` ID that directly
-   follows the command (`/lrh-execute WI-X`), or, when a label carries the bare
-   command, the IDs that follow the command in `ask`. Other mentions (context,
+   follows the command (`/lrh-execute WI-X`) in `ask` or a label. When a label
+   carries the bare command, check the ID directly after each `/lrh-execute` or
+   `/lrh-implement` in `ask`, and no other ID. Other mentions (context,
    "instead of WI-Y", "After that (not actionable yet)") are ignored.
 2. Run `git fetch origin main` once per hook call, then check every offered ID
    against that one `origin/main` snapshot with the Step 1 rules. Deny on the
@@ -124,8 +125,9 @@ Prior art check:
 
 ## Acceptance Criteria
 
-- `wrap_up` offering `/lrh-execute` for a blocked or unavailable work item is
-  denied with a reason quoting the blocker; other calls get no decision.
+- `wrap_up` offering `/lrh-execute` or `/lrh-implement` for a blocked or
+  unavailable work item is denied with a reason quoting the blocker; other
+  calls get no decision.
 - Only IDs offered with the command are checked; a blocked item that is only
   mentioned does not deny.
 - The check reads `origin/main` frontmatter, after one fresh fetch per call.

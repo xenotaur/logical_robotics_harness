@@ -2947,19 +2947,30 @@ def _config_for_project_selector(
             reason=_path_error_reason(error, resolved_path),
             checkout_unreadable=checkout_unsearchable,
         ) from error
-    if not project_is_dir and selection.record.project_dir is not None:
+    if not project_is_dir:
         # From Python 3.13 non-strict resolve() no longer raises on a symlink
-        # loop, so an explicit project_dir loop reaches here. Stat it to keep
-        # the error and report the loop rather than a missing directory.
+        # loop, and is_dir() returns False instead of raising on any OSError
+        # (EACCES included). Stat the path to recover the error, so a path
+        # the server cannot use is not reported as a missing directory.
         try:
             os.stat(resolved_path)
         except OSError as error:
             if error.errno == errno.ELOOP:
+                # A loop with no explicit project_dir stays a missing
+                # directory, as on Python 3.11.
+                if selection.record.project_dir is not None:
+                    raise _project_path_unreadable_error(
+                        project_selector,
+                        registry_name=registry_name,
+                        reason=f'a symlink loop at "{resolved_path}"',
+                        checkout_unreadable=False,
+                    ) from error
+            elif error.errno not in (errno.ENOENT, errno.ENOTDIR):
                 raise _project_path_unreadable_error(
                     project_selector,
                     registry_name=registry_name,
-                    reason=f'a symlink loop at "{resolved_path}"',
-                    checkout_unreadable=False,
+                    reason=_path_error_reason(error, resolved_path),
+                    checkout_unreadable=checkout_unsearchable,
                 ) from error
     if not project_is_dir:
         raise _no_project_directory_error(

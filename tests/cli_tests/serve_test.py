@@ -1579,6 +1579,35 @@ class TestLrhServeRoutes(unittest.TestCase):
         sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
         "permission bits are not enforced for root or on Windows",
     )
+    def test_unreadable_project_path_when_path_checks_swallow_errors(self) -> None:
+        # From Python 3.13, Path.is_dir() and Path.exists() return False on
+        # any OSError, EACCES included, instead of raising. Simulate that on
+        # older Pythons so the stat-based fallback is exercised in CI.
+        original_is_dir = pathlib.Path.is_dir
+        original_exists = pathlib.Path.exists
+
+        def lenient(original):
+            def check(path: pathlib.Path, *args, **kwargs) -> bool:
+                try:
+                    return original(path, *args, **kwargs)
+                except OSError:
+                    return False
+
+            return check
+
+        for name, original in (
+            ("is_dir", original_is_dir),
+            ("exists", original_exists),
+        ):
+            patcher = unittest.mock.patch.object(pathlib.Path, name, lenient(original))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.test_project_routes_explain_an_unreadable_project_path()
+
+    @unittest.skipIf(
+        sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+        "permission bits are not enforced for root or on Windows",
+    )
     def test_project_routes_explain_an_unreadable_project_path(self) -> None:
         root, _base_url = self._registered_selector_server()
 

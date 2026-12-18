@@ -2,10 +2,10 @@
 execution_id: 2026_12_17_03_22_51_WI_TEST_LAYOUT_MAIN_TESTS_MIGRATION_REFRESH
 prompt_id: PROMPT(AD_HOC:WI_TEST_LAYOUT_MAIN_TESTS_MIGRATION_REFRESH)[2026-12-17T03:22:47+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/960
-commit:
+commit: fff41033114e1677bb03e09f3f63130ed809160b
 created_at: 2026-12-17T03:22:51+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md

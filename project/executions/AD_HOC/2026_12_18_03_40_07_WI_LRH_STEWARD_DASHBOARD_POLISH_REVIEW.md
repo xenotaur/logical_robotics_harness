@@ -2,13 +2,13 @@
 execution_id: 2026_12_18_03_40_07_WI_LRH_STEWARD_DASHBOARD_POLISH_REVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_STEWARD_DASHBOARD_POLISH_REVIEW)[2026-12-18T03:40:03+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_17_22_03_06_WI_LRH_STEWARD_DASHBOARD_POLISH
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/968
-commit:
+commit: 827e987a849575a9b8a15f6c6877199caa83be1e
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/968
-session_transcript: pending
+session_transcript: claude-app:a2497955-e635-4926-9b32-6ff49051f9c4
 created_at: 2026-12-18T03:40:07+00:00
 ---
 

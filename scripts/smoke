@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# GIT_DIR and friends (set for git hooks) would redirect the tests' git calls
+# to the caller's repository.
+for name in $(compgen -v GIT_); do
+    unset "$name"
+done
+
 echo "Running LRH smoke tests ..."
 
 set -x

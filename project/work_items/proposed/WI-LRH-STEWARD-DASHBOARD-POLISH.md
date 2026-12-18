@@ -40,10 +40,10 @@ forbidden_actions:
 acceptance:
   - "The page header and the document title read \"Work Dashboard\""
   - "Each session title links to claude://code/continue?session=<session_id>, built only when the id matches ^local_[A-Za-z0-9-]+$; a manual check from the published private artifact confirms the link opens that session in the desktop app, and if it does not, titles stay plain text with a Copy session id control and the finding is recorded in the execution record"
-  - "lrh steward snapshot build adds each scan prs_acted_on entry with a GitHub PR url to the session's prs and to the top-level prs as {state, head_sha: null, checked_at}; an evidence PR for the same key wins (it has a head); schema v1 allows head_sha null, and lrh steward snapshot validate rejects an ask.locks entry whose PR has no head_sha (new error lock_pr_no_head)"
+  - "lrh steward snapshot build adds each scan prs_acted_on entry with a GitHub PR url and a known state to the session's prs and to the top-level prs as {state, head_sha: null, checked_at}; an entry whose state is null or NOT_FOUND is skipped with a scan_pr_no_state warning; an evidence PR for the same key wins (it has a head); schema v1 allows head_sha null, and lrh steward snapshot validate rejects an ask.locks entry whose PR has no head_sha (new error lock_pr_no_head)"
   - "Session tables in Threads, Parked, Ready to close and Unsorted all show a PRs column with a link and state for each PR"
-  - "Needs you shows a separate Untriaged signals block, below the judged groups and not counted in Waiting on you: (a) sessions whose scan hard_stops carry an open_question, with the question text and a link to the session; (b) open inbox rows that name no listed session, carried in a new optional top-level inbox_items list ({id, destination, text, where}) the build writes from the inbox"
-  - "docs/reference/schemas/steward-snapshot.md documents head_sha null, lock_pr_no_head, inbox_items and the scan PR mapping; tests cover each change; scripts/test passes; lrh validate reports 0 errors"
+  - "Needs you shows a separate Untriaged signals block, below the judged groups and not counted in Waiting on you: (a) sessions whose scan hard_stops carry an open_question or an open_offer, with the question or offer text and a link to the session; (b) open inbox rows that name no listed session, carried in a new optional top-level inbox_items list ({id, destination, text, where}) the build writes from the inbox"
+  - "docs/reference/schemas/steward-snapshot.md documents head_sha null, lock_pr_no_head, inbox_items and the scan PR mapping; tests cover each change, including scan PRs whose state is null and NOT_FOUND; scripts/test passes; lrh validate reports 0 errors"
 ---
 
 ## Summary
@@ -103,7 +103,9 @@ this work item).
    plus a Copy session id control.
 3. `steward_build.py`: map scan `prs_acted_on` entries into `sessions[].prs`
    and top-level `prs` with `head_sha: null`; an evidence PR for the same key
-   wins; differing scan states for one key stay a `pr_conflict`.
+   wins; differing scan states for one key stay a `pr_conflict`. Skip an entry
+   whose state is null (lookup failed) or `NOT_FOUND`, with a
+   `scan_pr_no_state` warning, since the validator requires a state.
 4. Schema v1 and `steward_snapshot.py`: `head_sha` may be null;
    `lock_pr_no_head` error when `ask.locks` names such a PR.
 5. Renderer: a PRs column in every session table; PR summaries without a head
@@ -111,7 +113,7 @@ this work item).
 6. Build and schema: optional top-level `inbox_items` for open inbox rows that
    name no listed session.
 7. Renderer: an Untriaged signals block at the end of Needs you, from
-   `open_question` hard stops and `inbox_items`, labelled as unverified and
+   `open_question` and `open_offer` hard stops and `inbox_items`, labelled as unverified and
    excluded from the Waiting on you count.
 8. Docs and tests for each change.
 

@@ -173,7 +173,8 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   of misreading it.
 - **PRs seen only by the scan** (amended 2026-12-17,
   `WI-LRH-STEWARD-DASHBOARD-POLISH`). A PR a session acted on, known from the
-  transcript scan but not from evidence, is stored with `head_sha: null`. An
+  transcript scan but not from evidence, is stored with `head_sha: null`. One
+  whose state the scan could not learn (null or `NOT_FOUND`) is left out. An
   `ask.locks` entry may never name such a PR: a ready reply is always pinned to
   a known head.
 - **Open inbox rows with no listed session** go in an optional top-level
@@ -204,7 +205,7 @@ text plus a shape, never colour alone.
 
 *Amended 2026-12-17 (`WI-LRH-STEWARD-DASHBOARD-POLISH`):* until steward
 judgments exist, Needs you ends with an **Untriaged signals** block: open
-closing questions the scan found, and open inbox rows that name no listed
+closing questions and offers the scan found, and open inbox rows that name no listed
 session. It is labelled unverified, kept apart from the judged groups, and not
 counted as waiting on the maintainer.
 

@@ -31,6 +31,14 @@ lrh skills install
 claude
 ```
 
+Claude Code may ask your permission before it runs a command such as `git` or `gh`. Those prompts are separate from the confirm gate you will meet in Step 4, which is about the work item itself.
+
+Before you start, note which branch you are on:
+
+```bash
+git branch --show-current
+```
+
 ## Step 1: Run a skill
 
 A skill is a set of instructions that Claude follows for one kind of task. You can run one in two ways:
@@ -50,6 +58,8 @@ At the Claude Code prompt, type:
 
 Claude checks your repository with commands such as `git status` and `gh pr`, then reports what the session accomplished and what is still unfinished. The report goes through a fixed checklist: uncommitted files, unpushed branches, open pull requests, and so on. A line that says nothing is outstanding means that item was checked.
 
+The report may ask whether a branch or pull request belongs to your session, and suggest a next step. You do not need to answer or act on either for this tutorial.
+
 This skill is report-only. It does not create or edit files, and it does not change your Git history. That makes it a safe first skill, and a useful one at the end of any session.
 
 In a new session there is little to summarize, so expect a short first paragraph. The checklist still reflects your repository.
@@ -64,7 +74,7 @@ Type:
 /lrh-work-item
 ```
 
-Claude asks a set of questions about the work: its title, the problem it solves, how you will know it is done, and more. Answer with a small, real idea from your repository, or with a made-up one, such as "add a short contributor note to the README".
+Claude asks a set of questions about the work: its title, the problem it solves, how you will know it is done, and more. Answer with a small, real idea from your repository, or with a made-up one, such as "add a short contributor note to the README". "None" is a fine answer to a question that does not apply, such as a related workstream or a dependency. If Claude finds that your idea already exists, pick a different one.
 
 Claude then reads related parts of your project, checks that the work does not already exist, and drafts the complete work item for you to read.
 
@@ -78,17 +88,21 @@ After the draft, Claude asks for your confirmation before it writes anything. Th
 
 Read the draft. Check that the title says what you meant, that the acceptance criteria are things you could verify, and that nothing was assumed that you did not say.
 
-Then choose **Stop**.
+Then choose **Stop**. If Claude shows you another draft, say that you want to stop and write nothing.
 
 The gate exists because the next steps are harder to undo than a draft on screen: the skill writes a file, commits it, pushes a branch, and opens a pull request that other people can see. The gate is your chance to correct the plan while correcting it costs nothing.
 
-To confirm that nothing changed, run this outside Claude Code, or ask Claude to run it:
+To confirm that nothing was written, run these outside Claude Code, or ask Claude to run them:
 
 ```bash
-git status --short
+git branch --show-current
 ```
 
-You should see no new file under `project/work_items/`.
+```bash
+ls project/work_items/proposed/
+```
+
+You should be on the same branch you noted before, and the list should have no file for your idea. `git status` alone is not enough here: if you had chosen **Write it**, the skill would have committed the file on a new branch, leaving `git status` clean.
 
 ## What success looks like
 
@@ -96,7 +110,7 @@ You have succeeded when:
 
 - `/lrh-work-remains` gave you a report and changed no files.
 - `/lrh-work-item` showed you a complete draft work item and asked before writing it.
-- You chose **Stop**, and `git status --short` shows no new work item file.
+- You chose **Stop**, you are still on the same branch, and there is no new work item file.
 
 You have now seen the two habits that carry over to other LRH skills: check whether a skill reports or writes, and read what a gate shows you before you answer it.
 

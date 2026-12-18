@@ -348,6 +348,10 @@ scripts/test tests.gatherers.downloaders_test.TestDownloader.test_detect_encodin
 - Dotted paths provide the most precise and reliable way to target individual tests.
 - If no target is provided, full test discovery is used.
 
+`scripts/test`, `scripts/smoke` and `scripts/coverage` unset inherited `GIT_*`
+variables, so a run started from a git hook cannot write to your repository.
+Running `python -m unittest discover` directly does not guarantee this.
+
 The default `scripts/test` discovery pattern is `*_test.py`, so smoke tests should
 not use that suffix.
 

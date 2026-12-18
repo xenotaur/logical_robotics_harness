@@ -1,5 +1,5 @@
 ---
-resolution: implemented_by
+resolution: "Implemented /lrh-work-audit Claude Code skill and merged in PR #953 (commit 32e8090a)"
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-LRH-WORK-AUDIT

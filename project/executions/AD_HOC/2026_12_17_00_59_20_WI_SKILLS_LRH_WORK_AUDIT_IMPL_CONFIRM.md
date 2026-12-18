@@ -5,7 +5,7 @@ work_item: AD_HOC
 status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/953
-commit:
+commit: 32e8090a
 agent: claude_code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/953
 session_transcript: pending

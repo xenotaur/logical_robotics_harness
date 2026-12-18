@@ -86,7 +86,7 @@ reproduces `argument-hint:` verbatim, and `—` means the skill takes none.
 | [`/lrh-session-id`](export-and-session-id-skills.md) | Dispatcher: detects the vendor and runs the matching `lrh-session-id-<vendor>` skill inline. Metadata-only. | When a record needs a session pointer and the caller should not pick the vendor skill itself. | Unconstrained | `[claude\|codex\|antigravity] [VARIANT_ARGS...]` |
 | [`/lrh-session-id-antigravity`](export-and-session-id-skills.md) | Reports an Antigravity conversation as `antigravity-app:<id>`, without exporting transcript content. | When a record needs the pointer but no archive was requested. | Unconstrained | `[CONVERSATION_ID]` |
 | [`/lrh-session-id-claude`](export-and-session-id-skills.md) | Reports a Claude.app session as `claude-app:<host-uuid-stem>`, plus the title, branch, PR, and alias eligibility a closeout needs. | When a record needs the Claude session pointer, including from `/lrh-closeout`, `/lrh-land`, and `/lrh-implement`. | Unconstrained | `[HOST_SESSION_ID \| PR_NUMBER \| PR_URL \| BRANCH]` |
-| [`/lrh-session-id-codex`](export-and-session-id-skills.md) | Reports a Codex task as `codex-app:<id>`, without exporting transcript content. | When a record needs the pointer but the transcript should not be archived. | Unconstrained | `[THREAD_ID]` |
+| [`/lrh-session-id-codex`](export-and-session-id-skills.md) | Reports a Codex task as `codex-app:<id>`, without exporting transcript content. | When a record needs the pointer but no archive was requested. | Unconstrained | `[THREAD_ID]` |
 | `/lrh-session-triage` | Judges one Claude Code desktop session — verdict, evidence, hard stops, loose ends, recommendation. Report-only. | To get a grounded judgment of one specific session. Not for the current session, not for sweeping many, and never to act on the verdict. | Conditional | `<session-id \| exact title \| folder>` |
 | `/lrh-work-audit` | Surveys open work items, scores them for priority, and reports drift between declared state and repository reality as a structured audit artifact. | When a work-item audit artifact is actually wanted, or before triaging and executing work items. Not for a general question about work items. | Conditional | `[--scope proposed\|all] [WI-ID ...]` |
 | `/lrh-work-item` | Creates a work item under `project/work_items/proposed/`, written only after confirmation. | Only when actually creating a work-item artifact. Not for discussing or querying work items. | Conditional | `[WI-ID]` |
@@ -108,8 +108,9 @@ quoting a total from here.
 
 `CLAUDE.md`'s `## Skills` section is a separate, deliberately narrower index:
 one line per skill for in-editor discovery, omitting the deprecated stubs, with
-no tier, argument, or "when to use". It is not drifting from this page; it
-answers a different question.
+no tier or argument column and only incidental when-to-use guidance inside some
+descriptions. It is not drifting from this page; it answers a different
+question.
 
 ## Related reference
 

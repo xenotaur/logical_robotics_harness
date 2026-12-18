@@ -577,6 +577,9 @@ redirects, updates the resolution text, or asks to skip an action, adjust the
 plan and show it again.
 <!-- /GATE-DEFINITION -->
 
+**Valid replies** (Step 4 gate; shown per Gate presentation below):
+"Run closeout" · "Adjust plan" · "Stop". When a workstream closeout is offered: "Yes, criteria met" · "Skip WS closeout" · "Stop". "Skip WS closeout" is an `n` to the criteria question: drop the workstream closeout (and any dependent proposal adoption), show the revised plan, and wait for a fresh answer, as this step already requires.
+
 ### Step 5 — Execute confirmed actions
 
 Execute all confirmed actions. Abort on any error rather than partially completing.
@@ -792,7 +795,8 @@ lrh sessions closeout-sync --project-root .
 ```
 
 If this closeout needs an explicit archive root, Claude projects root, or export
-zip directory, pass the corresponding flags:
+zip directory, pass the corresponding flags (without `--exports-dir`, export
+zips are read from `<archive-root>/incoming/<repository name>/`):
 
 ```bash
 lrh sessions closeout-sync \
@@ -892,6 +896,13 @@ one-line reason:
 
 If no offers were skipped, omit this section.
 
+**Session-wide check (just before the archival offer):** recommend that the
+user run `/lrh-work-remains` before archiving, when that skill is available.
+Closeout sees only its target's artifact chain; `/lrh-work-remains` checks
+the whole session. Make the recommendation whether or not "Pending offers"
+is non-empty. It is a recommendation only: never invoke `/lrh-work-remains`
+from closeout.
+
 **Transcript archival offer:** offer the
 backend-appropriate local transcript archival/export workflow when one is
 available. Always make this offer, whether or not offers are pending —
@@ -929,6 +940,31 @@ implementing it.
 
 ---
 
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
+
+---
+
 ## Quality Checklist
 
 Before reporting completion, verify:
@@ -949,6 +985,8 @@ Before reporting completion, verify:
 - [ ] `lrh validate` reports 0 errors before commit
 - [ ] Committed to `main` (not a feature branch)
 - [ ] `session_transcript: pending` reminder included in report if applicable
+- [ ] `/lrh-work-remains` recommended, not invoked, just before the
+      transcript archival offer when that skill is available
 - [ ] Transcript archival offer made after the Pending offers section, with
       the not-resolved wording when that section was non-empty
 

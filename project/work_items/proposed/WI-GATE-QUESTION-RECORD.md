@@ -38,7 +38,8 @@ forbidden_actions:
 acceptance:
   - "A documented schema (docs/reference/schemas/gate-question-record.md) defines a question record: schema version, repository, PR, head SHA, gate, session id, question text, the full presented plan, the plan hash over its canonical serialization, the declared valid replies, a nonce, created_at and expires_at (default 2 hours)"
   - "A library function and `lrh approval publish` write a record atomically under ~/.local/state/lrh/gates/ and print its id; canonical serialization and the plan hash are deterministic and covered by unit tests (same plan, same hash; any changed field, different hash)"
-  - "The reply sets are defined for /lrh-land Step 6 both with and without a workstream closeout on offer, reusing WI-GATE-CONFIRM-RENDERING's declared replies; a criteria 'n' maps to the 'Merge only' reply, not a separate signed answer"
+  - "The reply sets are defined for /lrh-land Step 6 both with and without a workstream closeout on offer, reusing WI-GATE-CONFIRM-RENDERING's declared replies. 'Merge only' (merge without accepting the criteria) is a signed reply; an explicit criteria 'n' is not, because /lrh-land Step 6's 'n on the WS exit-criteria question' rule changes the plan and requires a re-shown summary, so the session withdraws the record and asks live (or publishes a new record for the revised plan)"
+  - "`lrh approval list` shows pending records (id, repository, PR, gate, created_at, expiry) read-only, and is covered by a test"
   - "No record is published while Step 6 still has an unsettled input (for example a WI resolution text not yet stated); the gate stays live-only for that run, and this rule is in the schema doc"
   - "The steward snapshot ask gains an optional question_record field (record id) documented in docs/reference/schemas/steward-snapshot.md, with schema validation and a test"
   - "lrh validate reports 0 errors and the test suite passes"
@@ -68,7 +69,8 @@ gate accept signed answers.
 
 `PROP-LRH-SIGNED-GATE-ANSWERS` Decision 1, as amended in PR #921 after
 Copilot review: a plan hash alone cannot stand in for `/lrh-land` Step 6's
-preview (`src/lrh/skills/lrh-land/SKILL.md:448-465`), so the record carries
+preview (`src/lrh/skills/lrh-land/SKILL.md`, "Present both halves together"),
+so the record carries
 the plan itself. Records live in a user-level directory so one tool can scan
 across worktrees; they carry no authority, so agent-writable storage is
 acceptable. The steward snapshot's `ask` (`docs/reference/schemas/steward-snapshot.md`,

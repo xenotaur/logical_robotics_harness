@@ -1229,6 +1229,10 @@ side-record provenance check.
 
 ## `lrh sessions sync` has no default `/export` zip location
 
+**Status:** Closed 2026-12-16 by `WI-SESSION-ARCHIVE-ROOT-DEFAULT`.
+`--exports-dir` now defaults to `<archive-root>/incoming/<repository name>/`
+(`PROP-LRH-SESSION-ARCHIVE-SYNC` Decision 7).
+
 **Noted:** 2026-08-07, implementing `WI-SESSION-ARCHIVE-SYNC-RECONCILER`
 (Stage 2 of `PROP-LRH-SESSION-ARCHIVE-SYNC`). `lrh sessions sync`'s
 `--exports-dir` flag has no default value and export harvest is skipped
@@ -1918,13 +1922,16 @@ the phase-1 reference page.
 `docs/reference/cli/memory.md`'s "Known gap" sections and fix both
 `WI-LRH-MEMORY-TRANSFER-SAFETY` link paths.
 
-**Status:** Open. Flagged explicitly by the user during PR #644's
-confirm gate, with an explicit request to track it so it isn't lost.
+**Status:** Resolved — 2026-08-30. Fixed by PR #653 (merge `e2c5aa26`),
+which rewrote the `import`/`transfer` overwrite sections and repointed both
+`WI-LRH-MEMORY-TRANSFER-SAFETY` links to `resolved/`.
 
 **Related:** `docs/reference/cli/memory.md` (both `import`/`transfer`
 sections); `project/work_items/resolved/WI-LRH-MEMORY-TRANSFER-SAFETY.md`;
 `project/audits/docs/docs-audit-2026-08-21.md`; PR #605 (phase 1), PR
-#606 (the real fix), PR #644 (phase 2, where this was found).
+#606 (the real fix), PR #644 (phase 2, where this was found), PR #653 (the
+documentation fix).
+
 ## `/lrh-execute` catches an open WI-creation PR too late to save the human a wasted confirmation cycle
 
 **Noted:** 2026-08-28, while landing `WI-PROJECT-SLUG-SYMLINK-RESOLUTION`
@@ -2638,15 +2645,66 @@ work item is blocked, with the reason shown to Claude.
 **Evidence:** a logging-only hook in a scratch folder fired on
 `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up`; its input carried
 `tool_input.ask`, `tool_input.actions[].label` and `mcp_server.source: sdk`.
-Deny behavior is untested.
+Deny tested 2026-12-16 in a scratch folder: the denied call never reached the app;
+Claude got an `is_error` tool result carrying the reason, retried once with a
+question built from the reason, and that box was shown. No loop, no turn
+without a box. When the deny was stale (decision already settled), Claude
+ended the turn with a recap and no question, and said why. Details in the
+design note's D5.
 
-**Deferred because:** it needs the blocked flag first
-(`WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`, `WI-EXECUTE-BLOCKED-WI-STOP`);
-a deny leaves the app's request to call `wrap_up` unmet; it is Claude-only,
-needs `lrh` on `PATH`, and checked-in project settings would affect every
-contributor.
+**Deferred because:** it needed the blocked flag first
+(`WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS`, `WI-EXECUTE-BLOCKED-WI-STOP`,
+both landed) and a deny test (done; deny behaves well). Remaining limits: it
+is Claude-only, catches only questions that name the work item, needs `lrh` on
+`PATH` and an LRH repo as cwd, and checked-in project settings would affect
+every contributor.
 
-**Next step:** after those items and `WI-SKILLS-LRH-NEXT-STEP-REPORTING` land,
-run a deny test, then decide whether to file a work item.
+**Next step:** decide whether to file a work item for an opt-in hook that
+reads `lrh work-items readiness <WI> --format json` plus `/lrh-execute`
+Step 1's `origin/main` checks (fetch, `status: proposed`, `blocked` not true;
+recommended in D5).
 
 **Status:** Open.
+
+---
+
+## Hub-and-spoke memory consolidation: feasibility assessed, design not started
+
+**Noted:** 2026-08-22, while planning follow-ups to `PROP-LRH-MEMORY-COMMAND`.
+Recorded here 2026-12-16.
+
+**Idea:** consolidate the memory corpora of several projects or sessions into
+one hub corpus, and periodically refresh the spoke corpora from it. It needs its
+own design; `PROP-LRH-MEMORY-COMMAND` does not cover it, and
+`WI-LRH-MEMORY-TRANSFER-SAFETY` listed it as a non-goal.
+
+**Assessment so far:** made in the session that landed PR #606
+(`claude-app:937464f4-d02a-4285-9bbf-f8411ebb09fe`, private transcript). It
+recommended starting with a scripted, manual `lrh memory transfer` rather than a
+dedicated `lrh memory hub` subcommand, and judged symlinked corpora
+disqualified and automatic transfer on bucket creation premature. It ended by
+offering a `/lrh-design` pass, which was not taken up.
+
+**Since then:** the 2026-09-20 amendment to the proposal's Decision 8 made
+linked git worktrees share the main checkout's corpus, so consolidation is not
+needed between them.
+
+**Gaps it identified, rechecked against `main` on 2026-12-16:**
+
+- A divergent destination is refused only until `--force` is given; nothing
+  refuses it after that. Forced same-agent, legacy and malformed overwrites are
+  locked and snapshotted, but a forced cross-agent overwrite takes no snapshot.
+  `experimental/rescue_claude_sessions/migrate_memory.py` (`plan_copy` and
+  `migrate`) is an existing example of refusing a divergent collision outright.
+- `export`, `import` and `transfer` have no `--type` filter.
+- Provenance is only `exported_from_slug`: no timestamp and no chain across a
+  re-export.
+
+**Next step:** run `/lrh-design` for hub-and-spoke consolidation, or close this
+entry if the idea is dropped.
+
+**Status:** Open.
+
+**Related:** `project/design/proposals/adopted/lrh-memory-command/00_proposal.md`;
+`project/work_items/resolved/WI-LRH-MEMORY-TRANSFER-SAFETY.md`;
+`docs/how-to/move-memories-between-projects.md`; PR #606.

@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #966 (commit e702f047)'
 blocked_reason: null
 blocked: false
 id: WI-GATE-CONFIRM-RENDERING
 title: Platform-neutral confirm-gate phrasing across the LRH skill corpus, plus a bounded structured-choice spike
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony
@@ -73,9 +73,9 @@ Antigravity via `src/lrh/skills/installer.py`'s render adapters
 (`CodexSkillRenderer` at `installer.py:190-260`,
 `AntigravitySkillRenderer` at `:261-288`). Every gate in the corpus today is
 plain prose with no rendering guidance -- e.g. `/lrh-implement` Step 4
-(`src/lrh/skills/lrh-implement/SKILL.md:145-157`): "Wait for explicit
+(`src/lrh/skills/lrh-implement/SKILL.md`, its confirm gate): "Wait for explicit
 confirmation... Do not proceed past this gate without approval," and
-`/lrh-closeout` Step 4 (`src/lrh/skills/lrh-closeout/SKILL.md:257-284`),
+`/lrh-closeout` Step 4 (`src/lrh/skills/lrh-closeout/SKILL.md`, "Step 4 — Confirm gate"),
 same pattern. On Claude Code this can render as free text the user must
 type a reply to, even though a structured-choice tool is available. On
 Codex, the final gate text can end up nested inside a collapsed
@@ -201,7 +201,8 @@ In the Claude desktop app the closing question box is that structured
 choice: its question is the gate's ask and its buttons are exactly the
 declared replies, so the maintainer answers with one click instead of
 typing. Where one reply must answer two questions (a merge plus a workstream
-exit-criteria question, `src/lrh/skills/lrh-land/SKILL.md:494-512`), the
+exit-criteria question, `src/lrh/skills/lrh-land/SKILL.md` Step 6, "A generic merge-affirmative
+reply"), the
 replies say so ("Merge, criteria met" / "Merge only"). The same list later
 becomes the valid answers in a signed-answer question record. `/lrh-land` is
 added to `artifacts_expected` for this reason.

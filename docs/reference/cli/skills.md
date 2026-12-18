@@ -118,23 +118,24 @@ For the Codex target, `status` and `check` also report compatibility issues:
 - `unsupported_metadata`: `argument-hint` has no Codex equivalent and is
   stripped.
 - `invalid_codex_metadata`: `agents/openai.yaml` is unreadable, or its top
-  level is not a mapping. An empty, null (`null` or `~`), or comments-only
-  file declares no metadata, for both `check` and
-  `lrh skills export --target chatgpt`. Any other falsy non-mapping top
-  level (such as `[]`, `false`, or `0`) is also read as no metadata and is
-  not reported, although export rejects it.
+  level is not a mapping, including a falsy value such as `[]`, `false`,
+  `0`, `""`, or `no`. Only a file that parses as null declares no metadata,
+  for both `check` and `lrh skills export --target chatgpt`: an empty,
+  whitespace-only, or comments-only file, `null`, `~`, or a bare `---`.
 - `invalid_codex_metadata`: a present `policy` is not a mapping. A blank
   `policy:` fails rather than meaning "no policy"; remove the key to declare
   no policy.
 - `invalid_codex_metadata`: a present `policy.allow_implicit_invocation` is
   not `true` or `false`.
 
-The `policy` checks match the values `lrh skills export --target chatgpt`
-rejects. The checks do not change what install writes. For a skill with
-`disable-model-invocation: true`, install regenerates `agents/openai.yaml`
-from that flag, and a file it cannot render (unreadable, a non-mapping top
-level other than the falsy values above, or a `policy` that is neither a
-mapping nor blank) is reported as `source error` instead.
+The top-level and `policy` checks match the values
+`lrh skills export --target chatgpt` rejects. The checks do not change what
+install writes. For a skill with `disable-model-invocation: true`, install
+regenerates `agents/openai.yaml` from that flag. Install reads a falsy top
+level (such as `[]`, `false`, or `0`) as no metadata and still installs the
+skill, so `check` reports `invalid_codex_metadata` for it. A file install
+cannot render (unreadable, any other non-mapping top level, or a `policy`
+that is neither a mapping nor blank) is reported as `source error` instead.
 
 Antigravity installs render plugin trees under `.gemini/.../plugins/lrh/`,
 strip Claude-only frontmatter, and generate `plugin.json` at the plugin root.

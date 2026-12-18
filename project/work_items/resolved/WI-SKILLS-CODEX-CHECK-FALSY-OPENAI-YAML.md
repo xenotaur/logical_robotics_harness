@@ -2,10 +2,10 @@
 id: WI-SKILLS-CODEX-CHECK-FALSY-OPENAI-YAML
 title: 'Report a falsy non-mapping agents/openai.yaml in lrh skills check (PR #920 follow-up)'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #948 (commit d801d85f)'
 owner: anthony
 contributors:
   - anthony

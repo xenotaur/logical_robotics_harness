@@ -4,7 +4,7 @@ type: design_proposal
 title: LRH Session Archive and Sync — Durable Local Transcript Archive, Reconciler, and Session Index
 status: adopted
 created_on: 2026-07-23
-updated_on: 2026-07-29
+updated_on: 2026-12-16
 implementation_status: implemented
 implemented_by:
   - WI-SESSION-ARCHIVE-SYNC-CAPTURE
@@ -301,6 +301,21 @@ window, so the invariant holds even for sessions that never reach closeout —
 exactly the class the manual workflow loses today. The scheduling mechanism
 (launchd, cron, or equivalent) is an implementation detail of that stage.
 
+### Decision 7: Archive root location
+
+**Chosen (2026-12-16):** keep the shipped default as final.
+`--archive-root` takes precedence, then `LRH_SESSION_ARCHIVE_ROOT`, then
+`~/.local/share/lrh/session-archive`. The default is under the XDG data
+location `~/.local/share` (`XDG_DATA_HOME` is not read), is not inside a Google-Drive-synced tree on the
+maintainer's machine, and already holds the live archive. The
+`~/Archives/lrh-sessions/` candidate is not adopted, because a second
+location would split existing data.
+
+Export zips default to `<archive-root>/incoming/<repository name>/`, shared
+by a repository's worktrees. The folder is per repository because harvest
+indexes every zip it finds into that repository's committed session index.
+An empty `--exports-dir` value turns harvest off.
+
 ## Non-Goals
 
 - Does not commit session transcripts, in any form, to this repository — it
@@ -390,12 +405,7 @@ to record that it is fulfilled through this proposal.
 
 ## Open Questions
 
-- **Archive root location.** Deferred to a design discussion. The candidate
-  default is a user-level directory such as `~/Archives/lrh-sessions/`, but the
-  choice interacts with the user's backup and file-sync arrangements (notably
-  whether the archive sits inside or outside a synced folder, given past
-  sync-conflict issues) and with the eventual encrypted off-machine tier. The
-  design assumes only that the root is configurable.
+- **Archive root location (resolved).** See Decision 7.
 - **Fork representation (resolved).** Each execution record's
   `session_transcript` stays single-id for its own thread; a fork-spanning
   stretch of work is stitched in the `project/sessions/` index via `branch` /

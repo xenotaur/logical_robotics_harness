@@ -165,7 +165,8 @@ body:
 
 - at most one heading, which must be the first non-blank line and start
   with `# `;
-- no other line starting with `#`;
+- no other line starting with `#`, after any leading whitespace (so an
+  indented heading also counts);
 - no table rows or list items: no line that, after leading whitespace,
   starts with `|`, `- `, `* `, `+ `, or `<n>. `;
 - at most 20 non-blank lines.

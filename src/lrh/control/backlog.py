@@ -51,6 +51,7 @@ _ID_RE = re.compile(_KEBAB)
 _HEX_ID_RE = re.compile(r"[0-9a-f]{7,40}")
 _PR_SPACE_RE = re.compile(rf"PR #{_N}")
 _ORDERED_LIST_RE = re.compile(r"[0-9]+\. ")
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 # Shapes in Decision 4 order; the first whole-value match wins.
 RELATED_SHAPES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -138,9 +139,14 @@ def is_hex_like_id(value: str) -> bool:
 
 
 def parses_as_date(value: Any) -> bool:
+    """A YAML date, or a string in exactly ``YYYY-MM-DD`` form that is a real
+    date (``fromisoformat`` alone also accepts ``20260817`` and week dates)."""
+
     if isinstance(value, datetime.date):
         return True
     if isinstance(value, str):
+        if _DATE_RE.fullmatch(value) is None:
+            return False
         try:
             datetime.date.fromisoformat(value)
         except ValueError:

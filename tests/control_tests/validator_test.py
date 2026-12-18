@@ -1104,6 +1104,21 @@ class TestBacklogValidation(unittest.TestCase):
             ],
         )
 
+    def test_frontmatter_only_entry_without_trailing_newline(self) -> None:
+        self._write(
+            self.root / "backlog" / "open" / "a-b.md",
+            '---\nid: a-b\ntitle: "T"\nstatus: open\nnoted: 2026-12-01\n---',
+        )
+        self.assertEqual(self._backlog_issues(), [])
+
+    def test_unclosed_frontmatter_is_malformed(self) -> None:
+        self._write(self.root / "backlog" / "open" / "open-ended.md", "---\nid: x\n")
+        report = validate_project(self.root)
+        self.assertIn(
+            ("backlog/open/open-ended.md", "error", "MALFORMED_FRONTMATTER"),
+            [(i.file, i.severity, i.code) for i in report.issues],
+        )
+
     def test_unparseable_entry_reports_standard_parse_error(self) -> None:
         self._write(self.root / "backlog" / "open" / "broken.md", "no frontmatter\n")
         report = validate_project(self.root)

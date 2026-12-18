@@ -1,3 +1,4 @@
+import datetime
 import tempfile
 import unittest
 from pathlib import Path
@@ -119,6 +120,12 @@ class FieldHelperTest(unittest.TestCase):
         self.assertTrue(backlog.is_valid_id("deadbeef"))
         for value in ("0123456", "Upper-Case", "a_b", "-a", "a-", "", 12, None):
             self.assertFalse(backlog.is_valid_id(value), msg=repr(value))
+
+    def test_parses_as_date(self) -> None:
+        self.assertTrue(backlog.parses_as_date(datetime.date(2026, 12, 1)))
+        self.assertTrue(backlog.parses_as_date("2026-12-01"))
+        for value in ("20261201", "2026-W33-1", "2026-13-01", "2026-12-1", 20261201):
+            self.assertFalse(backlog.parses_as_date(value), msg=repr(value))
 
     def test_hex_like_id(self) -> None:
         self.assertTrue(backlog.is_hex_like_id("deadbeef"))

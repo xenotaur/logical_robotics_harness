@@ -59,7 +59,8 @@ Output is sorted by `id`.
 Only files directly inside `open/` or `closed/` are listed. An entry whose
 frontmatter cannot be parsed is skipped with a `warning: skipped ...` line
 on stderr; `lrh validate` reports the parse error. When `backlog/` does not
-exist, `list` says so and exits `0`.
+exist, `list` exits `0`: text and table output say so, and JSON output is
+an empty list.
 
 ## `lrh backlog search`
 
@@ -78,8 +79,10 @@ lrh backlog search "dense_crowd" --format json
 
 Every entry in `open/` and `closed/` is searched, whatever its status. Each
 frontmatter field is matched as one line (`frontmatter.<field>`), and each
-body line separately (`body:<n>`). An entry with unparseable frontmatter is
-still searched as plain lines.
+body line separately (`body:<n>`). Frontmatter is matched as YAML loaded
+it, so text YAML dropped (such as a comment after an unquoted ` #`) is not
+searchable. An entry with unparseable frontmatter is still searched as
+plain lines.
 
 Legacy backlog files are searched too: the files outside `backlog/` whose
 name matches `*backlog*.md` or that sit under a directory named `backlog`,

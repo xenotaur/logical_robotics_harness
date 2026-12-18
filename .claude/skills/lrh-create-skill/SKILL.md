@@ -164,6 +164,9 @@ If the user redirects or declines, adjust the proposal and show it again.
 Do not skip this gate — it is the key LRH addition that prevents
 over-specified or incorrectly-scoped skills from being written to disk.
 
+**Valid replies** (Step 4 gate; shown per Gate presentation below):
+"Write it" · "Revise" · "Stop".
+
 ### 5. Create branch from main
 
 ```bash
@@ -330,6 +333,31 @@ and the session is restarted.
   (skip it only if the PR merged with no review activity). Then run
   `lrh skills install` to copy the new skill into `~/.claude/skills/` —
   merging alone does not install it.
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 

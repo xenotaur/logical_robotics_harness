@@ -164,6 +164,9 @@ time, as no-prior-confirmation) until a human re-confirms -- either live at
 the next `/lrh-land`/`/lrh-execute` chain gate, or in Step 3b below once
 the change has landed on `main`.
 
+**Valid replies** (Step 3 gate; shown per Gate presentation below):
+"Apply change" · "Keep as is".
+
 ### Step 3b — Offer to re-confirm stale gates (its own, separate confirm)
 
 Recommend this step when Step 2 showed `stale: true`; otherwise offer it as
@@ -256,6 +259,9 @@ and could never match. Tell the user to run `/lrh-config-gates` from a
 checkout with the new profile (e.g. `main`, or the PR branch after it
 merges `main`) to grant consent.
 
+**Valid replies** (Step 3b gate; shown per Gate presentation below):
+"Re-stamp" · "Not now". This reply never grants skip consent.
+
 ### Step 4 — Offer the skip-consent grant (its own, separate confirm)
 
 Ask, as its own distinct question -- never combined with Step 3's ask --
@@ -304,6 +310,9 @@ the mismatch plainly rather than claiming success -- this is the same
 class of self-caught error this session hit and corrected live while
 granting consent for `WI-SKILLS-LRH-CONFIG-GATES` itself.
 
+**Valid replies** (Step 4 gate; shown per Gate presentation below):
+"Grant consent" · "Not now".
+
 ### Step 5 — Commit and push (if Step 3 or Step 3b made changes)
 
 Skip this step if neither Step 3 nor Step 3b changed anything (a consent
@@ -341,6 +350,9 @@ git -C <project-root> checkout <original-branch>
 State the exact commit(s) about to be pushed and wait for explicit
 confirmation before the push, whichever path applies.
 
+**Valid replies** (Step 5 push gate; shown per Gate presentation below):
+"Push it" · "Not now".
+
 ### Step 6 — Report
 
 Report to the user:
@@ -352,6 +364,31 @@ Report to the user:
 - Whether consent was granted/regranted, and its resulting validity (Step
   4).
 - The commit(s) pushed, if any (Step 5).
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 

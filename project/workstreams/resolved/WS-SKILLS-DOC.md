@@ -10,7 +10,7 @@ summary: >
   (/lrh-doc-audit, /lrh-doc-organize, /lrh-doc-work) following the
   Option C-1 design established in PROP-LRH-DOC-SKILLS.
 related_design:
-  - project/design/proposals/proposed/lrh-doc-skills/00_proposal.md
+  - project/design/proposals/adopted/lrh-doc-skills/00_proposal.md
 work_items:
   - WI-SKILLS-LRH-DOC-AUDIT
   - WI-SKILLS-LRH-DOC-ORGANIZE

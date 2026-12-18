@@ -29,6 +29,8 @@ work_items:
   - WI-LRH-SESSION-TRIAGE
   - WI-LRH-STEWARD-SCAN-GAPS
   - WI-LRH-STEWARD-SNAPSHOT-BUILD
+  - WI-LRH-STEWARD-DASHBOARD-POLISH
+  - WI-LRH-STEWARD-DASHBOARD-REFRESH
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"
   - "lrh steward scan has been validated privately against the nine known cases in PROP-LRH-SESSION-STEWARD Decision 7 (three unapproved actions, three misjudged live sessions, three missed question phrasings) before any skill relies on it for triage"
@@ -135,14 +137,19 @@ step numbers that other work items cite stay stable.
 - **D4 Snapshot build:** `lrh steward snapshot build`, from a session-list
   dump plus evidence, scan, inbox, the Parked list and threads. After D1, D3
   and steps 2-3.
+- **D5 Dashboard polish** (`WI-LRH-STEWARD-DASHBOARD-POLISH`): title case,
+  session links, PRs from the scan, and an Untriaged signals block in Needs
+  you. After D2 and D4.
+- **D6 Dashboard refresh spike** (`WI-LRH-STEWARD-DASHBOARD-REFRESH`): the
+  `PROP-LRH-WORK-DASHBOARD` Decision 8 spike for a refresh button. After D2
+  and D4.
 
 D2 and D4 land before step 7, whose digest writes the snapshot and publishes
 the dashboard.
 
 Later, outside this workstream's exit criteria: a `/lrh-steward` dispatcher,
 `/lrh-steward-queue`, a scheduled read-only digest, moving the store to the
-LRH meta workspace, and a live-refresh spike for the work dashboard
-(`PROP-LRH-WORK-DASHBOARD` Decision 8).
+LRH meta workspace. (The live-refresh spike moved into the track as D6.)
 
 ## Exit Criteria
 

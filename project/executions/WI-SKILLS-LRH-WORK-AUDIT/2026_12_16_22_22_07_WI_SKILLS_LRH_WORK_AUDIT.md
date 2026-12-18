@@ -2,10 +2,10 @@
 execution_id: 2026_12_16_22_22_07_WI_SKILLS_LRH_WORK_AUDIT
 prompt_id: PROMPT(WI-SKILLS-LRH-WORK-AUDIT:WI_SKILLS_LRH_WORK_AUDIT)[2026-12-16T18:28:55+00:00]
 work_item: WI-SKILLS-LRH-WORK-AUDIT
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/953
-commit:
+commit: 32e8090a
 created_at: 2026-12-16T22:22:07+00:00
 agent: claude_code
 instruction_source: project/work_items/proposed/WI-SKILLS-LRH-WORK-AUDIT.md

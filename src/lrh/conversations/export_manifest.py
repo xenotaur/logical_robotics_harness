@@ -2,11 +2,12 @@
 
 # Not every conversation-export-shaped artifact uses this manifest. Static
 # external transcript import (``pdf_import.py``, "Family 3") keeps its own
-# contract on purpose; the rationale is in
-# project/design/proposals/proposed/lrh-conversations-storage-interop/
-# 01_chatgpt_pdf_import.md. The three-family taxonomy is in
+# contract on purpose: it converts a foreign, non-LRH-tool artifact rather than
+# exporting an LRH tool's session. See Decision 2 of the taxonomy note,
 # project/design/proposals/adopted/lrh-conversations-storage-interop/
-# 02_export_manifest_taxonomy.md.
+# 02_export_manifest_taxonomy.md; the Family 3 contract itself is in
+# project/design/proposals/proposed/lrh-conversations-storage-interop/
+# 01_chatgpt_pdf_import.md.
 #
 # Enforcement trigger (Decision 5 of that note): if a Family-1 adapter for a
 # fourth tool or a second Family-2 adapter ships without using the relevant
@@ -28,7 +29,6 @@ from lrh.conversations.frontmatter import yaml_mapping
 KIND = "lrh_codex_conversation_export"
 KIND_ANTIGRAVITY = "lrh_antigravity_conversation_export"
 KIND_CLAUDE = "lrh_claude_conversation_export"
-SUPPORTED_KINDS = (KIND, KIND_ANTIGRAVITY, KIND_CLAUDE)
 SCHEMA_VERSION = 1
 SOURCE_TOOL_CODEX = "codex"
 SOURCE_TOOL_ANTIGRAVITY = "antigravity"
@@ -44,6 +44,7 @@ SOURCE_TOOL_FOR_KIND = {
     KIND_ANTIGRAVITY: SOURCE_TOOL_ANTIGRAVITY,
     KIND_CLAUDE: SOURCE_TOOL_CLAUDE_CODE,
 }
+SUPPORTED_KINDS = tuple(SOURCE_TOOL_FOR_KIND)
 DEFAULT_SOURCE_ADAPTER = "codex_manual_export"
 DEFAULT_PRIVACY = "private"
 DEFAULT_AUTHORITY = "non_authoritative_context"

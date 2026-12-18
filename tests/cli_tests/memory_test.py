@@ -710,12 +710,16 @@ class MemoryCliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         self.assertIn("same-agent", result.stdout)
         self.assertIn("legacy", result.stdout)
+        # argparse re-wraps help text, so compare with whitespace collapsed.
+        self.assertIn("already identical", " ".join(result.stdout.split()))
 
     def test_transfer_force_help_describes_legacy_and_same_agent(self) -> None:
         result = self._run("transfer", "--help")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         self.assertIn("same-agent", result.stdout)
         self.assertIn("legacy", result.stdout)
+        # argparse re-wraps help text, so compare with whitespace collapsed.
+        self.assertIn("already identical", " ".join(result.stdout.split()))
 
     def test_transfer_from_bare_nonexistent_slug_fails_loudly(self) -> None:
         """CLI-level regression test for Bug 1's exact repro transcript:

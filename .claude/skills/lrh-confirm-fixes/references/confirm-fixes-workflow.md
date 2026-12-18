@@ -378,6 +378,17 @@ reads as green — the outer loop below times out with "CI still pending"
 instead, which is the intended "no evidence, no green" outcome rather
 than a hang.
 
+**Check `mergeable` before reading an empty list as CI silence.** A PR whose
+merge state is `CONFLICTING` stops triggering Actions and bot reviewers
+entirely, and `gh pr checks` then reports "no checks reported" exactly as it
+does for a push that CI simply has not picked up yet. Before the empty-list
+branch treats the result as pending and keeps waiting, read
+`gh pr view <pr-url> --json mergeable,mergeStateStatus`. `CONFLICTING` is a
+**stop-and-report**: waiting will never turn it green, and the human resolves
+the conflict. `UNKNOWN` is GitHub still computing the state, so re-read it
+once or twice before treating the empty list as pending. This check applies
+before the empty-list rule above and is the same one `/lrh-land` Steps 5 and 6 make.
+
 **The checks must belong to the pushed commit.** `gh pr checks` reads the
 status rollup of the PR's *latest commit as GitHub currently records it*
 (`commits(last: 1)`), and the PR's head ref updates asynchronously after

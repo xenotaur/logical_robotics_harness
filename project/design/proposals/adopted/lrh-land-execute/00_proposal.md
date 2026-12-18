@@ -57,7 +57,8 @@ a PR's execution-record set (search by `pr:`, exclude `_REVIEW`/`_CONFIRM`/
 `_CLOSEOUT_NOTE` suffixes); (2) found-or-backfill and CHAIN-NOTE placement
 (append to an existing immutable record via a new `_CLOSEOUT_NOTE` record, or
 write directly when no primary exists); (3) the main-worktree-lock workaround
-(`git fetch → checkout tmp branch → push tmp:main → delete`); (4) stale-branch
+(`git fetch → checkout tmp branch → push tmp:main → delete`; amended
+2026-12-17, see the note under Decision 3's table); (4) stale-branch
 safety (`git diff origin/main <branch> --stat` before reusing a planning-PR
 branch); and (5) `depends_on` enforcement (manually checking that all declared
 dependencies are `resolved` before beginning implementation).
@@ -217,6 +218,21 @@ Required glue logic (must be explicit algorithmic rules, not prose):
 | CHAIN-NOTE placement | Always in the record being *authored* this run |
 | Main-worktree-lock | `git fetch → checkout -b tmp-<slug> origin/main → apply changes → push tmp-<slug>:main → delete` |
 | Stale-branch safety | `git diff origin/main <branch> --stat` must confirm zero net lines before resetting a reused planning branch |
+
+**Amended 2026-12-17 (`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`)** — the
+Main-worktree-lock row above, and the numbered Context list's item (3), record
+the original tmp-branch design; it shipped as detached `HEAD` (PR #680, #683)
+and is now superseded by a private worktree and an explicit-SHA push. The
+closeout commit is made in a private detached worktree created from a freshly
+fetched `origin/<base>`, so the session checkout is never switched, and is
+pushed as `git push origin <sha>:refs/heads/<base>` — never `HEAD`, which
+pushes whatever is checked out at push time. Direct push stays the default; a
+closeout PR is used only where the base branch requires a pull request
+(rulesets or classic protection, both read first), and protection that cannot
+be read stops the run. This adds no verifier, no new merge-authorization
+decision, and no tmp-branch commands. The rule table above is left as written
+for history; the current procedure is
+`src/lrh/skills/lrh-closeout/references/closeout-private-worktree.md`.
 
 ### Decision 4 — `/lrh-execute` scope
 

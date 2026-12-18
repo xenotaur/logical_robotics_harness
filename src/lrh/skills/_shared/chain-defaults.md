@@ -111,6 +111,15 @@ the end of the run, ask "Update the stored default to match?" — never
 silently persist a one-off override. Only rewrite the file on explicit yes,
 and re-stamp it with `lrh chain-defaults restamp` (see "Re-stamping" below).
 
+**Where a run that ends in a closeout writes the profile.** In `/lrh-land`,
+including when `/lrh-execute` reaches it, neither write above (the
+first-encounter profile, or an accepted update) is made in the session
+checkout. Keep the accepted wording, then write, stamp and commit the file in
+the closeout's private worktree
+(`/lrh-closeout/references/closeout-private-worktree.md`, Step B). A grant of
+skip consent can only follow that write. If the run stops before closeout,
+report that the profile was not written.
+
 ## `skip_if_opted_in` — the five requirements (`DEC-CHAIN-INIT-SKIP-CONSENT`) plus the Stage 3.5 compensating control (`DEC-GATE-POLICY-CASCADE`)
 
 1. **Initiation act preserved** — no special handling needed: the human's own
@@ -246,7 +255,13 @@ src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md
 src/lrh/skills/lrh-review-response/SKILL.md
 src/lrh/skills/lrh-closeout/SKILL.md
 src/lrh/skills/lrh-closeout/references/closeout-workflow.md
+src/lrh/skills/lrh-closeout/references/closeout-private-worktree.md
 ```
+
+`closeout-private-worktree.md` joined the list with
+`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`: it says when a closeout asks the human
+(a re-stamp that differs from its preview, a path outside the closeout set,
+and merging a closeout PR).
 
 `src/lrh/skills/lrh-confirm-fixes/references/confirm-fixes-workflow.md` and
 `src/lrh/skills/lrh-self-review/SKILL.md` were checked and contain no gate

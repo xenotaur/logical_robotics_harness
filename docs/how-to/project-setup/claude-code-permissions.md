@@ -55,6 +55,12 @@ directory is this repository itself, not a parent directory — see
 
 ## What is deliberately still denied
 
+**These deny rules live in this repository's own `.claude/settings.json`.**
+`lrh skills install` copies skills, not permission settings, so a consumer
+repository does not get them; its closeout runs under whatever permission rules
+that repository has. The skills therefore must not depend on the deny list being
+present: the closeout procedure above never needs a denied command either way.
+
 `.claude/settings.json`'s `permissions.deny` list names the destructive or
 irreversible operations that are hard-blocked (`deny` never prompts) even
 though a similarly-named safe command is allowed above. `deny` entries take
@@ -80,13 +86,14 @@ precedence over `allow` entries, so these fire even though the broader
   because the wildcard matcher cannot bind `-d` to its safe use: a rule
   like `git branch -d tmp-*` would also match `git branch -d tmp-a -f`,
   which git treats as a force delete. `/lrh-land`'s closeout avoids needing
-  either by pushing from a detached `HEAD` (`git checkout --detach
-  origin/main` ... `git push origin HEAD:main`) instead of a temporary
-  branch, so no branch is created and none needs deleting.
-  The final `git checkout <pr-branch>` is deliberately not allowlisted
-  (branch names vary), so it may prompt and the prompt should be approved.
-  If declined, `git checkout --detach origin/main` is a fallback that still
-  leaves a detached HEAD (at main's tip), not a branch.
+  either: it commits in a private detached worktree created from a freshly
+  fetched `origin/main` (`git worktree add --detach <path> origin/main`) and
+  pushes the explicit SHA (`git push origin <sha>:refs/heads/main`, never
+  `HEAD`), so no local branch is created and none needs deleting, and the
+  session checkout is never switched. `git worktree add` and `git worktree
+  remove` are deliberately not allowlisted, so in default permission mode they
+  may prompt; approve them. The procedure is in
+  `src/lrh/skills/lrh-closeout/references/closeout-private-worktree.md`.
 - `git clean`
 - `find ... -delete` / `-exec` / `-execdir` / `-ok` / `-okdir` /
   `-fprint` / `-fprintf` — `find`'s read-only reputation only holds for

@@ -59,7 +59,7 @@ criteria met" / "Merge only"). A later signed-answer question record
 |---|---|
 | `/lrh-implement` | Step 4 confirm plan |
 | `/lrh-closeout` | Step 4 confirm gate |
-| `/lrh-work-item` | Step 5 user confirms |
+| `/lrh-work-item` | Step 5 user confirms; Step 11 workstream update |
 | `/lrh-workstream` | Step 5 user confirms |
 | `/lrh-proposal` | Step 5 user confirms |
 | `/lrh-create-skill` | Step 4 user confirms |
@@ -72,8 +72,8 @@ criteria met" / "Merge only"). A later signed-answer question record
 | `/lrh-work-audit` | Step 7 confirm gate |
 | `/lrh-execute` | Step 2 chain authorization gate |
 | `/lrh-land` | Step 2 chain authorization gate; Step 6 merge and closeout |
-| `/lrh-config-gates` | Steps 3, 3b and 4 |
-| `/lrh-config-skills` | Step 3 |
+| `/lrh-config-gates` | Steps 3, 3b and 4; Step 5 push |
+| `/lrh-config-skills` | Step 3; Step 4 push |
 | `/lrh-export-claude` | Step 3 confirm before writing |
 | `/lrh-export-codex` | Step 3 confirm before writing |
-| `/lrh-export-antigravity` | Step 2 confirm before writing |
+| `/lrh-export-antigravity` | Step 2 confirm before writing; Step 3 overwrite confirm |

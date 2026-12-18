@@ -172,6 +172,9 @@ dangerous-flag path: state that the existing file at the destination will
 be overwritten, and wait for explicit confirmation. Alternatively, choose a
 different `--out`.
 
+**Valid replies** (Step 3 overwrite confirm; shown per Gate presentation below):
+"Overwrite it" · "Choose another path" · "Not now".
+
 ### Step 4 — Verify Export Artifact
 
 Run the LRH export inspector supplying the same `<transcript_file>` from Step 1 (`--source <transcript_file>`) to verify frontmatter schema validity, source SHA-256 integrity, and summary statistics:

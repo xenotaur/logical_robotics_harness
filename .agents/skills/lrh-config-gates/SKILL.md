@@ -342,6 +342,9 @@ git -C <project-root> checkout <original-branch>
 State the exact commit(s) about to be pushed and wait for explicit
 confirmation before the push, whichever path applies.
 
+**Valid replies** (Step 5 push gate; shown per Gate presentation below):
+"Push it" · "Not now".
+
 ### Step 6 — Report
 
 Report to the user:

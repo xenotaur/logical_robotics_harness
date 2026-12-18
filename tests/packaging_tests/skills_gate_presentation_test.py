@@ -41,7 +41,14 @@ SITES = {
     "lrh-closeout": [
         ("### Step 4 — Confirm gate (human gate)", "Step 4 gate", '"Run closeout"')
     ],
-    "lrh-work-item": [("### 5. User confirms", "Step 5 gate", '"Write it"')],
+    "lrh-work-item": [
+        ("### 5. User confirms", "Step 5 gate", '"Write it"'),
+        (
+            "### 11. Offer workstream update and report",
+            "Step 11 workstream update",
+            '"Add to workstream"',
+        ),
+    ],
     "lrh-workstream": [("### 5. User confirms", "Step 5 gate", '"Write it"')],
     "lrh-proposal": [("### 5. User confirms", "Step 5 gate", '"Write it"')],
     "lrh-create-skill": [("### 4. User confirms", "Step 4 gate", '"Write it"')],
@@ -94,13 +101,19 @@ SITES = {
             "Step 4 gate",
             '"Grant consent"',
         ),
+        (
+            "### Step 5 — Commit and push (if Step 3 or Step 3b made changes)",
+            "Step 5 push gate",
+            '"Push it"',
+        ),
     ],
     "lrh-config-skills": [
         (
             "### Step 3 — Offer field-value changes (its own confirm)",
             "Step 3 gate",
             '"Apply change"',
-        )
+        ),
+        ("### Step 4 — Commit and push", "Step 4 push gate", '"Push it"'),
     ],
     "lrh-export-claude": [
         ("### Step 3 — State or confirm before writing", "Step 3 gate", '"Export it"')
@@ -109,7 +122,8 @@ SITES = {
         ("### Step 3 -- Confirm before writing", "Step 3 gate", '"Export it"')
     ],
     "lrh-export-antigravity": [
-        ("### Step 2 — State or Confirm Before Writing", "Step 2 gate", '"Export it"')
+        ("### Step 2 — State or Confirm Before Writing", "Step 2 gate", '"Export it"'),
+        ("### Step 3 — Run Exporter CLI", "Step 3 overwrite confirm", '"Overwrite it"'),
     ],
 }
 
@@ -122,6 +136,36 @@ def _rule(text: str) -> str:
     flat = _flatten(text)
     start = flat.index(RULE_START)
     return flat[start : flat.index(RULE_END, start) + len(RULE_END)]
+
+
+def _unfenced_lines(text: str) -> list[tuple[str, bool]]:
+    """Return (line, inside_code_fence) for every line."""
+    out, fenced = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            out.append((line, True))
+            continue
+        out.append((line, fenced))
+    return out
+
+
+def _steps(text: str) -> list[tuple[str, str]]:
+    """Split into (### heading, body) chunks, ignoring headings in fences."""
+    chunks: list[tuple[str, list[str]]] = []
+    for line, fenced in _unfenced_lines(text):
+        if not fenced and re.match(r"^#{2,3} ", line):
+            chunks.append((line, []))
+        elif chunks:
+            chunks[-1][1].append(line)
+    return [(h, "\n".join(body)) for h, body in chunks if h.startswith("### ")]
+
+
+GATE_MARKER = re.compile(
+    r"wait for explicit|^#{2,4} .*(confirm gate|user confirms|authorization gate|"
+    r"its own confirm|confirm before writing)",
+    re.IGNORECASE | re.MULTILINE,
+)
 
 
 def _step(text: str, heading: str) -> str:
@@ -168,16 +212,32 @@ class GatePresentationRuleTest(unittest.TestCase):
                         self.assertIn(reply, step)
 
     def test_every_skill_with_a_confirm_gate_is_listed(self) -> None:
-        # A gate step heading, or the "Wait for explicit ..." instruction.
-        marker = re.compile(
-            r"^#{2,4} .*(confirm gate|user confirms|authorization gate|"
-            r"its own confirm|confirm before writing)|wait for explicit",
-            re.IGNORECASE | re.MULTILINE,
-        )
         for path in sorted(SOURCE_ROOT.glob("*/SKILL.md")):
-            if marker.search(path.read_text()):
+            if GATE_MARKER.search(path.read_text()):
                 with self.subTest(skill=path.parent.name):
                     self.assertIn(path.parent.name, SITES)
+
+    def test_every_gate_step_declares_replies(self) -> None:
+        # Per gate, not per skill: every step whose heading names a gate or
+        # whose body says "Wait for explicit ..." carries a replies line.
+        for skill in SITES:
+            text = (SOURCE_ROOT / skill / "SKILL.md").read_text()
+            for heading, body in _steps(text):
+                if GATE_MARKER.search(heading + "\n" + body):
+                    with self.subTest(skill=skill, step=heading):
+                        self.assertIn("**Valid replies**", body)
+
+    def test_nothing_is_added_inside_a_code_fence(self) -> None:
+        for root in INSTALL_ROOTS:
+            for skill in SITES:
+                text = (root / skill / "SKILL.md").read_text()
+                for line, fenced in _unfenced_lines(text):
+                    if fenced:
+                        with self.subTest(
+                            root=str(root.relative_to(REPO_ROOT)), skill=skill
+                        ):
+                            self.assertNotIn(SECTION, line)
+                            self.assertNotIn("**Valid replies**", line)
 
     def test_replies_sit_outside_gate_definition_regions(self) -> None:
         for skill in SITES:

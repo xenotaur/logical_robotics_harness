@@ -527,6 +527,9 @@ The PR this skill just opened is itself open, so the question asks about
 landing it (Path 1), not about implementing the item; an item filed with
 `blocked: true` (Step 2 question 8) stays open after that PR merges.
 
+**Valid replies** (Step 11 workstream update; shown per Gate presentation below):
+"Add to workstream" · "Skip".
+
 ---
 
 ## Gate presentation

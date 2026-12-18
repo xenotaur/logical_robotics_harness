@@ -27,7 +27,7 @@ forbidden_actions:
   - run_reproduction_against_a_real_repository
 acceptance:
   - 'The exposure is reproduced or ruled out per file, using a throwaway clone and a throwaway GIT_DIR target'
-  - 'Running the test suite with GIT_DIR pointing at a throwaway repository leaves that repository unchanged'
+  - 'Running scripts/test and scripts/smoke with GIT_DIR pointing at a throwaway repository leaves that repository unchanged'
   - 'A test or guardrail fails when the isolation is removed'
 required_evidence:
   - test_output
@@ -57,6 +57,9 @@ inherits everything. `tests/cli_tests/sessions_test.py` already isolates its
 newer tests. This is an inference from the code: it has not been reproduced,
 and which files actually mutate anything has not been established.
 
+Some of those files are `tests/smoke/*_smoke.py`. `scripts/test` discovers only
+`*_test.py`, so they run only through `scripts/smoke`.
+
 Prior art: no work item or backlog entry covers it. PR #949 fixed the same
 problem in production code (`_repository_name` in
 `src/lrh/prompt_workflow_sessions.py`).
@@ -65,7 +68,9 @@ problem in production code (`_repository_name` in
 
 - Establish which test files are exposed.
 - Remove inherited `GIT_*` variables in one shared place where practical,
-  rather than in each call.
+  rather than in each call. Check that the shared place takes effect for both
+  runners: `unittest discover -s tests` without `-t` does not import
+  `tests/__init__.py`.
 
 ## Required Changes
 
@@ -83,13 +88,14 @@ problem in production code (`_repository_name` in
 
 - The exposure is reproduced or ruled out per file, using a throwaway clone and
   a throwaway `GIT_DIR` target.
-- Running the suite with `GIT_DIR` pointing at a throwaway repository leaves
-  that repository unchanged.
+- Running `scripts/test` and `scripts/smoke` with `GIT_DIR` pointing at a
+  throwaway repository leaves that repository unchanged.
 - A test or guardrail fails when the isolation is removed.
 
 ## Validation
 
 - `scripts/test`
+- `scripts/smoke`
 - `scripts/format --check`
 - `scripts/lint`
 - `lrh validate`

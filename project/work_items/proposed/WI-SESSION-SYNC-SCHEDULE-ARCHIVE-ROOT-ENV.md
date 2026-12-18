@@ -30,6 +30,7 @@ forbidden_actions:
 acceptance:
   - 'With LRH_SESSION_ARCHIVE_ROOT set and no --archive-root, the generated schedule passes that directory as --archive-root'
   - 'An explicit --archive-root still wins over the environment variable'
+  - 'A relative value from the environment variable is written to the schedule as an absolute path'
   - 'With neither set, the generated schedule passes no --archive-root'
   - 'docs/reference/cli/sessions.md says the schedule fixes the archive root at generation time'
 required_evidence:
@@ -53,8 +54,9 @@ the launchd plist is generated, including one set through
 
 `build_launchd_plist` in `src/lrh/sessions_workflow.py` adds `--archive-root`
 only when the flag was passed. The job runs `/bin/sh -lc`, so it sees the
-variable only if a file that shell reads (such as `~/.profile`) exports it; one
-set in `~/.zshrc` or in the current terminal is not seen. The scheduled sync
+variable if a file that shell reads (such as `~/.profile`) exports it, or if it
+was set with `launchctl setenv`; one set only in `~/.zshrc` or in the current
+terminal is not seen. The scheduled sync
 then writes to the default archive root and reads the default exports folder,
 while interactive runs use the chosen one.
 
@@ -62,18 +64,23 @@ This was found by reading the code during the self-review of PR #949 and
 predates that PR. No scheduled run has been observed doing it.
 
 Prior art: no work item or backlog entry covers it.
+`WI-SESSION-ARCHIVE-CLOSEOUT-SAFETY` also touches archive-root handling and the
+`schedule` documentation; check it before editing either.
 
 ## Scope
 
 - Resolve the archive root when the plist is generated, with the existing
   precedence: flag, then environment variable, then default.
 - Leave the argument out when only the default applies, as today.
+- Make a relative value from the variable absolute at generation time. The job
+  runs with the project root as its working directory, so a relative path could
+  otherwise name a different directory.
 
 ## Required Changes
 
 - Use the environment variable in `_run_schedule` or `build_launchd_plist` when
   `--archive-root` is absent.
-- Add tests for the three cases in the acceptance list.
+- Add tests for the cases in the acceptance list.
 - Update the `schedule` section of `docs/reference/cli/sessions.md`.
 
 ## Non-Goals
@@ -86,6 +93,7 @@ Prior art: no work item or backlog entry covers it.
 - With `LRH_SESSION_ARCHIVE_ROOT` set and no `--archive-root`, the generated
   schedule passes that directory as `--archive-root`.
 - An explicit `--archive-root` still wins over the environment variable.
+- A relative value from the variable is written as an absolute path.
 - With neither set, the generated schedule passes no `--archive-root`.
 - The CLI reference says the schedule fixes the archive root at generation time.
 

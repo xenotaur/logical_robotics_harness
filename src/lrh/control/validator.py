@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from lrh.control import (
+    backlog,
     execution_readiness,
     frontmatter_lint,
     models,
@@ -469,11 +470,75 @@ def validate_project(
             continue
         _validate_execution_record(project_root, artifact, issues)
 
+    _validate_backlog(project_root, issues)
+
     _validate_frontmatter_lint(
         project_root, sorted(project_root.glob("**/*.md")), issues
     )
 
     return ValidationReport(issues=issues)
+
+
+def _validate_backlog(project_root: Path, issues: list[ValidationIssue]) -> None:
+    """PROP-LRH-PER-FILE-BACKLOG Decision 7 checks, run only when
+    ``backlog/`` exists in the project directory."""
+
+    if not backlog.backlog_dir(project_root).is_dir():
+        return
+    layout = backlog.scan_layout(project_root)
+    records = []
+    for entry in layout.entries:
+        data = _parse_backlog_entry(project_root, entry.path, issues)
+        if data is not None:
+            records.append((entry, data))
+    findings = [
+        *backlog.check_entries(records),
+        *backlog.check_misplaced(layout.misplaced),
+        *backlog.check_stray_legacy(project_root),
+    ]
+    for finding in findings:
+        issues.append(
+            _issue(
+                project_root,
+                finding.path,
+                finding.severity,
+                finding.code,
+                finding.message,
+            )
+        )
+
+
+def _parse_backlog_entry(
+    project_root: Path, path: Path, issues: list[ValidationIssue]
+) -> dict[str, Any] | None:
+    """Parse an entry with the same splitter ``lrh backlog`` uses, so a
+    frontmatter-only entry whose closing ``---`` ends the file is accepted by
+    both; errors keep the standard parse-error codes."""
+
+    def fail(code: str, message: str) -> None:
+        issues.append(_issue(project_root, path, "error", code, message))
+
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        fail("MALFORMED_FRONTMATTER", f"could not read file as UTF-8: {exc}")
+        return None
+    if not raw.startswith("---\n"):
+        fail("MISSING_FRONTMATTER", "markdown file must begin with YAML frontmatter")
+        return None
+    try:
+        frontmatter_text, _ = split_frontmatter_and_body(raw)
+    except ValueError:
+        fail(
+            "MALFORMED_FRONTMATTER",
+            "could not find closing frontmatter delimiter '---'",
+        )
+        return None
+    try:
+        return parse_frontmatter_mapping(frontmatter_text)
+    except ValueError as exc:
+        fail("YAML_PARSE_ERROR", str(exc))
+        return None
 
 
 def _validate_frontmatter_lint(

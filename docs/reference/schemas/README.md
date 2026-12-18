@@ -22,6 +22,7 @@ Add content here when the content defines a stable contract that LRH code, users
 
 ## Currently relevant docs
 
+- [Backlog Entry](backlog-entry.md): per-file backlog entries in `project/backlog/{open,closed}/`: frontmatter fields, statuses and buckets, the `related:` reference rule, legacy pointer stubs and the `backlog_exempt` marker, and the checks `lrh validate` runs.
 - [Agent Skills Config](agent-skills-config.md): `project/agent_skills.yaml`, the repository defaults for `lrh skills install`.
 - [Steward Snapshot](steward-snapshot.md): steward snapshot schema v1, the JSON the work dashboard is rendered from, and the `threads.yaml` thread map, and the session-facts input and thread-resolution rules; checked by `lrh steward snapshot validate` and `lrh steward threads validate`, applied by `lrh steward threads resolve`, and assembled from the session list, evidence, scan, inbox and judgments by `lrh steward snapshot build`.
 

@@ -47,6 +47,7 @@ artifacts_expected:
 - "src/lrh/serve.py"
 - "src/lrh/assist/template_resolver.py"
 - "src/lrh/dev/release_smoke.py"
+- "tests/meta_tests/profiles_test.py"
 ---
 
 # Select LRH profiles with --profile and LRH_PROFILE

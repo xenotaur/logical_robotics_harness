@@ -124,7 +124,15 @@ class FieldHelperTest(unittest.TestCase):
     def test_parses_as_date(self) -> None:
         self.assertTrue(backlog.parses_as_date(datetime.date(2026, 12, 1)))
         self.assertTrue(backlog.parses_as_date("2026-12-01"))
-        for value in ("20261201", "2026-W33-1", "2026-13-01", "2026-12-1", 20261201):
+        for value in (
+            "20261201",
+            "2026-W33-1",
+            "2026-13-01",
+            "2026-12-1",
+            "2026-12-01T15:30:00",
+            datetime.datetime(2026, 12, 1, 15, 30),
+            20261201,
+        ):
             self.assertFalse(backlog.parses_as_date(value), msg=repr(value))
 
     def test_hex_like_id(self) -> None:

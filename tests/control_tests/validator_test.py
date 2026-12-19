@@ -952,6 +952,23 @@ class TestBacklogValidation(unittest.TestCase):
         )
         self.assertEqual(self._codes("bad-noted"), {("error", "BACKLOG_NOTED_INVALID")})
 
+    def test_timestamps_are_not_dates(self) -> None:
+        stamp = "2026-12-01T15:30:00"
+        for value in (stamp, f'"{stamp}"'):
+            with self.subTest(value=value):
+                self._write(
+                    self.root / "backlog" / "closed" / "stamped.md",
+                    '---\nid: stamped\ntitle: "T"\nstatus: resolved\n'
+                    f"noted: {value}\nclosed: {value}\n---\n",
+                )
+                self.assertEqual(
+                    self._codes("stamped", "closed"),
+                    {
+                        ("error", "BACKLOG_NOTED_INVALID"),
+                        ("error", "BACKLOG_CLOSED_INVALID"),
+                    },
+                )
+
     def test_promoted_requires_promoted_to(self) -> None:
         self._entry(
             "promoted", bucket="closed", status="promoted", extra="closed: 2026-12-02\n"

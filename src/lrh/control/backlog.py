@@ -140,8 +140,12 @@ def is_hex_like_id(value: str) -> bool:
 
 def parses_as_date(value: Any) -> bool:
     """A YAML date, or a string in exactly ``YYYY-MM-DD`` form that is a real
-    date (``fromisoformat`` alone also accepts ``20260817`` and week dates)."""
+    date (``fromisoformat`` alone also accepts ``20260817`` and week dates).
+    A timestamp is not a date, quoted or not: YAML loads an unquoted one as
+    ``datetime``, which subclasses ``date``."""
 
+    if isinstance(value, datetime.datetime):
+        return False
     if isinstance(value, datetime.date):
         return True
     if isinstance(value, str):

@@ -5,6 +5,7 @@ import pathlib
 import re
 import unittest
 
+from lrh import steward_snapshot
 from lrh.steward_dashboard import render
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures" / "steward"
@@ -73,7 +74,10 @@ class RenderTestBase(unittest.TestCase):
         """The ``<article>`` whose heading holds ``title``."""
         pattern = r"<article class=\"card[^\"]*\">.*?</article>"
         for card in re.findall(pattern, page, re.S):
-            if f'<span class="session-title">{title}</span>' in card:
+            heading = re.search(r"<h3>.*?</h3>", card, re.S)
+            if heading and (
+                f'<span class="session-title">{title}</span>' in heading.group(0)
+            ):
                 return card
         raise AssertionError(f"no card for {title!r}")
 
@@ -203,7 +207,8 @@ class ReviewRegressionTest(RenderTestBase):
                 session["thread"]["candidates"] = ["t0", "t1"]
         page = self.page()
         self.assertEqual(page.count('<details class="thread'), 1500)
-        self.assertEqual(page.count("</details>"), 1500)
+        tree = page.split('<section id="threads"', 1)[1].split("</section>", 1)[0]
+        self.assertEqual(tree.count("</details>"), 1500)
 
     def test_short_sha_prefix_is_the_same_commit(self) -> None:
         self.data["prs"]["example-org/alpha#12"]["head_sha"] = "aaaaaaa1234567890"
@@ -422,11 +427,15 @@ class SafetyTest(RenderTestBase):
         page = self.page()
         hrefs = [attrs.get("href") for tag, attrs in _parse(page).tags if tag == "a"]
         self.assertTrue(hrefs)
+        ids = {session["session_id"] for session in self.data["sessions"]}
+        session_links = {f"claude://code/continue?session={sid}" for sid in ids}
         for href in hrefs:
-            self.assertTrue(href.startswith("https://") or href.startswith("#"), href)
+            self.assertTrue(
+                href.startswith(("https://", "#")) or href in session_links, href
+            )
         self.assertIn('href="https://example.com/a"', page)
         self.assertNotIn('href="http://', page)
-        self.assertNotIn('href="claude:', page)
+        self.assertNotIn('href="claude://session/1', page)
         self.assertIn("http://insecure.example/run", page)  # shown as text
 
     def test_pr_keys_link_to_github(self) -> None:
@@ -437,6 +446,38 @@ class SafetyTest(RenderTestBase):
             page,
         )
 
+    def test_session_titles_link_to_the_session(self) -> None:
+        session = self.session(3)
+        page = self.page()
+        self.assertIn(
+            '<a class="session-link" href="claude://code/continue?session='
+            f'{session["session_id"]}"><span class="session-title">',
+            page,
+        )
+        self.assertIn("<h1>Work Dashboard</h1>", page)
+        unblocks = page.split("Unblocks: ", 1)[1].split("</p>", 1)[0]
+        self.assertIn('<a class="session-link"', unblocks)
+
+    def test_unsafe_session_ids_are_not_linked(self) -> None:
+        for bad in (
+            "local_a b",
+            "local_a&x=1",
+            'local_"onclick=',
+            "local_a/../b",
+            "local_",
+            "local_a\n",
+            "session_1",
+            None,
+            7,
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(render.session_url(bad))
+        session = self.session(6)
+        session["session_id"] = "local_a&x=1"
+        label = render.session_link(session)
+        self.assertNotIn("<a", label)
+        self.assertIn("session-title", label)
+
     def test_linkify_trims_trailing_punctuation(self) -> None:
         self.assertEqual(
             render.linkify("see https://example.com/x)."),
@@ -445,10 +486,118 @@ class SafetyTest(RenderTestBase):
         self.assertEqual(render.linkify("bare https:// only"), "bare https:// only")
 
 
+class PrListsTest(RenderTestBase):
+    """Every list of sessions shows each PR's link and state."""
+
+    KEY = "example-org/alpha#77"
+    LINK = '<a href="https://github.com/example-org/alpha/pull/77">'
+
+    def section(self, name: str) -> str:
+        return self.page().split(f'<section id="{name}"', 1)[1].split("</section>")[0]
+
+    def test_each_list_shows_prs(self) -> None:
+        for session in self.data["sessions"]:
+            session["prs"] = [self.KEY]
+        for name in ("threads", "parked", "ready-to-close", "unsorted"):
+            with self.subTest(section=name):
+                body = self.section(name)
+                self.assertIn(f"{self.LINK}{self.KEY}</a> · MERGED", body)
+                self.assertNotIn("None", body)
+
+    def test_tables_have_as_many_cells_as_headings(self) -> None:
+        for name in ("threads", "parked", "unsorted"):
+            table = self.section(name).split("<table", 1)[1].split("</table>", 1)[0]
+            row = table.split("<tbody>", 1)[1].split("</tr>", 1)[0]
+            with self.subTest(section=name):
+                self.assertIn('<th scope="col">PRs</th>', table)
+                self.assertEqual(table.count("<th "), row.count("<td>"))
+
+
+class UntriagedSignalsTest(RenderTestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.target = next(
+            s for s in self.data["sessions"] if s["lifecycle"] == "working"
+        )
+        self.target["triage"] = "untriaged"
+        self.target["hard_stops"] = [
+            "open_question: Merge it <now>?",
+            "open_offer: ends with a question: 'Shall I?'",
+            "open_pr_acted_on: example-org/alpha#1 is OPEN",
+        ]
+
+    def block(self) -> str:
+        page = self.page()
+        needs = page.split('<section id="needs-you"', 1)[1].split("</section>", 1)[0]
+        self.assertIn('id="untriaged-signals"', needs)
+        return needs.split('id="untriaged-signals"', 1)[1]
+
+    def test_questions_offers_and_inbox_items_are_shown(self) -> None:
+        block = self.block()
+        self.assertIn("Question: Merge it &lt;now&gt;?", block)
+        self.assertIn("Offer: ends with a question: &#x27;Shall I?&#x27;", block)
+        self.assertNotIn("example-org/alpha#1 is OPEN", block)
+        self.assertIn(f"session={self.target['session_id']}", block)
+        self.assertIn("INBOX-004", block)
+        self.assertIn('<a href="https://example.com/notes">', block)
+
+    def test_signals_come_last_and_are_not_counted(self) -> None:
+        page = self.page()
+        self.assertLess(
+            page.index('id="needs-closeout"'), page.index('id="untriaged-signals"')
+        )
+        count = r'<h2>Needs you <span class="section-count">(\d+)</span>'
+        with_signals = re.search(count, page).group(1)
+        self.target["hard_stops"] = []
+        del self.data["inbox_items"]
+        page = self.page()
+        self.assertNotIn('id="untriaged-signals"', page)
+        self.assertEqual(re.search(count, page).group(1), with_signals)
+
+    def signals(self) -> int:
+        generated = steward_snapshot.parse_timestamp(self.data["generated_at"])
+        return len(render.session_signals(self.target, generated))
+
+    def test_only_a_recent_judgment_hides_signals(self) -> None:
+        self.data["generated_at"] = "2026-01-15T12:00:00Z"
+        verified = {"by": "steward", "method": "read"}
+        self.assertEqual(self.signals(), 2)
+        for triage, at, expected in (
+            ("stale", "2026-01-15T11:00:00Z", 2),
+            ("verified", "2026-01-15T11:00:00Z", 0),
+            ("verified", "2026-01-14T12:00:00Z", 0),
+            ("verified", "2026-01-14T11:59:59Z", 2),
+        ):
+            with self.subTest(triage=triage, at=at):
+                self.target.update(triage=triage, verified={**verified, "at": at})
+                self.assertEqual(self.signals(), expected)
+        del self.target["verified"]
+        self.assertEqual(self.signals(), 2)
+        self.target.update(triage="untriaged", lifecycle="waiting_on_user")
+        self.assertEqual(self.signals(), 0)
+
+    def test_inbox_item_fields_are_escaped(self) -> None:
+        self.data["inbox_items"] = [
+            {"id": "<b>1", "text": "<b>2", "destination": "<b>3", "where": "<b>4"}
+        ]
+        block = self.block()
+        self.assertNotIn("<b>", block)
+        for number in range(1, 5):
+            self.assertIn(f"&lt;b&gt;{number}", block)
+
+    def test_empty_text_does_not_contradict_the_signals(self) -> None:
+        self.data["user_actions"] = []
+        self.data["sessions"] = [self.target]
+        self.assertIn("Nothing has been judged to need you yet.", self.page())
+        self.target["hard_stops"] = []
+        self.data["inbox_items"] = []
+        self.assertIn("Nothing needs you.", self.page())
+
+
 class FormatTest(RenderTestBase):
     def test_artifact_has_no_doctype(self) -> None:
         page = self.page()
-        self.assertTrue(page.startswith("<title>Work dashboard</title>"))
+        self.assertTrue(page.startswith("<title>Work Dashboard</title>"))
         self.assertNotIn("<!doctype", page.lower())
 
     def test_standalone_is_a_document(self) -> None:

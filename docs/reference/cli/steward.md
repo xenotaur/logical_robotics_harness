@@ -471,10 +471,19 @@ The page shows, in order:
    A session goes to the first group it matches, in this order:
    `ask.kind: outside_step`; `moot`; `real_decision`; a `closeout` gate with
    `task_done`; a `merge` gate; anything else (`simple_yes` or `choose`).
+   It ends with **Untriaged signals**, which are unverified and not counted:
+   sessions whose scan found an open question or offer (`open_question` or
+   `open_offer` hard stops), and open inbox rows that name no listed session
+   (`inbox_items`). Left out are sessions already waiting on you, and those
+   whose `triage` is `verified` with a `verified.at` at most 24 hours before
+   `generated_at`.
 3. **Threads:** the thread tree, with lifecycle counts at every node (a node
    counts its descendants), each opening to a table of its sessions.
 4. **Parked**, **Ready to close** (`ready_to_archive`, with any hard stops),
    **Unsorted** (with the tied threads) and **Ready to start**.
+
+Threads, Parked, Ready to close and Unsorted show each session's PRs with a
+link and state.
 
 Each Needs-you card shows the exact sidebar title and group, the quoted
 question, its evidence (`verified`) and age, and, when `ask.ready_reply` is
@@ -492,7 +501,9 @@ The page is self-contained and safe to publish privately:
   element, escaped so no value can close it.
 - It loads nothing external (system fonts, no images or remote scripts).
 - Its only links are same-page `#` anchors, PR keys linked to their GitHub
-  pages, and `https://` URLs found in text. Sessions are never linked.
+  pages, `https://` URLs found in text, and session titles. A title links to `claude://code/continue?session=<id>`, which opens
+  the session in the desktop app. That link is built from a session id
+  matching `^local_[A-Za-z0-9-]+$`, never copied from the snapshot.
 - Status is a text label plus a shape, never colour alone.
 
 ## `snapshot build`
@@ -517,7 +528,7 @@ input formats and the field-by-field mapping are in
 | `--threads FILE` | Required. The `threads.yaml` thread map. |
 | `--evidence FILE` | The JSON list `lrh steward evidence --input FILE --format json` prints. A text report fails to parse (exit 2); a single object is an input error (exit 1). |
 | `--scan FILE` | The JSON list `lrh steward scan --input FILE --format json` prints, with the same rules. |
-| `--inbox FILE` | The steward `inbox.md`; open rows add their IDs to the sessions they name. |
+| `--inbox FILE` | The steward `inbox.md`; open rows add their IDs to the sessions they name, and rows that name no listed session go to `inbox_items`. |
 | `--judgments FILE` | The steward's judgments. Without it, every session is `working`, `untriaged`. |
 | `--now TIME` | `generated_at`, an ISO-8601 time with an offset. Default: now, in UTC. The same inputs and `--now` give byte-for-byte the same output. |
 | `--run ID` | `generator.run_id`. |

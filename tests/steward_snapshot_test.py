@@ -14,6 +14,7 @@ SNAPSHOT_ERROR_CODES = {
     "duplicate_session",
     "duplicate_thread",
     "lifecycle_detail",
+    "lock_pr_no_head",
     "missing_field",
     "parent_cycle",
     "pr_key",
@@ -258,6 +259,26 @@ class SnapshotRuleTest(unittest.TestCase):
     def test_lock_pr_key_is_checked(self) -> None:
         self.session(2)["ask"]["locks"][0]["pr"] = "example-org/alpha/12"
         self.assertOnlyError("pr_key", "sessions[1].ask.locks[0].pr")
+
+    def test_null_head_is_allowed_but_missing_or_empty_is_not(self) -> None:
+        pr = self.data["prs"]["example-org/alpha#77"]
+        self.assertIsNone(pr["head_sha"])
+        self.assertEqual(self.errors(), [])
+        pr["head_sha"] = ""
+        where = "prs['example-org/alpha#77'].head_sha"
+        self.assertOnlyError("missing_field", where)
+        del pr["head_sha"]
+        self.assertOnlyError("missing_field", where)
+
+    def test_inbox_items_are_optional_and_checked(self) -> None:
+        self.data["inbox_items"] = [{"text": "no id"}]
+        self.assertOnlyError("missing_field", "inbox_items[0].id")
+        self.data["inbox_items"] = ["INBOX-1"]
+        self.assertOnlyError("wrong_type", "inbox_items[0]")
+        self.data["inbox_items"] = {}
+        self.assertOnlyError("wrong_type", "inbox_items")
+        del self.data["inbox_items"]
+        self.assertEqual(self.errors(), [])
 
     def test_question_at_the_limit_is_allowed(self) -> None:
         self.session(4)["ask"]["question"] = "x" * steward_snapshot.QUESTION_MAX_CHARS

@@ -153,6 +153,17 @@ class FixtureBuildTest(unittest.TestCase):
         self.assertEqual(self.sessions[_sid(1)]["inbox"], ["INBOX-001"])
         self.assertEqual(self.sessions[_sid(2)]["inbox"], ["INBOX-003"])
         self.assertNotIn("inbox", self.sessions[_sid(3)])
+        self.assertEqual(
+            self.snapshot["inbox_items"],
+            [
+                {
+                    "id": "INBOX-004",
+                    "destination": "backlog",
+                    "text": "Names no listed session",
+                    "where": _sid(99),
+                }
+            ],
+        )
 
     def test_judgments(self) -> None:
         first = self.sessions[_sid(1)]
@@ -232,6 +243,7 @@ class OptionalInputsTest(unittest.TestCase):
             [s["name"] for s in snapshot["sources"]],
             ["app.list_sessions", "threads.yaml"],
         )
+        self.assertNotIn("inbox_items", snapshot)
         self.assertEqual(result.unjudged, 9)
         self.assertEqual(result.warnings, [])
         self.assertTrue(all(s["lifecycle"] == "working" for s in snapshot["sessions"]))
@@ -445,6 +457,120 @@ class MappingWarningsTest(unittest.TestCase):
         self.assertEqual(sessions[_sid(2)]["thread"]["id"], "alpha-tools-cli")
 
 
+class ScanPrsTest(unittest.TestCase):
+    """PRs a session acted on, known only from the transcript scan."""
+
+    KEY = "example-org/alpha#40"
+
+    def acted(self, number: int = 40, state: object = "MERGED") -> dict:
+        return {
+            "repository": "example-org/alpha",
+            "number": number,
+            "url": f"https://github.com/example-org/alpha/pull/{number}",
+            "state": state,
+        }
+
+    def build(self, acted: dict[int, list], **overrides) -> steward_build.BuildResult:
+        """Build with ``acted`` as ``prs_acted_on`` for sessions 2, 6 or 9."""
+        scan = _json("scan.json")
+        for entry in scan:
+            number = int(entry["session_id"][-12:])
+            if number in acted:
+                entry["prs_acted_on"] = acted[number]
+        return steward_build.build(_inputs(scan=scan, **overrides), generated_at=NOW)
+
+    def prs_of(self, result: steward_build.BuildResult, number: int) -> object:
+        sessions = {s["session_id"]: s for s in result.snapshot["sessions"]}
+        return sessions[_sid(number)].get("prs")
+
+    def test_scan_pr_has_no_head(self) -> None:
+        result = self.build({2: [self.acted(), self.acted()], 6: [self.acted()]})
+        self.assertTrue(result.valid, result.snapshot_errors)
+        self.assertEqual(
+            result.snapshot["prs"][self.KEY],
+            {"state": "MERGED", "head_sha": None, "checked_at": NOW},
+        )
+        self.assertEqual(self.prs_of(result, 2), [self.KEY])
+        self.assertIn(self.KEY, self.prs_of(result, 6))
+
+    def test_unknown_states_are_skipped_with_a_warning(self) -> None:
+        for state in (None, "NOT_FOUND", "", 3):
+            with self.subTest(state=state):
+                result = self.build({2: [self.acted(state=state)]})
+                self.assertTrue(result.valid, result.snapshot_errors)
+                self.assertEqual(_codes(result.warnings).count("scan_pr_no_state"), 1)
+                self.assertNotIn(self.KEY, result.snapshot["prs"])
+                self.assertIsNone(self.prs_of(result, 2))
+
+    def test_evidence_wins_over_the_scan(self) -> None:
+        result = self.build({2: [self.acted(12, "CLOSED")]})
+        pr = result.snapshot["prs"]["example-org/alpha#12"]
+        self.assertEqual((pr["state"], pr["head_sha"]), ("OPEN", "1" * 40))
+        self.assertEqual(self.prs_of(result, 2), ["example-org/alpha#12"])
+        self.assertNotIn("pr_conflict", _codes(result.warnings))
+
+    def test_names_match_whatever_their_case(self) -> None:
+        def typed(number: int, state: str) -> dict:
+            pr = self.acted(number, state)
+            pr["url"] = pr["url"].replace("example-org/alpha", "Example-Org/Alpha")
+            return pr
+
+        result = self.build({2: [typed(12, "CLOSED"), typed(40, "MERGED")]})
+        self.assertEqual(
+            result.snapshot["prs"]["example-org/alpha#12"]["state"], "OPEN"
+        )
+        self.assertNotIn("Example-Org/Alpha#12", result.snapshot["prs"])
+        self.assertEqual(
+            self.prs_of(result, 2), ["example-org/alpha#12", "Example-Org/Alpha#40"]
+        )
+        # The first spelling is kept, and differing states still conflict.
+        same = self.build({2: [typed(40, "MERGED")], 9: [self.acted()]})
+        self.assertIn("Example-Org/Alpha#40", self.prs_of(same, 9))
+        self.assertNotIn(self.KEY, same.snapshot["prs"])
+        differ = self.build({2: [typed(40, "OPEN")], 9: [self.acted()]})
+        self.assertEqual(_codes(differ.warnings).count("pr_conflict"), 1)
+        self.assertFalse([k for k in differ.snapshot["prs"] if k.endswith("#40")])
+
+    def test_differing_scan_states_drop_the_pr(self) -> None:
+        result = self.build(
+            {2: [self.acted(state="OPEN")], 9: [self.acted()]}, judgments=None
+        )
+        self.assertEqual(_codes(result.warnings).count("pr_conflict"), 1)
+        self.assertNotIn(self.KEY, result.snapshot["prs"])
+        self.assertIsNone(self.prs_of(result, 2))
+        self.assertIsNone(self.prs_of(result, 9))
+
+    def test_scan_does_not_restore_conflicting_evidence(self) -> None:
+        evidence = _json("evidence.json")
+        evidence[2]["pr"] = copy.deepcopy(evidence[0]["pr"])
+        evidence[2]["pr"]["head_oid"] = "9" * 40
+        result = self.build({2: [self.acted(12)]}, evidence=evidence, judgments=None)
+        self.assertNotIn("example-org/alpha#12", result.snapshot["prs"])
+        self.assertIsNone(self.prs_of(result, 2))
+
+    def test_unnamed_and_malformed_entries(self) -> None:
+        unnamed = {"repository": None, "number": 4, "note": "unresolved"}
+        wrong = {"url": "https://example.com/pull/1", "state": "OPEN"}
+        result = self.build({2: [unnamed, "text", wrong]})
+        self.assertTrue(result.valid, result.snapshot_errors)
+        self.assertEqual(_codes(result.warnings).count("pr_url"), 1)
+        self.assertIsNone(self.prs_of(result, 2))
+        self.assertTrue(self.build({2: None}).valid)
+
+    def test_failed_scan_adds_no_prs(self) -> None:
+        scan = _json("scan.json")
+        scan[0].update(status="error", prs_acted_on=[self.acted()])
+        result = steward_build.build(_inputs(scan=scan), generated_at=NOW)
+        self.assertNotIn(self.KEY, result.snapshot["prs"])
+
+    def test_a_lock_on_a_scan_pr_fails_the_snapshot(self) -> None:
+        judgments = _json("judgments.json")
+        lock = judgments["sessions"][_sid(1)]["ask"]["locks"][0]
+        lock["pr"] = self.KEY
+        result = self.build({2: [self.acted()]}, judgments=judgments)
+        self.assertEqual(_codes(result.snapshot_errors), ["lock_pr_no_head"])
+
+
 class HelpersTest(unittest.TestCase):
     def test_pr_key(self) -> None:
         self.assertEqual(steward_build.pr_key("https://github.com/o/r/pull/7"), "o/r#7")
@@ -476,21 +602,50 @@ class HelpersTest(unittest.TestCase):
             "|---|---|---|---|\n"
             f"| INBOX-9 | open | x | {_sid(1)} |\n"
         )
-        placed, warnings = steward_build.inbox_rows(text, [_sid(1)])
+        placed, unplaced, warnings = steward_build.inbox_rows(text, [_sid(1)])
         self.assertEqual(placed, {_sid(1): ["INBOX-9"]})
+        self.assertEqual(unplaced, [])
         self.assertEqual(warnings, [])
 
     def test_inbox_without_status_or_id(self) -> None:
         no_status = (
             f"| ID | Item | Source |\n|---|---|---|\n| INBOX-1 | x | {_sid(1)} |\n"
         )
-        placed, warnings = steward_build.inbox_rows(no_status, [_sid(1)])
+        placed, unplaced, warnings = steward_build.inbox_rows(no_status, [_sid(1)])
         self.assertEqual(placed, {})
+        self.assertEqual(unplaced, [])
         self.assertEqual(_codes(warnings), ["inbox_no_status"])
         no_id = f"| ID | Status | Source |\n|---|---|---|\n|  | open | {_sid(1)} |\n"
-        placed, warnings = steward_build.inbox_rows(no_id, [_sid(1)])
+        placed, unplaced, warnings = steward_build.inbox_rows(no_id, [_sid(1)])
         self.assertEqual(placed, {})
+        self.assertEqual(unplaced, [])
         self.assertEqual(_codes(warnings), ["inbox_no_id"])
+
+    def test_unplaced_inbox_rows_become_items(self) -> None:
+        text = (
+            "| ID | Status | Destination | Item and evidence | Source | Where |\n"
+            "|---|---|---|---|---|---|\n"
+            f"| INBOX-1 | open | backlog | one | {_sid(99)} | a note |\n"
+            f"| INBOX-2 | open | | two | {_sid(99)} | |\n"
+            "| INBOX-3 | open |\n"
+            f"| INBOX-4 | closed | backlog | four | {_sid(99)} | |\n"
+        )
+        placed, unplaced, warnings = steward_build.inbox_rows(text, [_sid(1)])
+        self.assertEqual(placed, {})
+        self.assertEqual(
+            unplaced,
+            [
+                {
+                    "id": "INBOX-1",
+                    "destination": "backlog",
+                    "text": "one",
+                    "where": "a note",
+                },
+                {"id": "INBOX-2", "text": "two", "where": _sid(99)},
+                {"id": "INBOX-3"},
+            ],
+        )
+        self.assertEqual(_codes(warnings), ["inbox_unplaced"] * 3)
 
     def test_scan_strings(self) -> None:
         self.assertEqual(
@@ -501,8 +656,11 @@ class HelpersTest(unittest.TestCase):
         )
 
     def test_inbox_without_a_table(self) -> None:
-        placed, warnings = steward_build.inbox_rows("# Inbox\n\nnothing\n", [_sid(1)])
+        placed, unplaced, warnings = steward_build.inbox_rows(
+            "# Inbox\n\nnothing\n", [_sid(1)]
+        )
         self.assertEqual(placed, {})
+        self.assertEqual(unplaced, [])
         self.assertEqual(_codes(warnings), ["inbox_no_table"])
 
     def test_snapshot_file_name_is_utc(self) -> None:

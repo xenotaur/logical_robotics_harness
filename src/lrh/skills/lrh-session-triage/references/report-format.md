@@ -72,7 +72,7 @@ on who the PR waits on.
 | `gate` | `merge`, `closeout`, `plan_confirm`, `review_response`, `chain`, `question` or `offer`. |
 | `question` | A quote of the session's question, at most 300 characters. |
 | `ready_reply` | Required for `simple_yes` and `choose`: the exact text to paste, which must never be relayed by a steward. |
-| `locks` | For a merge reply: a list of `{pr, head_sha}`, each `pr` a key in the snapshot's `prs`, with the same SHA stated in the reply. |
+| `locks` | For a merge reply: a list of `{pr, head_sha}`, each `pr` a key in the snapshot's `prs` with a known `head_sha`, with the same SHA stated in the reply. |
 | `after_reply` | What the session does next. |
 
 Set `task_done: true` with `kind: moot`, and with a closeout gate whose work

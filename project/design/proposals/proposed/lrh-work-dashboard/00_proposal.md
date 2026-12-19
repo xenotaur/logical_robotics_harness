@@ -207,7 +207,8 @@ text plus a shape, never colour alone.
 judgments exist, Needs you ends with an **Untriaged signals** block: open
 closing questions and offers the scan found, and open inbox rows that name no listed
 session. It is labelled unverified, kept apart from the judged groups, and not
-counted as waiting on the maintainer.
+counted as waiting on the maintainer. A session judged `verified` within 24
+hours of the snapshot is left out: its signal has been triaged.
 
 ### Decision 6: Replies are copied, never sent
 

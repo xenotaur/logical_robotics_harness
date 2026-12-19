@@ -53,6 +53,7 @@ requests or work items anywhere else.
 | `sessions` | yes | list | One entry per session; see below. May be empty. |
 | `prs` | yes | object | PR facts keyed by `owner/repo#n`; see below. May be empty. |
 | `ready_to_start` | yes | list | Work ready to start in a new session; see below. May be empty. |
+| `inbox_items` | no | list | Open steward inbox rows that name no listed session; see below. |
 
 ### `generator`
 
@@ -154,7 +155,7 @@ Unsorted session has no thread, so it has none either.
 | `gate` | yes | string | `merge`, `closeout`, `plan_confirm`, `review_response`, `chain`, `question` or `offer`. |
 | `question` | yes | string | A quote of the session's question, at most 300 characters. |
 | `ready_reply` | for `simple_yes` and `choose` | string | The reply to paste. Required and non-empty for `simple_yes` and `choose`; optional for `outside_step`, `real_decision` and `moot`, which may have no ready text. |
-| `locks` | no | list | `{pr, head_sha}` pairs the reply is pinned to. Each `pr` must be a key in the top-level `prs`, and the reply text should state the same SHA. |
+| `locks` | no | list | `{pr, head_sha}` pairs the reply is pinned to. Each `pr` must be a key in the top-level `prs` with a known `head_sha`, and the reply text should state the same SHA. |
 | `after_reply` | no | string | What the session does once it gets the reply. |
 
 #### `parked`
@@ -182,7 +183,7 @@ observed:
 | Field | Required | Type | Meaning |
 |---|---|---|---|
 | `state` | yes | string | GitHub's state, such as `OPEN` or `MERGED`. |
-| `head_sha` | yes | string | The head commit when checked. |
+| `head_sha` | yes, may be `null` | string | The head commit when checked. `null` means it is not known, as for a PR seen only by the transcript scan; no `ask.locks` entry may name such a PR. |
 | `checked_at` | yes | timestamp | When it was checked. |
 | `ci` | no | object | The CI result as observed: `{passed, total}`, both required when `ci` is present. |
 | `open_threads` | no | integer | Unresolved review threads. |
@@ -196,6 +197,18 @@ observed:
 | `pointer` | no | string | Where it is defined, such as a work item id. |
 | `why_ready` | no | string | Why it can start now. |
 | `checked_at` | no | timestamp | When readiness was checked. |
+
+### `inbox_items[]`
+
+Unverified signals: the page shows them apart and never counts them as
+waiting on the maintainer.
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `id` | yes | string | The inbox id, such as `INBOX-036`. |
+| `destination` | no | string | The row's `Destination`. |
+| `text` | no | string | The row's `Item and evidence`. |
+| `where` | no | string | The row's `Where`, or its `Source` when `Where` is empty. |
 
 ## Lifecycle
 
@@ -459,13 +472,15 @@ as a verified "working"; the build report gives the unjudged count.
 | `sessions[].repo` | Otherwise evidence `repository.name`. |
 | `sessions[].last_activity_at` | Otherwise scan `last_activity_at`. |
 | `sessions[].work_items` | The list's `work_items`, then the work item ids from evidence's matched execution-record paths (`project/executions/<WI-id>/...`; `AD_HOC` and other buckets are ignored), without duplicates. |
-| `sessions[].prs`, top-level `prs` | Only an evidence `pr` with `status: matched`. The key is `owner/repo#n` from its `url`; the entry is `{state, head_sha: head_oid, checked_at: generated_at}`. Sessions that saw one PR differently drop it (`pr_conflict`). |
+| `sessions[].prs`, top-level `prs`, from evidence | An evidence `pr` with `status: matched`. The key is `owner/repo#n` from its `url`; the entry is `{state, head_sha: head_oid, checked_at: generated_at}`. Sessions that saw one PR differently drop it (`pr_conflict`). |
+| `sessions[].prs`, top-level `prs`, from the scan | Each `prs_acted_on` entry with a GitHub PR `url` and a known `state`, only when the scan's `status` is `ok`. The entry is `{state, head_sha: null, checked_at: generated_at}`. A PR that evidence already added keeps its evidence entry, and one dropped for conflicting evidence stays dropped. |
 | `sessions[].hard_stops`, `review_flags` | Scan findings as `"<code>: <detail>"` (or `<code>` alone when there is no detail), only when the scan's `status` is `ok`. |
 | `sessions[].inbox` | IDs of open inbox rows whose `Source` or `Where` names the session. Only the ID is stored. |
+| `inbox_items[]` | The open inbox rows that name no listed session. Written, possibly empty, whenever `--inbox` is given. |
 | `sessions[].thread` | [Thread resolution](#thread-resolution) on facts from the list and evidence (the merged `work_items` and `repo`). |
 | `sessions[].lifecycle`, `triage` and the judgment fields | The judgments file; defaults above. |
 | `user_actions`, `ready_to_start` | The judgments file, or `[]`. |
-| top-level `prs` | `{}` when no session has a matched PR. |
+| top-level `prs` | `{}` when no session has a PR from either source. |
 
 The inbox is read as `lrh steward inbox add` reads it: the first table
 whose first column is `ID`, columns matched by case-insensitive header
@@ -490,13 +505,14 @@ rules and `threads.yaml` by its own; these are added:
 | `unlisted_session` | warning | An evidence or scan entry names a session not in the list; it is ignored. |
 | `missing_evidence`, `missing_scan` | warning | A listed session has no evidence or scan entry. |
 | `evidence_status`, `scan_status` | warning | The entry's `folder_status` or `status` is not `ok`. |
-| `pr_url` | warning | A matched PR's `url` is not a GitHub pull-request URL; no `prs` entry. |
+| `pr_url` | warning | A matched or scanned PR's `url` is not a GitHub pull-request URL; no `prs` entry. |
 | `pr_incomplete` | warning | A matched PR has no `state` or `head_oid`; no `prs` entry. |
-| `pr_conflict` | warning | Two sessions' evidence saw one PR with different `state` or `head_oid`. Neither is kept: the PR gets no `prs` entry and is left out of every session's `prs`. A judgment's `ask.locks` naming that PR then fails as `unknown_lock_pr` (exit 1), so a merge ask is never pinned to a head that may be stale. |
+| `pr_conflict` | warning | Two sessions' evidence saw one PR with different `state` or `head_oid`. Neither is kept: the PR gets no `prs` entry and is left out of every session's `prs`. A judgment's `ask.locks` naming that PR then fails as `unknown_lock_pr` (exit 1), so a merge ask is never pinned to a head that may be stale. Two scans that saw a PR only they know in different states drop it the same way. |
+| `scan_pr_no_state` | warning | A scan `prs_acted_on` entry has a `state` of `null` (the lookup failed) or `NOT_FOUND`; the entry is skipped. |
 | `inbox_no_table` | warning | The inbox has no table whose first column is `ID`. |
 | `inbox_no_status` | warning | The inbox table has no `Status` column, so no row is read as open. |
 | `inbox_no_id` | warning | An open inbox row has an empty `ID` cell. |
-| `inbox_unplaced` | warning | An open inbox row names no listed session. |
+| `inbox_unplaced` | warning | An open inbox row names no listed session; it goes to `inbox_items`. |
 | `stale_pin` | warning | `threads.yaml` pins a session that is not in the list. |
 | `latest_newer`, `latest_unreadable` | warning | From an `--archive-root` write; see [`lrh steward`](../cli/steward.md#snapshot-build). |
 
@@ -526,6 +542,7 @@ Each finding has a stable `code`.
 | `parent_cycle` | Thread parents form a cycle. |
 | `pr_key` | A PR key is not of the form `owner/repo#n`. |
 | `unknown_lock_pr` | An `ask.locks[].pr` has no entry in `prs`. |
+| `lock_pr_no_head` | An `ask.locks[].pr` has a `prs` entry whose `head_sha` is `null`. |
 | `timestamp` | A timestamp is not an ISO-8601 date-time with a `Z` or `±HH:MM` offset. |
 | `session_id` | A session id (`session_id`, `generator.steward_session` or a `user_actions[].unblocks` entry) does not start with `local_`. |
 | `duplicate_session` | A session id appears twice. |

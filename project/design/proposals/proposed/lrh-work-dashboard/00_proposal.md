@@ -229,8 +229,13 @@ and the LRH Console already share (`src/lrh/conversations/session_links.json`).
 The link is built from a session id of the form `local_<uuid>`, never copied
 from data, so the rule above still holds
 for every address taken from data. Opening a session is not sending to it: the
-reply is still copied and pasted. If the link does not open from an artifact
-page, titles stay plain text with a Copy session id control.
+reply is still copied and pasted.
+
+*Amended 2026-12-19 (PR #976 link test):* the claude.ai artifact viewer refused
+the link ("this link cannot be opened here"), in the desktop app and in Chrome.
+So only the `standalone` page links session titles; the `artifact` page shows
+them as plain text with a **Copy session ID** button. Opening sessions from an
+installed dashboard is deferred to `project/design/backlog.md`.
 
 ### Decision 7: Refresh by phase; no timer
 

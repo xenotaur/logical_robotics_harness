@@ -58,6 +58,7 @@ details.signals li { margin: 4px 0; }
 .reply-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px 4px 12px; font-size: 0.82rem; color: var(--muted); }
 .reply pre { margin: 0; padding: 8px 12px 12px; white-space: pre-wrap; word-break: break-word; }
 button.copy { font: inherit; font-size: 0.85rem; padding: 3px 12px; border: 1px solid var(--accent); border-radius: 5px; background: var(--surface); color: var(--accent); cursor: pointer; }
+button.copy-id { font-size: 0.75rem; font-weight: 400; padding: 1px 8px; white-space: nowrap; }
 button.copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .locks { font-size: 0.88rem; margin-top: 6px; }
 .locks ul { margin: 2px 0 0; padding-left: 20px; }
@@ -85,23 +86,36 @@ ul.plain { padding-left: 20px; }
 <script type="application/json" id="steward-snapshot">{{SNAPSHOT_JSON}}</script>
 <script>
 (function () {
-  // Copy a ready reply exactly as written. Nothing is sent anywhere.
+  // Copy a ready reply exactly as written, or a session id. Nothing is sent
+  // anywhere. If the copy is refused, select the text so it can be copied by
+  // hand; a session id is first shown beside its button.
   document.querySelectorAll("button.copy").forEach(function (button) {
+    var label = button.textContent;
+    var id = button.getAttribute("data-session-id");
     button.addEventListener("click", function () {
-      var source = document.getElementById(button.getAttribute("data-copy"));
-      if (!source) { return; }
-      var text = source.textContent;
+      var source = id ? null : document.getElementById(button.getAttribute("data-copy"));
+      if (!id && !source) { return; }
       var done = function () {
         button.textContent = "Copied";
-        setTimeout(function () { button.textContent = "Copy"; }, 1500);
+        setTimeout(function () { button.textContent = label; }, 1500);
       };
+      var refused = function () { select(source || shownId(button, id)); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, function () { select(source); });
+        navigator.clipboard.writeText(id || source.textContent).then(done, refused);
       } else {
-        select(source);
+        refused();
       }
     });
   });
+  function shownId(button, id) {
+    var next = button.nextElementSibling;
+    if (next && next.classList.contains("shown-id")) { return next; }
+    var node = document.createElement("code");
+    node.className = "shown-id";
+    node.textContent = id;
+    button.insertAdjacentElement("afterend", node);
+    return node;
+  }
   function select(node) {
     var range = document.createRange();
     range.selectNodeContents(node);

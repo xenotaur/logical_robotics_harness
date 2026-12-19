@@ -451,7 +451,7 @@ publishing a private artifact is the steward digest's job.
 |---|---|
 | `PATH` | The snapshot JSON file. |
 | `--out PATH` | Output path. Default: `dashboard.html` next to the snapshot, so rendering `snapshots/latest.json` in the store writes `snapshots/dashboard.html` there. An existing page is replaced atomically, with the mode an ordinary write would give it. The snapshot itself is never overwritten, even through a symlink or a name differing only in case. |
-| `--format` | `artifact` (default) writes the page body for a claude.ai artifact publish, with no doctype wrapper. `standalone` wraps it in a complete HTML document to open directly. |
+| `--format` | `artifact` (default) writes the page body for a claude.ai artifact publish, with no doctype wrapper. `standalone` wraps it in a complete HTML document to open directly from disk. Session titles are links only in `standalone`; `artifact` has a **Copy session ID** button beside each title, because the claude.ai artifact viewer refuses `claude://` links. |
 | `--check` | Validate only and print the verdict as `snapshot validate` does; write nothing. |
 
 | Exit code | Meaning |
@@ -501,11 +501,12 @@ The page is self-contained and safe to publish privately:
   element, escaped so no value can close it.
 - It loads nothing external (system fonts, no images or remote scripts).
 - Its only links are same-page `#` anchors, PR keys linked to their GitHub
-  pages, `https://` URLs found in text, and session titles. A title links to `claude://claude.ai/epitaxy/<id>`, which opens
-  the session in the desktop app. That link is built by the
+  pages, `https://` URLs found in text and, in the `standalone` format only,
+  session titles. A title links to `claude://claude.ai/epitaxy/<id>`, which
+  opens the session in the desktop app. That link is built by the
   [shared route](../../conversations/session_deep_links.md) from an id of the
-  form `local_<uuid>`, never copied from the snapshot; any other id is shown
-  as plain text.
+  form `local_<uuid>`, never copied from the snapshot. A title whose id has
+  any other form gets neither a link nor a copy button.
 - Status is a text label plus a shape, never colour alone.
 
 ## `snapshot build`

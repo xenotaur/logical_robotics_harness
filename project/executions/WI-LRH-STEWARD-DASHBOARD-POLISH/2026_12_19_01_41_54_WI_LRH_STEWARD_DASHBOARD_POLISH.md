@@ -21,6 +21,8 @@ Implemented `WI-LRH-STEWARD-DASHBOARD-POLISH` through `/lrh-execute`: title case
 - `steward_build.py`: scan `prs_acted_on` entries become `prs` with `head_sha: null`; evidence wins, names match whatever their case, unknown states are skipped with `scan_pr_no_state`, and open inbox rows naming no listed session go to `inbox_items`.
 - `steward_snapshot.py`: null `head_sha` allowed; new `lock_pr_no_head` error; `inbox_items` checked.
 - `render.py`: session links from validated ids, PRs in four lists (Ready to close uses cards, so a line instead of a column), Untriaged signals.
+- Link test (maintainer, 2026-12-19): clicking a session name in the private artifact gave "this link cannot be opened here", also in Chrome. The artifact guide says non-web links fail for many viewers, so the viewer, not the address, is the likely cause (inferred). The maintainer chose "copy here, link locally": `artifact` has a Copy session ID button, `standalone` keeps links.
+- The maintainer made that choice after opening the standalone page; whether a link there opened its session was not reported.
 - Signals are hidden for sessions waiting on the maintainer or judged `verified` within 24 hours. This is narrower than the acceptance text and is recorded in Decision 5.
 - Corrected a wrong statement about `confirm_fixes_batch` in the PR #968 closeout note.
 - Idempotence: the slug check failed on GitHub timeouts (exit 3). The maintainer approved going ahead on other evidence: no local record, no remote branch, and no match in the files of the 23 open PRs.
@@ -29,9 +31,10 @@ Implemented `WI-LRH-STEWARD-DASHBOARD-POLISH` through `/lrh-execute`: title case
 # Validation
 
 - `scripts/test --log`: 3077 tests, 4 failures, all skill-mirror checks caused by one reference edit. The edit was reverted and those checks then passed; the full suite was not rerun locally after the revert.
+- After the link-test change (2026-12-19): `scripts/test --log`, all 3078 tests passed. The Copy session ID button was clicked in a browser on the synthetic fixture page with the clipboard call stubbed: it copies the id, and if refused shows and selects it. Not yet clicked in the artifact viewer.
 - `scripts/lint`: passed. `lrh validate`: 0 errors. `lrh steward snapshot validate` on the valid fixture: passed.
 
 # Follow-up
 
-- Pending: manual check that a session link opens from the private artifact (updated 2026-12-19). If it does not, use plain text with a Copy session id control.
+- Opening sessions from an installed dashboard or the LRH Console is a backlog entry (`project/design/backlog.md`).
 - `lrh-session-triage/references/report-format.md` should say a lock's PR needs a known `head_sha`; its generated copies must be regenerated with it.

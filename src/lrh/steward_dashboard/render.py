@@ -15,9 +15,11 @@ Safety rules, each covered by tests:
 - The page loads nothing external. Links are either same-page ``#fragment``
   anchors or ``https://`` URLs: a PR key links to its GitHub page, and an
   ``https://`` URL inside free text becomes a link. The one exception is a
-  session title, which links to the desktop app's ``claude://`` address for
-  that session, built here from a validated session id and never copied from
-  the snapshot. Anything else is text.
+  session title on the ``standalone`` page, which links to the desktop app's
+  ``claude://`` address for that session, built here from a validated session
+  id and never copied from the snapshot. The artifact viewer refuses such
+  links, so the ``artifact`` page shows the title as text with a button that
+  copies the session id. Anything else is text.
 - Status is shown as a text label plus a shape, never colour alone.
 """
 
@@ -131,13 +133,25 @@ def session_url(session_id: object) -> str | None:
     return deeplink.link_for(f"claude-app:{session_id}")
 
 
-def session_link(session: dict[str, typing.Any]) -> str:
-    """The exact session title, linked to the session when its id allows it."""
+def session_name(session: dict[str, typing.Any], *, link: bool) -> str:
+    """The exact session title, with a way to reach the session.
+
+    With ``link`` the title links to the session; without it, a button copies
+    the session id. An id with no known address gets neither.
+    """
     title = f'<span class="session-title">{esc(session.get("title"))}</span>'
-    url = session_url(session.get("session_id"))
+    session_id = session.get("session_id")
+    url = session_url(session_id)
     if url is None:
         return title
-    return f'<a class="session-link" href="{esc(url)}">{title}</a>'
+    if link:
+        return f'<a class="session-link" href="{esc(url)}">{title}</a>'
+    return (
+        f'{title} <button type="button" class="copy copy-id" '
+        f'data-session-id="{esc(session_id)}" '
+        f'aria-label="Copy session ID: {esc(session.get("title"))}">'
+        "Copy session ID</button>"
+    )
 
 
 def hours_before(earlier: object, later: datetime.datetime | None) -> float | None:
@@ -314,8 +328,9 @@ def _counts_html(counts: dict[str, int]) -> str:
 class _Context:
     """Lookups shared by the section renderers."""
 
-    def __init__(self, snapshot: dict[str, typing.Any]) -> None:
+    def __init__(self, snapshot: dict[str, typing.Any], *, link_sessions: bool) -> None:
         self.snapshot = snapshot
+        self.link_sessions = link_sessions
         self.generated = steward_snapshot.parse_timestamp(snapshot.get("generated_at"))
         self.prs: dict[str, typing.Any] = _dict(snapshot.get("prs"))
         self.sessions = [
@@ -339,8 +354,8 @@ class _Context:
         return str(thread.get("title")) if thread else str(thread_id)
 
     def session_label(self, session: dict[str, typing.Any]) -> str:
-        """The exact sidebar title, linked, with its group when it has one."""
-        title = session_link(session)
+        """The session's name, with its sidebar group when it has one."""
+        title = session_name(session, link=self.link_sessions)
         group = session.get("sidebar_group")
         if group:
             title += f' <span class="group">in {esc(group)}</span>'
@@ -460,7 +475,7 @@ def _user_action_card(ctx: _Context, action: dict[str, typing.Any]) -> str:
     ]
     unblocks_html = ""
     if unblocks:
-        names = ", ".join(session_link(s) for s in unblocks)
+        names = ", ".join(session_name(s, link=ctx.link_sessions) for s in unblocks)
         unblocks_html = f'<p class="meta">Unblocks: {names}</p>'
     verified = ""
     if action.get("verified_at"):
@@ -900,6 +915,10 @@ def snapshot_json(snapshot: dict[str, typing.Any]) -> str:
 def render(snapshot: typing.Any, *, output_format: str = "artifact") -> str:
     """Render a snapshot to the dashboard page.
 
+    The formats differ in two ways: ``standalone`` is a complete HTML document
+    whose session titles are links, and ``artifact`` is the page body with a
+    Copy session ID button beside each title instead.
+
     Raises:
         RenderError: the format is unknown or the snapshot has validation
             errors (warnings are allowed).
@@ -909,7 +928,7 @@ def render(snapshot: typing.Any, *, output_format: str = "artifact") -> str:
     errors, _ = steward_snapshot.validate_snapshot(snapshot)
     if errors:
         raise RenderError(f"the snapshot has {len(errors)} validation error(s)")
-    ctx = _Context(snapshot)
+    ctx = _Context(snapshot, link_sessions=output_format == "standalone")
     content = "".join(
         [
             _header(ctx),

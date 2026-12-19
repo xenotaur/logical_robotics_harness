@@ -2738,3 +2738,37 @@ the most likely.
 
 **Related:** `src/lrh/prompt_workflow_sessions.py` (`sync_export`,
 `default_exports_dir`); `docs/reference/cli/sessions.md`; PR #949.
+
+---
+
+## Work dashboard: desktop app integration
+
+**Noted:** 2026-12-19, by the maintainer, after testing session links on the
+work dashboard (PR #976). Deferred because it needs a choice of host app and
+trust level, and the dashboard is usable without it.
+
+**Gap:** the claude.ai artifact viewer refuses `claude://` links, so the private
+artifact can only offer a Copy session ID button. Links are kept on the local
+`--format standalone` page. The LRH Console has no such limit: its native code
+hands the link to the operating system.
+
+**Options:**
+
+- **LRH Console:** show the dashboard in the existing desktop app and open
+  sessions through its `launch_session_link` command. No new trust is needed,
+  but the Console must first read a steward snapshot.
+- **Installed artifact:** install the dashboard artifact as a desktop app with
+  the `desktop` capability and have it open the link. Untested, and it may need
+  permission to run commands on the machine, which is the trust question in
+  `PROP-LRH-WORK-DASHBOARD` Decision 8.
+
+**Next step:** wait for the `WI-LRH-STEWARD-DASHBOARD-REFRESH` report, which
+prototypes the installed artifact for refresh, then choose one host for both
+refreshing and opening sessions.
+
+**Status:** Open.
+
+**Related:** `project/design/proposals/proposed/lrh-work-dashboard/00_proposal.md`
+(Decisions 6 and 8); `project/work_items/proposed/WI-LRH-STEWARD-DASHBOARD-REFRESH.md`;
+`apps/desktop/src-tauri/src/browser.rs`; `src/lrh/steward_dashboard/render.py`;
+PR #976.

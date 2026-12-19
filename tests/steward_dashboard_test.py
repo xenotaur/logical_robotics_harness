@@ -424,7 +424,7 @@ class SafetyTest(RenderTestBase):
             "See https://example.com/a, then http://insecure.example/b "
             "and javascript:alert(1) or claude://session/1."
         )
-        page = self.page()
+        page = self.page(output_format="standalone")
         hrefs = [attrs.get("href") for tag, attrs in _parse(page).tags if tag == "a"]
         self.assertTrue(hrefs)
         ids = {session["session_id"] for session in self.data["sessions"]}
@@ -446,9 +446,9 @@ class SafetyTest(RenderTestBase):
             page,
         )
 
-    def test_session_titles_link_to_the_session(self) -> None:
+    def test_standalone_titles_link_to_the_session(self) -> None:
         session = self.session(3)
-        page = self.page()
+        page = self.page(output_format="standalone")
         self.assertIn(
             '<a class="session-link" href="claude://claude.ai/epitaxy/'
             f'{session["session_id"]}"><span class="session-title">',
@@ -457,6 +457,28 @@ class SafetyTest(RenderTestBase):
         self.assertIn("<h1>Work Dashboard</h1>", page)
         unblocks = page.split("Unblocks: ", 1)[1].split("</p>", 1)[0]
         self.assertIn('<a class="session-link"', unblocks)
+        self.assertNotIn("Copy session ID</button>", page)
+
+    def test_artifact_titles_have_a_copy_button_instead_of_a_link(self) -> None:
+        session = self.session(3)
+        session["title"] = 'A "quoted" <b>title</b>'
+        page = self.page()
+        tags = _parse(page).tags
+        for tag, attrs in tags:
+            if tag == "a":
+                self.assertTrue(attrs["href"].startswith(("https://", "#")), attrs)
+        buttons = [
+            attrs
+            for tag, attrs in tags
+            if tag == "button" and "data-session-id" in attrs
+        ]
+        own = [b for b in buttons if b["data-session-id"] == session["session_id"]]
+        self.assertTrue(own)
+        self.assertEqual(own[0]["aria-label"], f"Copy session ID: {session['title']}")
+        ids = {s["session_id"] for s in self.data["sessions"]}
+        self.assertEqual({b["data-session-id"] for b in buttons}, ids)
+        unblocks = page.split("Unblocks: ", 1)[1].split("</p>", 1)[0]
+        self.assertIn("Copy session ID</button>", unblocks)
 
     def test_unsafe_session_ids_are_not_linked(self) -> None:
         for bad in (
@@ -478,9 +500,11 @@ class SafetyTest(RenderTestBase):
                 self.assertIsNone(render.session_url(bad))
         session = self.session(6)
         session["session_id"] = "local_a&x=1"
-        label = render.session_link(session)
-        self.assertNotIn("<a", label)
-        self.assertIn("session-title", label)
+        for link in (True, False):
+            label = render.session_name(session, link=link)
+            self.assertNotIn("<a", label)
+            self.assertNotIn("<button", label)
+            self.assertIn("session-title", label)
 
     def test_linkify_trims_trailing_punctuation(self) -> None:
         self.assertEqual(
@@ -541,7 +565,7 @@ class UntriagedSignalsTest(RenderTestBase):
         self.assertIn("Question: Merge it &lt;now&gt;?", block)
         self.assertIn("Offer: ends with a question: &#x27;Shall I?&#x27;", block)
         self.assertNotIn("example-org/alpha#1 is OPEN", block)
-        self.assertIn(f"epitaxy/{self.target['session_id']}", block)
+        self.assertIn(f'data-session-id="{self.target["session_id"]}"', block)
         self.assertIn("INBOX-004", block)
         self.assertIn('<a href="https://example.com/notes">', block)
 

@@ -47,9 +47,10 @@ and `status.reviews`. A checked trial merge outranks `status.mergeable`, and
 the review chip follows `status.reviews.decision` when GitHub reports one. You
 do not write chips. `render` rejects data whose shape it cannot render (a
 non-object section, a missing `pr.repo` or `pr.number`, a non-integer line
-count, a non-list `status.conflicts.files`, a non-boolean `status.conflicts.checked` or
-`clean`, a narrative field of the wrong type such as a number for `summary` or
-a list for `severity`) with a field-specific error. A `pr.url` that is not
+count, a non-list `status.conflicts.files`, a `status.conflicts.checked` or
+`clean` that is neither a boolean nor null, a narrative field of the wrong type such as a number for `summary` or
+a list for `severity`) with a field-specific error. A null
+field inside a section is treated as absent. A `pr.url` that is not
 http(s) draws a warning and no GitHub link.
 
 ## Narrative you write: `briefing`

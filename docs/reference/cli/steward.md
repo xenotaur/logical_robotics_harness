@@ -501,9 +501,11 @@ The page is self-contained and safe to publish privately:
   element, escaped so no value can close it.
 - It loads nothing external (system fonts, no images or remote scripts).
 - Its only links are same-page `#` anchors, PR keys linked to their GitHub
-  pages, `https://` URLs found in text, and session titles. A title links to `claude://code/continue?session=<id>`, which opens
-  the session in the desktop app. That link is built from a session id
-  matching `^local_[A-Za-z0-9-]+$`, never copied from the snapshot.
+  pages, `https://` URLs found in text, and session titles. A title links to `claude://claude.ai/epitaxy/<id>`, which opens
+  the session in the desktop app. That link is built by the
+  [shared route](../../conversations/session_deep_links.md) from an id of the
+  form `local_<uuid>`, never copied from the snapshot; any other id is shown
+  as plain text.
 - Status is a text label plus a shape, never colour alone.
 
 ## `snapshot build`

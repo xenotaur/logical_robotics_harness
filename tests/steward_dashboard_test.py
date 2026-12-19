@@ -428,7 +428,7 @@ class SafetyTest(RenderTestBase):
         hrefs = [attrs.get("href") for tag, attrs in _parse(page).tags if tag == "a"]
         self.assertTrue(hrefs)
         ids = {session["session_id"] for session in self.data["sessions"]}
-        session_links = {f"claude://code/continue?session={sid}" for sid in ids}
+        session_links = {f"claude://claude.ai/epitaxy/{sid}" for sid in ids}
         for href in hrefs:
             self.assertTrue(
                 href.startswith(("https://", "#")) or href in session_links, href
@@ -450,7 +450,7 @@ class SafetyTest(RenderTestBase):
         session = self.session(3)
         page = self.page()
         self.assertIn(
-            '<a class="session-link" href="claude://code/continue?session='
+            '<a class="session-link" href="claude://claude.ai/epitaxy/'
             f'{session["session_id"]}"><span class="session-title">',
             page,
         )
@@ -461,6 +461,10 @@ class SafetyTest(RenderTestBase):
     def test_unsafe_session_ids_are_not_linked(self) -> None:
         for bad in (
             "local_a b",
+            "local_not-a-uuid",
+            "a6e3e7d1-6dca-4a75-999f-73b646ceb1fa",
+            "local_a6e3e7d1-6dca-4a75-999f-73b646ceb1fa?x=1",
+            "local_a6e3e7d1-6dca-4a75-999f-73b646ceb1fa\n",
             "local_a&x=1",
             'local_"onclick=',
             "local_a/../b",
@@ -537,7 +541,7 @@ class UntriagedSignalsTest(RenderTestBase):
         self.assertIn("Question: Merge it &lt;now&gt;?", block)
         self.assertIn("Offer: ends with a question: &#x27;Shall I?&#x27;", block)
         self.assertNotIn("example-org/alpha#1 is OPEN", block)
-        self.assertIn(f"session={self.target['session_id']}", block)
+        self.assertIn(f"epitaxy/{self.target['session_id']}", block)
         self.assertIn("INBOX-004", block)
         self.assertIn('<a href="https://example.com/notes">', block)
 
@@ -567,6 +571,8 @@ class UntriagedSignalsTest(RenderTestBase):
             ("verified", "2026-01-15T11:00:00Z", 0),
             ("verified", "2026-01-14T12:00:00Z", 0),
             ("verified", "2026-01-14T11:59:59Z", 2),
+            ("verified", "2026-01-15T12:00:00Z", 0),
+            ("verified", "2026-01-17T12:00:00Z", 2),
         ):
             with self.subTest(triage=triage, at=at):
                 self.target.update(triage=triage, verified={**verified, "at": at})

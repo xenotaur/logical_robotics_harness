@@ -31,6 +31,7 @@ import re
 import typing
 
 from lrh import steward_snapshot
+from lrh.conversations import deeplink
 
 FORMATS = ("artifact", "standalone")
 
@@ -66,7 +67,6 @@ NEEDS_GROUPS = (
 # something, with the label each is shown under.
 SIGNAL_LABELS = {"open_question": "Question", "open_offer": "Offer"}
 
-_SESSION_LINK_ID_RE = re.compile(r"local_[A-Za-z0-9-]+")
 _URL_RE = re.compile(r"https://[^\s<>\"'`]+")
 _URL_TRAILING = ".,;:!?)]}"
 _PLACEHOLDER_RE = re.compile(r"\{\{(TITLE|CONTENT|SNAPSHOT_JSON)\}\}")
@@ -121,12 +121,14 @@ def pr_link(key: object) -> str:
 
 
 def session_url(session_id: object) -> str | None:
-    """The desktop app's address for a session, or ``None`` for an unsafe id."""
-    if not isinstance(session_id, str):
+    """The desktop app's address for a session, or ``None`` for an unsafe id.
+
+    Uses the route shared with ``lrh sessions deeplink`` and the LRH Console,
+    which accepts only ``local_`` plus a UUID.
+    """
+    if not steward_snapshot.is_session_id(session_id):
         return None
-    if not _SESSION_LINK_ID_RE.fullmatch(session_id):
-        return None
-    return f"claude://code/continue?session={session_id}"
+    return deeplink.link_for(f"claude-app:{session_id}")
 
 
 def session_link(session: dict[str, typing.Any]) -> str:
@@ -537,13 +539,14 @@ def session_signals(
 
     Empty for a session that waits on the maintainer, which already has its
     card, and for one whose ``verified`` judgment is at most 24 hours old. An
-    older judgment may predate the question, so it hides nothing.
+    older judgment may predate the question, and one dated after the snapshot
+    cannot be placed against it, so neither hides anything.
     """
     if session.get("lifecycle") == "waiting_on_user":
         return []
     if session.get("triage") == "verified":
         age = hours_before(_dict(session.get("verified")).get("at"), generated)
-        if age is not None and age <= STALE_HOURS:
+        if age is not None and 0 <= age <= STALE_HOURS:
             return []
     signals = []
     for stop in _list(session.get("hard_stops")):

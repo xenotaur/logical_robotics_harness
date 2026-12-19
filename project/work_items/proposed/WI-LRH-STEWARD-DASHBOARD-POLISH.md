@@ -39,7 +39,7 @@ forbidden_actions:
   - "add a runtime dependency"
 acceptance:
   - "The page header and the document title read \"Work Dashboard\""
-  - "Each session title links to claude://code/continue?session=<session_id>, built only when the id matches ^local_[A-Za-z0-9-]+$; a manual check from the published private artifact confirms the link opens that session in the desktop app, and if it does not, titles stay plain text with a Copy session id control and the finding is recorded in the execution record"
+  - "Each session title links to claude://claude.ai/epitaxy/<session_id>, built by lrh.conversations.deeplink only when the id is local_<uuid> (amended in PR #976 review: the repository's shared, hand-verified route replaces claude://code/continue); a manual check from the published private artifact confirms the link opens that session in the desktop app, and if it does not, titles stay plain text with a Copy session id control and the finding is recorded in the execution record"
   - "lrh steward snapshot build adds each scan prs_acted_on entry with a GitHub PR url and a known state to the session's prs and to the top-level prs as {state, head_sha: null, checked_at}; an entry whose state is null or NOT_FOUND is skipped with a scan_pr_no_state warning; an evidence PR for the same key wins (it has a head); schema v1 allows head_sha null, and lrh steward snapshot validate rejects an ask.locks entry whose PR has no head_sha (new error lock_pr_no_head)"
   - "Session tables in Threads, Parked, Ready to close and Unsorted all show a PRs column with a link and state for each PR"
   - "Needs you shows a separate Untriaged signals block, below the judged groups and not counted in Waiting on you: (a) sessions whose scan hard_stops carry an open_question or an open_offer, with the question or offer text and a link to the session; (b) open inbox rows that name no listed session, carried in a new optional top-level inbox_items list ({id, destination, text, where}) the build writes from the inbox"
@@ -68,6 +68,8 @@ sessions) showed:
   `^local_…`). Built from a validated id rather than copied from data, this link
   fits the rule's purpose; whether it opens from inside an artifact page is
   untested.
+  Amended in PR #976 review: the implementation uses the repository's shared
+  route instead, `claude://claude.ai/epitaxy/local_<uuid>`.
 - **PRs on 9 of 60 sessions.** D4 maps only the evidence `pr`, which is the PR
   for the branch currently checked out in the session's folder. Closeout
   detaches or switches branches, so most sessions' PRs are missed. The scan's
@@ -97,8 +99,8 @@ this work item).
 ## Required Changes
 
 1. `render.py` and the template: "Work Dashboard".
-2. `session_label`: wrap the title in a `claude://code/continue?session=<id>`
-   link when the id matches `^local_[A-Za-z0-9-]+$`. Check from the published
+2. `session_label`: wrap the title in the link `lrh.conversations.deeplink`
+   builds (`claude://claude.ai/epitaxy/<id>`) when the id is `local_<uuid>`. Check from the published
    private artifact that it opens the session; if not, fall back to plain text
    plus a Copy session id control.
 3. `steward_build.py`: map scan `prs_acted_on` entries into `sessions[].prs`

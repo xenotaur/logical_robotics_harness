@@ -24,7 +24,7 @@ If you have not used a `project/` directory before, start with [Your first LRH p
 Install the skills, then start Claude Code from your repository:
 
 ```bash
-lrh skills install
+lrh skills install --target claude --scope user
 ```
 
 ```bash

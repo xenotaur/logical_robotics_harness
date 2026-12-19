@@ -92,28 +92,37 @@ Before using the worktree, look in the session checkout (`git status --short`):
   run): write it in the private worktree, before any re-stamp, never in the
   session checkout. If the session checkout already holds a new, untracked
   profile, move it across with `mv` like the records above. A first-encounter
-  profile has no Step 2 preview to compare: stamp it with a dry run and that
-  run's digest.
+  profile has no earlier preview (there was no file to plan against): after
+  writing it, run `lrh chain-defaults restamp --project-root <path> --dry-run`,
+  show the output, and ask before stamping with that run's digest.
 - **A pending chain-defaults re-stamp**: never stamp in the session checkout.
-  The `/lrh-land` Step 2 gate shows a preview taken before the merge, which is
-  informational only: the plan digest covers the new stamp commit (HEAD), and
-  the worktree's HEAD is the post-merge `origin/<base>`, so the preview's digest
-  can never be reused. At closeout, in the private worktree, run a fresh
-  `lrh chain-defaults restamp --project-root <path> --dry-run` and compare it
-  with the Step 2 preview: the same stale-files list and fingerprint plan (a
-  different stamp SHA alone is expected). Those two can match while gate text
-  changed again (a file already listed as stale stays listed), so also run
-  `lrh chain-defaults check-staleness --confirmed-commit <the preview's
-  new_confirmed_commit> --project-root <path>`, which compares gate regions
-  between the preview's commit and the worktree's HEAD. A repository-tracked
-  file it lists changed after the preview. (Installed copies outside the
-  repository are compared with stored fingerprints instead, which the
-  fingerprint plan covers.) With no such file and no other difference, proceed
-  with `--expect-digest <this run's plan_digest>` and commit the re-stamp with
-  the closeout commit; otherwise it is a material divergence, so show it and
-  ask. If either command fails, stop and report. A re-stamp already written
-  into the session checkout is an uncommitted tracked change, covered by the
-  next bullet.
+  A gate showed a preview before the merge (`restamp --dry-run --format json`
+  at `/lrh-land` Step 2, or with the Step 6 summary when a profile update was
+  offered there). It is informational only: the plan digest covers the new
+  stamp commit (HEAD), and the worktree's HEAD is the post-merge
+  `origin/<base>`, so its digest can never be reused. At closeout, in the
+  private worktree:
+  1. Run a fresh
+     `lrh chain-defaults restamp --project-root <path> --dry-run --format json`
+     and compare it with the latest preview: the same `stale_files` (path and
+     category) and the same fingerprint `entries` (`name`, `comparison` **and
+     the `fingerprint` hash**; the text output prints no hashes, so it cannot
+     show a second change to the same installed skill). A different commit,
+     time and digest are expected.
+  2. Run `lrh chain-defaults check-staleness --confirmed-commit <the preview's
+     new_confirmed_commit> --project-root <path> --format json`, which compares
+     gate regions between the preview's commit and the worktree's HEAD. Exit
+     `0` or `1` is a result; only exit `2` is a failure. A file with category
+     `gate_definition_changed` or `unverifiable` changed, or cannot be checked,
+     since the preview. Other categories belong to installed copies outside the
+     repository, which the fingerprint hashes above cover.
+  3. With no such file and no other difference, proceed with `--expect-digest
+     <the fresh run's plan_digest>` and commit the re-stamp with the closeout
+     commit. Otherwise it is a material divergence: show it and ask. If
+     `restamp` fails or `check-staleness` exits `2`, stop and report.
+
+  A re-stamp already written into the session checkout is an uncommitted
+  tracked change, covered by the next bullet.
   <!-- /GATE-DEFINITION -->
 - **Any other uncommitted tracked change** (modified, deleted or staged): stop
   and report. Clearing it would need `git restore` or `git checkout --`, which
@@ -142,6 +151,7 @@ git log --format='%h %s' origin/<base>..<sha>
 git diff --name-only --no-renames origin/<base>...<sha>
 ```
 
+<!-- GATE-DEFINITION -->
 - The log must list only this run's closeout commit(s).
 - Every path must be in the **closeout set**: `project/executions/**`,
   `project/work_items/**`, `project/workstreams/**`,
@@ -150,7 +160,6 @@ git diff --name-only --no-renames origin/<base>...<sha>
   change the human accepted in this run; plus the link repoints closeout makes
   when it moves a file (`project/design/backlog.md`, `project/evidence/**`,
   `docs/**`, limited to edited links).
-  <!-- GATE-DEFINITION -->
 - A path outside that set stops the run and asks the human. The human can
   approve it for this run and continue; the approval is not remembered.
   <!-- /GATE-DEFINITION -->
@@ -159,6 +168,7 @@ Re-run this check after any rebase.
 
 ## Step E: read base-branch protection and pick the route
 
+<!-- GATE-DEFINITION -->
 Read both kinds. The ruleset endpoint does not report classic protection (on
 2026-12-12 `python/cpython` and `psf/requests` had classic protection enabled and
 returned no rules).
@@ -207,6 +217,8 @@ the range and path checks above are the guard. Confirm with
 | Harness or classifier denial (the call was refused before it launched) | Stop and report to the human, with the PR route offered. Do not retry under another spelling, split or chained. First check whether any command in the call matches `permissions.deny`; if so it is a real block. |
 | Any other failure | Stop and report; leave the worktree in place. |
 
+<!-- /GATE-DEFINITION -->
+
 ## Step G: PR route
 
 ```bash
@@ -223,11 +235,11 @@ git push origin <sha>:refs/heads/closeout-<tag>
 gh pr create --base <base> --head closeout-<tag> --title "chore(closeout): <summary> (PR #<N>)" --body-file <file>
 ```
 
+<!-- GATE-DEFINITION -->
 - Check the closeout PR's required checks and review threads
   (`/lrh-confirm-fixes/references/confirm-fixes-workflow.md`, bounded
   background-poll wait). A failing check or an open finding is reported, not
   merged over.
-  <!-- GATE-DEFINITION -->
 - Present the exact
   `lrh vcs merge <closeout-pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>`
   command, choosing the mode flag (`--merge`, `--squash` or `--rebase`) this

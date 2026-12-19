@@ -114,11 +114,17 @@ and re-stamp it with `lrh chain-defaults restamp` (see "Re-stamping" below).
 **Where a run that ends in a closeout writes the profile.** In `/lrh-land`,
 including when `/lrh-execute` reaches it, neither write above (the
 first-encounter profile, or an accepted update) is made in the session
-checkout. Keep the accepted wording, then write, stamp and commit the file in
-the closeout's private worktree
+checkout, and the update offer is not left to the end of the run: ask it with
+the Step 6 merge and closeout summary, as a separate question that a bare merge
+reply does not answer, so an accepted update can be written before the closeout
+commit. Keep the accepted wording, then write, stamp and commit the file in the
+closeout's private worktree
 (`/lrh-closeout/references/closeout-private-worktree.md`, Step B). A grant of
-skip consent can only follow that write. If the run stops before closeout,
-report that the profile was not written.
+skip consent can only follow that write: run the grant command in the private
+worktree before removing it, or later in a checkout that has the new file (it
+hashes the file under the current directory; `git config --local` is shared by
+every worktree of the clone). If the run stops before closeout, report that the
+profile was not written.
 
 ## `skip_if_opted_in` — the five requirements (`DEC-CHAIN-INIT-SKIP-CONSENT`) plus the Stage 3.5 compensating control (`DEC-GATE-POLICY-CASCADE`)
 

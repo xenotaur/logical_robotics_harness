@@ -173,7 +173,7 @@ without asking):
 Wait for explicit approval of both conditions, unless the skip path above
 applied. Do not proceed past this step without either the user confirming
 them or a validated skip. If the user's live reply diverges from the stored
-values, apply the profile-update offer at the end of the run (see the
+values, ask the profile-update offer with the Step 6 summary (see the
 propose-and-confirm flow doc) rather than silently persisting the override.
 
 **Valid replies** (Step 2 gate; shown per Gate presentation below):
@@ -182,11 +182,11 @@ propose-and-confirm flow doc) rather than silently persisting the override.
 **Where a re-stamp is committed.** When this gate ends in a re-stamp
 (`lrh chain-defaults restamp`), it goes in the closeout commit made in Step 7's
 private worktree — never on the PR branch, and never in the session checkout,
-where it would pollute the PR's diff. Show `restamp --dry-run` here as an
-informational preview. Its digest cannot be reused later, because it covers the
-stamp commit and Step 7 stamps the post-merge `origin/<base>`; Step 7 runs a
-fresh dry run in the private worktree, compares it with this preview, and uses
-that run's digest for the real stamp.
+where it would pollute the PR's diff. Show `restamp --dry-run --format json`
+here as an informational preview, and keep its output. Its digest cannot be
+reused later, because it covers the stamp commit and Step 7 stamps the
+post-merge `origin/<base>`; Step 7 runs a fresh dry run in the private worktree,
+compares it with this preview, and uses that run's digest for the real stamp.
 
 ### Step 3 — Resolve session transcript
 
@@ -489,8 +489,15 @@ contain a known one.
   to mark blocked for a decision this run leaves open (or to have a settled
   clause removed) with the full `blocked_reason` to be written, per
   `/lrh-closeout` Step 2 item 6, and the
-  `lrh sessions closeout-sync --project-root .` command that will run
+  `lrh sessions closeout-sync --project-root "<private-worktree-path>"` command
+  that will run
   after confirmed control-plane edits
+- When Step 2's live reply diverged from the stored conditions: the "Update the
+  stored default to match?" question, with a `lrh chain-defaults restamp
+  --project-root . --dry-run --format json` preview. It is a separate question
+  from the merge (ask it as a second question in the same box where the
+  environment allows): only an explicit yes to it accepts the update, and a
+  bare merge reply does not.
 
 **Before applying the classification below, check whether an assistant
 role governs this invocation and defers to a stricter ceiling.** A
@@ -613,8 +620,8 @@ landed. That ask is about a different PR and is required, not optional.
 the procedure; read it before this step runs, and `references/land-workflow.md`'s
 Main-worktree-lock row summarizes it). At this point the session checkout is
 still on the merged PR branch. Do not switch it. Create a private detached
-worktree from a freshly fetched `origin/main`, whether or not another worktree
-holds `main`:
+worktree from a freshly fetched `origin/<base>` (here `main`), whether or not
+another worktree holds it:
 
 ```bash
 git fetch origin <base>
@@ -652,18 +659,19 @@ and is reported with the PR route offered — never retried under another
 spelling. A plain non-fast-forward rejection is handled by fetching and
 rebasing the commit in the worktree, per the reference.
 
-**Where the chain-defaults re-stamp goes.** If Step 2's gate left a re-stamp
-pending (`lrh chain-defaults restamp`), do not make it in the session checkout
-or on the PR branch — it would pollute the PR's diff. Run a fresh dry run
-there, in the private worktree, compare it with the Step 2 preview (same
-stale-files list and fingerprint plan; a different stamp SHA alone is expected),
-and run `lrh chain-defaults check-staleness` from the preview's commit to the
-worktree's HEAD, which catches gate text that changed in an already-listed file.
-If neither shows a change, stamp with that run's `--expect-digest` and commit it
-with the closeout commit; any other difference is a material divergence: show it
-and ask. A first-encounter profile or accepted profile update is also written
-there, never in the session checkout. The exact rules are in
-`closeout-private-worktree.md` Step B.
+<!-- GATE-DEFINITION -->
+**Where the chain-defaults re-stamp goes.** If a gate left a re-stamp pending
+(`lrh chain-defaults restamp`), do not make it in the session checkout or on the
+PR branch — it would pollute the PR's diff. Make it in the private worktree,
+after any accepted profile write, following `closeout-private-worktree.md`
+Step B: a fresh JSON dry run compared with the latest preview, fingerprint
+hashes included, plus `check-staleness` from the preview's commit. With no
+difference, stamp with that run's `--expect-digest` and commit it with the
+closeout commit; a difference is a material divergence: show it and ask. A
+first-encounter profile or accepted profile update is also written there, never
+in the session checkout, and a first-encounter stamp is made only after its dry
+run is shown and confirmed.
+<!-- /GATE-DEFINITION -->
 
 Do not assume the worktree will be created automatically — it must be created
 here in Step 7 before inlining the closeout workflow, and the push and removal
@@ -751,7 +759,7 @@ steps and execute them in the current session).
 
   ```bash
   lrh prompt check-execution --slug <primary-slug>-closeout-note \
-    --work-item <primary-bucket> --project-root .
+    --work-item <primary-bucket> --project-root "<private-worktree-path>"
   lrh prompt label --slug <primary-slug>-closeout-note \
     --work-item <primary-bucket>
   lrh prompt record-execution \
@@ -765,7 +773,7 @@ steps and execute them in the current session).
     --agent "<agent-backend>" \
     --instruction-source "<pr-url>" \
     --session-transcript "<this-session-pointer>" \
-    --project-root .
+    --project-root "<private-worktree-path>"
   ```
 
   Act on the `check-execution` result before running the other two commands:
@@ -910,7 +918,7 @@ Before reporting completion, verify:
       answer, a newly appeared execution record) fired a fresh live ask at
       `/lrh-closeout` Step 4 rather than being silently absorbed
 - [ ] Closeout made in a private detached worktree created from a freshly fetched
-      `origin/main` (session checkout never switched); the SHA was range- and
+      `origin/<base>` (session checkout never switched); the SHA was range- and
       path-checked, protection (rulesets and classic) was read, and the push
       was `<sha>:refs/heads/<base>` — never `HEAD`; worktree removed without
       `--force` only after the push was confirmed

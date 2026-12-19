@@ -2755,7 +2755,7 @@ hands the link to the operating system.
 **Options:**
 
 - **LRH Console:** show the dashboard in the existing desktop app and open
-  sessions through its `launch_session_link` command. No new trust is needed,
+  sessions the way its work item pages already do (`open_session_link`). No new trust is needed,
   but the Console must first read a steward snapshot.
 - **Installed artifact:** install the dashboard artifact as a desktop app with
   the `desktop` capability and have it open the link. Untested, and it may need

@@ -479,6 +479,7 @@ class SafetyTest(RenderTestBase):
         self.assertEqual({b["data-session-id"] for b in buttons}, ids)
         unblocks = page.split("Unblocks: ", 1)[1].split("</p>", 1)[0]
         self.assertIn("Copy session ID</button>", unblocks)
+        self.assertIn('id="copy-status" class="visually-hidden" role="status"', page)
 
     def test_unsafe_session_ids_are_not_linked(self) -> None:
         for bad in (

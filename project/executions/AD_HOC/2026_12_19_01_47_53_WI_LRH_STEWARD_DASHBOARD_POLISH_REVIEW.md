@@ -18,7 +18,7 @@ Addressed the first review round on PR #976 (Codex, Copilot).
 
 # Result
 
-- Codex: session links used an address the repository had not verified. Fixed: titles now use the shared route through `lrh.conversations.deeplink.link_for`, which accepts only `local_<uuid>`. The work item, Decision 5 and the CLI docs were amended to match.
+- Codex: session links used an address the repository had not verified. Fixed: titles now use the shared route through `lrh.conversations.deeplink.link_for`, which accepts only `local_<uuid>`. The work item, Decision 6 and the CLI docs were amended to match.
 - Copilot: a judgment dated after the snapshot hid open questions. Fixed: only a judgment 0 to 24 hours before `generated_at` hides them.
 
 # Validation

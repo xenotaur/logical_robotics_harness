@@ -16,7 +16,7 @@ from tests import testing_support
 
 class SessionsCliTest(unittest.TestCase):
     def _repo_root(self) -> pathlib.Path:
-        return pathlib.Path(__file__).resolve().parents[2]
+        return pathlib.Path(__file__).resolve().parents[3]
 
     def _run(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(

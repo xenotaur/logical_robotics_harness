@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 BUILD = REPO_ROOT / "tests" / "fixtures" / "steward" / "build"
 NOW = "2026-12-13T00:00:00Z"
 

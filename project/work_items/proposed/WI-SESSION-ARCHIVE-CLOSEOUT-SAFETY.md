@@ -48,7 +48,7 @@ artifacts_expected:
   - src/lrh/prompt_workflow_sessions.py
   - src/lrh/sessions_workflow.py
   - tests/assist_tests/prompt_workflow_sessions_test.py
-  - tests/cli_tests/sessions_test.py
+  - tests/cli_tests/main_tests/sessions_test.py
   - docs/reference/cli/sessions.md
   - src/lrh/skills/lrh-closeout/SKILL.md
   - src/lrh/skills/lrh-closeout/references/closeout-workflow.md
@@ -134,7 +134,7 @@ PR #624 exposed that the generated Gemini/Antigravity skill copies were stale re
 - `lrh skills check --target claude --local --source current-repo`
 - `lrh skills check --target codex --local --source current-repo`
 - `lrh skills check --target antigravity --local --source current-repo`
-- `python -m unittest tests.cli_tests.sessions_test tests.assist_tests.prompt_workflow_sessions_test`
+- `python -m unittest tests.cli_tests.main_tests.sessions_test tests.assist_tests.prompt_workflow_sessions_test`
 
 ## Risk Notes
 

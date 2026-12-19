@@ -14,7 +14,7 @@ from tests import testing_support
 class TestLrhSecretsScanCli(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.repo_root = pathlib.Path(__file__).resolve().parents[2]
+        cls.repo_root = pathlib.Path(__file__).resolve().parents[3]
 
     def _run_lrh(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -82,7 +82,7 @@ class TestLrhSecretsScanCli(unittest.TestCase):
 class TestLrhSecretsReviewCli(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.repo_root = pathlib.Path(__file__).resolve().parents[2]
+        cls.repo_root = pathlib.Path(__file__).resolve().parents[3]
 
     def _run_lrh(
         self, args: list[str], cwd: pathlib.Path | None = None
@@ -308,7 +308,7 @@ class TestLrhSecretsReviewCli(unittest.TestCase):
 class TestLrhSecretsPurgeCli(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.repo_root = pathlib.Path(__file__).resolve().parents[2]
+        cls.repo_root = pathlib.Path(__file__).resolve().parents[3]
 
     def _run_lrh(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.run(

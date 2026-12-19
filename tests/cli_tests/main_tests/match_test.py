@@ -8,7 +8,7 @@ import unittest
 
 class MatchCliTest(unittest.TestCase):
     def _repo_root(self) -> pathlib.Path:
-        return pathlib.Path(__file__).resolve().parents[2]
+        return pathlib.Path(__file__).resolve().parents[3]
 
     def test_lrh_match_executions_found_returns_0(self) -> None:
         prompt_id = "PROMPT(AD_HOC:FOUND)[2026-05-06T12:31:00-04:00]"

@@ -10,7 +10,7 @@ from lrh import prompt_workflow_records
 
 class PromptCliTest(unittest.TestCase):
     def _repo_root(self) -> pathlib.Path:
-        return pathlib.Path(__file__).resolve().parents[2]
+        return pathlib.Path(__file__).resolve().parents[3]
 
     def test_lrh_prompt_label_emits_prompt_id(self) -> None:
         completed = subprocess.run(

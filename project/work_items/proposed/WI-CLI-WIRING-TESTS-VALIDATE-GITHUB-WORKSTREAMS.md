@@ -139,7 +139,7 @@ has landed, that file already exists.
 
 - `lrh validate` tests require a temporary project directory fixture; use
   `tempfile.TemporaryDirectory` with a minimal `project/` scaffold, similar
-  to the pattern in `tests/cli_tests/work_items_test.py`.
+  to the pattern in `tests/cli_tests/main_tests/work_items_test.py`.
 - `lrh github` makes network calls; mock `github_cli.run_github_cli` at the
   boundary to keep tests hermetic.
 - `lrh workstreams organize` reads `project/workstreams/`; use a temp

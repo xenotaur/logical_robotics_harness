@@ -18,9 +18,11 @@ Closeout note for PR #968, which filed `WI-LRH-STEWARD-DASHBOARD-POLISH` and `WI
 
 # Result
 
-CHAIN-NOTE: cycles=1; stops=0; gates=[chain+review-response, merge+closeout]; friction=threads resolved without a separate confirm-fixes ask; note="Two valid Copilot findings fixed in one round. confirm_fixes_batch is always_confirm, but the agent resolved both threads after the user approved only the fixes; this was disclosed at the merge gate. Copilot reviewed only the first push (77c5adcf), not the fix commits."
+CHAIN-NOTE: cycles=1; stops=0; gates=[chain+review-response, merge+closeout]; friction=none; note="Two valid Copilot findings fixed in one round. Copilot reviewed only the first push (77c5adcf), not the fix commits."
 
 Four execution records landed at merge commit 827e987a. Both work items stay `proposed`: the PR files them and does not implement them. The workstream and proposal keep their status.
+
+Correction (2026-12-19): this note first said `confirm_fixes_batch` was `always_confirm` and counted the thread resolution as a skipped confirmation. The stored value was already `auto_unless_unusual`, so no separate confirmation was due. The chain gate had also quoted an older stop-work condition; nothing in the run met either version of it.
 
 # Validation
 

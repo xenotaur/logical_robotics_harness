@@ -411,23 +411,25 @@ def _scan_strings(findings: object) -> list[str]:
 
 def inbox_rows(
     text: str, session_ids: typing.Sequence[str]
-) -> tuple[dict[str, list[str]], list[Finding]]:
-    """Open inbox row ids per session, plus warnings for rows naming no session.
+) -> tuple[dict[str, list[str]], list[dict[str, str]], list[Finding]]:
+    """Open inbox row ids per session, the rows naming no session, and warnings.
 
     Reads the first table whose first column is ``ID``, matching columns by
     case-insensitive header prefix exactly as ``lrh steward inbox add`` does.
     Only rows whose ``Status`` is ``open`` (any case, outer spaces ignored)
     count. A row is placed on every listed session id its ``Source`` or
-    ``Where`` cell names.
+    ``Where`` cell names; a row that names none becomes an ``inbox_items``
+    entry instead.
     """
     header, rows = steward_workflow.read_table(text, "id")
     warnings: list[Finding] = []
     placed: dict[str, list[str]] = {}
+    unplaced: list[dict[str, str]] = []
     if not header:
         warnings.append(
             Finding("inbox_no_table", "$", "no table whose first column is ID")
         )
-        return placed, warnings
+        return placed, unplaced, warnings
     status_col = steward_workflow.column(header, "status")
     if status_col is None:
         warnings.append(
@@ -437,7 +439,7 @@ def inbox_rows(
                 "the inbox table has no Status column, so no row is open",
             )
         )
-        return placed, warnings
+        return placed, unplaced, warnings
     cells_to_read = [
         col
         for col in (
@@ -471,12 +473,34 @@ def inbox_rows(
                     f"open row {row_id} names no listed session",
                 )
             )
+            unplaced.append(_inbox_item(row_id, header, cells))
             continue
         for session_id in named:
             ids = placed.setdefault(session_id, [])
             if row_id not in ids:
                 ids.append(row_id)
-    return placed, warnings
+    return placed, unplaced, warnings
+
+
+def _inbox_item(row_id: str, header: list[str], cells: list[str]) -> dict[str, str]:
+    """An ``inbox_items`` entry: the row's id and its non-empty cells.
+
+    ``where`` is the ``Where`` cell, or the ``Source`` cell when that is empty.
+    """
+
+    def cell(name: str) -> str:
+        col = steward_workflow.column(header, name)
+        return cells[col].strip() if col is not None and col < len(cells) else ""
+
+    item = {"id": row_id}
+    for field, value in (
+        ("destination", cell("destination")),
+        ("text", cell("item")),
+        ("where", cell("where") or cell("source")),
+    ):
+        if value:
+            item[field] = value
+    return item
 
 
 # ---------------------------------------------------------------------------
@@ -522,8 +546,9 @@ def build(
     evidence = _by_session(inputs.evidence, "evidence", listed_set, result)
     scan = _by_session(inputs.scan, "scan", listed_set, result)
     inbox: dict[str, list[str]] = {}
+    inbox_items: list[dict[str, str]] = []
     if inputs.inbox is not None:
-        inbox, inbox_warnings = inbox_rows(inputs.inbox, session_ids)
+        inbox, inbox_items, inbox_warnings = inbox_rows(inputs.inbox, session_ids)
         result.warnings.extend(inbox_warnings)
     judgments = inputs.judgments or {}
     judged = judgments.get("sessions") or {}
@@ -552,6 +577,7 @@ def build(
         facts.append(fact)
         if session_id not in judged:
             result.unjudged += 1
+    _map_scan_prs(scan, sessions, prs, conflicts, generated_at, result)
     _drop_conflicting_prs(conflicts, prs, sessions)
 
     resolution = steward_threads.resolve(inputs.threads, {"sessions": facts})
@@ -576,6 +602,8 @@ def build(
         "prs": prs,
         "ready_to_start": copy.deepcopy(judgments.get("ready_to_start") or []),
     }
+    if inputs.inbox is not None:
+        snapshot["inbox_items"] = inbox_items
     result.snapshot = snapshot
     errors, warnings = steward_snapshot.validate_snapshot(snapshot)
     result.snapshot_errors = errors
@@ -745,6 +773,71 @@ def _map_pr(
             )
         )
     return key
+
+
+def _map_scan_prs(
+    scan: dict[str, dict[str, typing.Any]],
+    sessions: list[dict[str, typing.Any]],
+    prs: dict[str, dict[str, typing.Any]],
+    conflicts: set[str],
+    checked_at: str,
+    result: BuildResult,
+) -> None:
+    """Add the PRs each session acted on, as the transcript scan saw them.
+
+    Runs after every session's evidence is mapped. The scan knows no head
+    commit, so a PR only it saw gets ``head_sha: null``; an evidence entry is
+    never replaced, and a PR dropped for conflicting evidence stays dropped.
+
+    GitHub names ignore case and the scan keeps the case a command was typed
+    in, so keys are matched without case and the first spelling seen is kept.
+    """
+    from_evidence = set(prs) | conflicts
+    spelling = {key.lower(): key for key in from_evidence}
+    for index, out in enumerate(sessions):
+        entry = scan.get(out["session_id"])
+        if entry is None or entry.get("status") != "ok":
+            continue
+        acted_on = entry.get("prs_acted_on")
+        for pr_index, pr in enumerate(acted_on if isinstance(acted_on, list) else []):
+            # The scan gives no url to a PR whose repository it could not name.
+            if not isinstance(pr, dict) or pr.get("url") is None:
+                continue
+            where = f"sessions[{index}].prs_acted_on[{pr_index}]"
+            key = pr_key(pr["url"])
+            if key is None:
+                result.warnings.append(
+                    Finding("pr_url", where, f"{pr['url']!r} is not a PR URL")
+                )
+                continue
+            key = spelling.get(key.lower(), key)
+            state = pr.get("state")
+            if not isinstance(state, str) or not state or state == "NOT_FOUND":
+                result.warnings.append(
+                    Finding(
+                        "scan_pr_no_state",
+                        where,
+                        f"the scan could not learn the state of {key}, so this "
+                        "entry is skipped",
+                    )
+                )
+                continue
+            spelling.setdefault(key.lower(), key)
+            if key not in from_evidence:
+                seen = prs.setdefault(
+                    key, {"state": state, "head_sha": None, "checked_at": checked_at}
+                )
+                if seen["state"] != state and key not in conflicts:
+                    conflicts.add(key)
+                    result.warnings.append(
+                        Finding(
+                            "pr_conflict",
+                            where,
+                            f"{key} is {state} here but {seen['state']} in an "
+                            "earlier session's scan; it has no prs entry",
+                        )
+                    )
+            out["prs"] = _merge_unique(out.get("prs") or [], [key])
 
 
 def _drop_conflicting_prs(

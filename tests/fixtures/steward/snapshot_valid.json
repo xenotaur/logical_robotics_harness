@@ -67,7 +67,9 @@
       "repo": "example-org/alpha",
       "branch": "example/feat/task-1",
       "last_activity_at": "2026-01-15T11:00:00Z",
-      "prs": [],
+      "prs": [
+        "example-org/alpha#77"
+      ],
       "work_items": [],
       "verified": {
         "at": "2026-01-15T11:30:00Z",
@@ -402,6 +404,11 @@
       "open_threads": 0,
       "mergeable": "CLEAN",
       "checked_at": "2026-01-15T11:50:00Z"
+    },
+    "example-org/alpha#77": {
+      "state": "MERGED",
+      "head_sha": null,
+      "checked_at": "2026-01-15T12:00:00Z"
     }
   },
   "ready_to_start": [
@@ -414,5 +421,13 @@
   ],
   "x_extension": {
     "note": "unknown fields are ignored"
-  }
+  },
+  "inbox_items": [
+    {
+      "id": "INBOX-004",
+      "destination": "backlog",
+      "text": "Names no listed session",
+      "where": "https://example.com/notes"
+    }
+  ]
 }

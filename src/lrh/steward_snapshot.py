@@ -423,6 +423,7 @@ def validate_snapshot(data: typing.Any) -> tuple[list[Finding], list[Finding]]:
 
     prs = data.get("prs")
     pr_keys: set[str] = set()
+    headless_prs: set[str] = set()
     if prs is not None and _check_object(prs, "prs", report):
         pr_keys = set(prs)
         for key, pr in prs.items():
@@ -434,7 +435,11 @@ def validate_snapshot(data: typing.Any) -> tuple[list[Finding], list[Finding]]:
             if not _check_object(pr, where, report):
                 continue
             _require(pr, "state", where, report, text=True)
-            _require(pr, "head_sha", where, report, text=True)
+            # null means the head is not known, as for a PR only the scan saw.
+            if "head_sha" in pr and pr["head_sha"] is None:
+                headless_prs.add(key)
+            else:
+                _require(pr, "head_sha", where, report, text=True)
             if _require(pr, "checked_at", where, report):
                 _check_timestamp(pr, "checked_at", where, report)
             if pr.get("ci") is not None and _check_object(
@@ -465,6 +470,14 @@ def validate_snapshot(data: typing.Any) -> tuple[list[Finding], list[Finding]]:
                             f"{SESSION_ID_PREFIX!r}",
                         )
 
+    if data.get("inbox_items") is not None and _check_list(
+        data["inbox_items"], "inbox_items", report
+    ):
+        for index, item in enumerate(data["inbox_items"]):
+            where = f"inbox_items[{index}]"
+            if _check_object(item, where, report):
+                _require(item, "id", where, report, text=True)
+
     if data.get("ready_to_start") is not None and _check_list(
         data["ready_to_start"], "ready_to_start", report
     ):
@@ -485,6 +498,7 @@ def validate_snapshot(data: typing.Any) -> tuple[list[Finding], list[Finding]]:
                 report,
                 thread_ids=thread_ids,
                 pr_keys=pr_keys,
+                headless_prs=headless_prs,
                 seen_ids=seen_ids,
                 generated_at=generated_at,
             )
@@ -498,6 +512,7 @@ def _check_session(
     *,
     thread_ids: set[str],
     pr_keys: set[str],
+    headless_prs: set[str],
     seen_ids: set[str],
     generated_at: datetime.datetime | None,
 ) -> None:
@@ -538,7 +553,7 @@ def _check_session(
 
     ask = session.get("ask")
     if ask is not None and _check_object(ask, f"{where}.ask", report):
-        _check_ask(ask, f"{where}.ask", report, pr_keys)
+        _check_ask(ask, f"{where}.ask", report, pr_keys, headless_prs)
     _check_lifecycle_detail(session, lifecycle, where, report)
 
     for field in ("work_items", "inbox", "hard_stops", "review_flags"):
@@ -624,7 +639,11 @@ def _check_assignment(
 
 
 def _check_ask(
-    ask: dict[str, typing.Any], where: str, report: _Report, pr_keys: set[str]
+    ask: dict[str, typing.Any],
+    where: str,
+    report: _Report,
+    pr_keys: set[str],
+    headless_prs: set[str],
 ) -> None:
     if _require(ask, "kind", where, report):
         _check_vocab(ask["kind"], ASK_KINDS, f"{where}.kind", report)
@@ -665,6 +684,13 @@ def _check_ask(
                     "unknown_lock_pr",
                     f"{location}.pr",
                     f"{lock['pr']} has no entry in prs",
+                )
+            elif lock["pr"] in headless_prs:
+                report.error(
+                    "lock_pr_no_head",
+                    f"{location}.pr",
+                    f"{lock['pr']} has no known head_sha in prs, so no reply "
+                    "can be pinned to it",
                 )
 
 

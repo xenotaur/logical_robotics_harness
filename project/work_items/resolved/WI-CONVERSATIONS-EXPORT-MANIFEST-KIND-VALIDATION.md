@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #974'
 blocked_reason: null
 blocked: false
 id: WI-CONVERSATIONS-EXPORT-MANIFEST-KIND-VALIDATION
 title: Validate kind and source_tool as a pair in the conversation export manifest
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

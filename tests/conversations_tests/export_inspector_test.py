@@ -8,6 +8,11 @@ from unittest.mock import patch
 from lrh.conversations import codex_file_export, export_inspector, export_manifest
 
 EXPORTED_AT = "2026-08-04T19:44:28+00:00"
+VALID_PAIRS = (
+    ("lrh_codex_conversation_export", "codex"),
+    ("lrh_antigravity_conversation_export", "antigravity"),
+    ("lrh_claude_conversation_export", "claude_code"),
+)
 
 
 class TestConversationExportInspector(unittest.TestCase):
@@ -299,6 +304,32 @@ class TestConversationExportInspector(unittest.TestCase):
             self.assertFalse(inspection.manifest_valid)
             self.assertIn("source_tool", inspection.errors[0])
 
+    def test_each_matching_kind_and_source_tool_pair_is_valid(self) -> None:
+        for kind, source_tool in VALID_PAIRS:
+            with self.subTest(kind=kind, source_tool=source_tool):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    export_path = _write_paired_export(temp_dir, kind, source_tool)
+
+                    inspection = export_inspector.inspect_export(export_path)
+
+                    self.assertTrue(inspection.valid, inspection.errors)
+                    self.assertTrue(inspection.manifest_valid)
+
+    def test_each_mismatched_kind_and_source_tool_pair_is_invalid(self) -> None:
+        for kind, expected_tool in VALID_PAIRS:
+            for _other_kind, source_tool in VALID_PAIRS:
+                if source_tool == expected_tool:
+                    continue
+                with self.subTest(kind=kind, source_tool=source_tool):
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        export_path = _write_paired_export(temp_dir, kind, source_tool)
+
+                        inspection = export_inspector.inspect_export(export_path)
+
+                        self.assertFalse(inspection.valid)
+                        self.assertFalse(inspection.manifest_valid)
+                        self.assertIn("source_tool must be", inspection.errors[0])
+
     @patch("sys.stdout", new_callable=io.StringIO)
     def test_run_inspect_export_cli_json_is_stable(
         self,
@@ -357,6 +388,17 @@ class TestConversationExportInspector(unittest.TestCase):
 
         self.assertEqual(result, 2)
         self.assertIn("error: export does not exist", mock_stderr.getvalue())
+
+
+def _write_paired_export(temp_dir: str, kind: str, source_tool: str) -> Path:
+    """Write an export with any pair; the constructor rejects mismatched ones."""
+
+    _source_path, export_path = _write_export(temp_dir, "hello")
+    text = export_path.read_text(encoding="utf-8")
+    text = text.replace('kind: "lrh_codex_conversation_export"', f'kind: "{kind}"')
+    text = text.replace('source_tool: "codex"', f'source_tool: "{source_tool}"')
+    export_path.write_text(text, encoding="utf-8")
+    return export_path
 
 
 def _write_export(

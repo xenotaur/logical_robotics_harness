@@ -33,7 +33,8 @@ provider integration, or run execution behavior.
 1. `README.md` (this file)
 2. `00_proposal.md`
 3. `01_chatgpt_pdf_import.md`
-4. `02_export_manifest_taxonomy.md`
+4. [`02_export_manifest_taxonomy.md`](../../adopted/lrh-conversations-storage-interop/02_export_manifest_taxonomy.md)
+   (adopted)
 
 ## Canonical-document touchpoints
 

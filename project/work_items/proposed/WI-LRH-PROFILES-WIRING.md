@@ -36,6 +36,7 @@ acceptance:
 - "lrh meta init --profile X creates a self-contained global profile, and lrh meta and lrh serve then use it."
 - "A selected profile replaces only the global tier and never falls back to the default profile's config or state, even when the profile does not exist yet."
 - "lrh meta where shows the selected profile and whether it is in use."
+- "A bad profile name or directory is reported as an error by lrh meta and lrh serve, not as a traceback."
 - "Tests, format, lint and lrh validate pass."
 required_evidence:
 - "test_output"
@@ -73,13 +74,15 @@ Two traps shape the requirements:
 - `init_hybrid_workspace` writes the global `config.toml`, so a hybrid init
   with a profile selected could overwrite the default profile's config.
 
-Two behaviors the proposal does not settle were decided by the owner when this
-item was drafted:
+The proposal does not settle how a profile interacts with other selectors. The
+owner decided:
 
-- `--profile` together with `--config` or `--workspace` is an error. An ambient
-  `LRH_PROFILE` gives way to those flags instead.
-- Inside a repository with its own `.lrh/config.toml`, the local config still
-  wins over `--profile`, and a warning says the profile is not in use.
+- `--profile` with `--config`, `--workspace`, or `--mode local` or `hybrid` is an
+  error. An ambient `LRH_PROFILE` gives way to those flags instead.
+- `LRH_CONFIG`, `LRH_WORKSPACE`, and a repository's own `.lrh/config.toml` still
+  win over `--profile`, and a warning says the profile is not in use.
+- An `LRH_CONFIG` that names the selected profile's own `config.toml` is that
+  profile, not an override.
 
 ### Duplication search
 
@@ -101,23 +104,31 @@ item was drafted:
 ## Required Changes
 
 1. Have `resolve_meta_workspace` take the profile from an explicit option or
-   `LRH_PROFILE`. A named profile's config is read from its directory and its
-   paths go through `profile_workspace_paths`.
+   `LRH_PROFILE`, and apply the owner decisions above. A named profile's config
+   is read from its directory and its paths go through
+   `profile_workspace_paths`, including when `LRH_CONFIG` names that config (the
+   LRH Console sets both).
 2. Make a selected profile with no config file an error that suggests
    `lrh meta init --profile <name>`, including with `--mode global`.
 3. Have `lrh meta init` create a named profile with relative paths and an
-   explicit `global` mode, and reject `local` and `hybrid` when a profile is
-   selected by flag or environment.
-4. Add `--profile` to `lrh meta` and `lrh serve`, pass it to every workspace
-   resolution `serve` makes, report it in `lrh meta where`, and apply the two
-   owner decisions above.
-5. Resolve assist templates from the profile's `templates/` directory when
+   explicit `global` mode. `meta init --mode` defaults to `hybrid`, so with a
+   profile selected an omitted mode means `global`. Reject an explicit `local`
+   or `hybrid` mode, and a workspace root argument, whether the profile came
+   from the flag or the environment.
+4. Add `--profile` to `lrh meta` and `lrh serve`, and report it in
+   `lrh meta where`. Carry it to every workspace resolution `serve` makes,
+   including where `ServeConfig` is rebuilt field by field, and accept it with
+   `--desktop-protocol`.
+5. Report `MetaProfileError` as a clean error in the `lrh meta` handlers and in
+   `serve`, which do not catch it today.
+6. Resolve assist templates from the profile's `templates/` directory when
    `LRH_PROFILE` selects one.
-6. Update the help text in `src/lrh/cli/main.py`, and have release smoke clear
+7. Update the help text in `src/lrh/cli/main.py`, and have release smoke clear
    `LRH_PROFILE`.
-7. Fix two findings carried from PR #945: move the profile directory's symlink
-   check inside the block that raises `MetaProfileError`, and make the loop
-   test assert the profiles-directory message so it proves that check.
+8. Fix two findings carried from PR #945: raise `MetaProfileError` when the
+   profile directory's symlink check fails with an OS error, without re-wrapping
+   the existing symlink message, and make the loop test assert the
+   profiles-directory message so it proves that check.
 
 ## Non-Goals
 
@@ -130,6 +141,7 @@ item was drafted:
 - A profile can be created and then used by `lrh meta` and `lrh serve`.
 - A selected profile never falls back to the default profile's data.
 - `lrh meta where` shows the profile and whether it is in use.
+- A bad profile is reported as an error, not a traceback.
 - All checks pass.
 
 ## Validation
@@ -144,5 +156,5 @@ item was drafted:
 - `profiles.py` imports `lrh.meta.workspace` and the template resolver. Having
   either import `profiles` back creates a cycle, so shared helpers may need to
   move to a smaller module.
-- `resolve_meta_workspace` has many callers, so `LRH_PROFILE` affects commands
-  beyond `meta` and `serve`. That is intended for the global tier.
+- `resolve_meta_workspace` is called only by `lrh meta` and `lrh serve`, so
+  elsewhere `LRH_PROFILE` affects only assist templates.

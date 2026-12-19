@@ -2,10 +2,10 @@
 execution_id: 2026_12_18_21_53_17_WI_CLOSING_QUESTION_HOOK_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_CLOSING_QUESTION_HOOK_CONFIRM)[2026-12-18T21:53:16+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_18_03_40_16_WI_CLOSING_QUESTION_HOOK_CONFIRM
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/963
-commit:
+commit: 734842fbc64b03912433475e20daacec0020a4df
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/963
 session_transcript: claude-app:125fec3b-9757-484f-9234-42a89f4808cf

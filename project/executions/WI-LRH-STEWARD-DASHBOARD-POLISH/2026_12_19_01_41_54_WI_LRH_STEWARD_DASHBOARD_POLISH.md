@@ -2,10 +2,10 @@
 execution_id: 2026_12_19_01_41_54_WI_LRH_STEWARD_DASHBOARD_POLISH
 prompt_id: PROMPT(WI-LRH-STEWARD-DASHBOARD-POLISH:WI_LRH_STEWARD_DASHBOARD_POLISH)[2026-12-19T01:20:14+00:00]
 work_item: WI-LRH-STEWARD-DASHBOARD-POLISH
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/976
-commit:
+commit: 78cc9f2b7022bf8e0d49238de9a212a44a1a967a
 created_at: 2026-12-19T01:41:54+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-DASHBOARD-POLISH.md

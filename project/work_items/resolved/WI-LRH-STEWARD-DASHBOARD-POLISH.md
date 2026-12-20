@@ -2,10 +2,10 @@
 id: WI-LRH-STEWARD-DASHBOARD-POLISH
 title: "Work dashboard polish: title case, session links, PRs from the scan, and untriaged signals in Needs you"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #976; session links are local only, and the artifact has a Copy session ID button.'
 owner: anthony
 contributors:
   - anthony

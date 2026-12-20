@@ -2664,7 +2664,12 @@ reads `lrh work-items readiness <WI> --format json` plus `/lrh-execute`
 Step 1's `origin/main` checks (fetch, `status: proposed`, `blocked` not true;
 recommended in D5).
 
-**Status:** Open.
+**Status:** Closed — 2026-12-20, built as the opt-in `lrh hooks closing-question`
+by `WI-CLOSING-QUESTION-HOOK` (see
+`docs/how-to/block-unready-closing-questions.md` and the design note's D5). It
+reads `origin/main` frontmatter directly rather than readiness, and also checks
+`depends_on`. `AskUserQuestion` matching stays out until a fire-and-deny test
+confirms its payload shape.
 
 ---
 

@@ -35,6 +35,7 @@ Add content here when the title can naturally start with “How to ...” and th
 - [Inspect workspace state](inspect-workspace-state.md) — inspect active meta workspace paths and registered projects.
 - [Use the developer sandbox](use-the-developer-sandbox.md) — run LRH commands against isolated developer state.
 - [Keep skills up to date](keep-skills-up-to-date.md) — check for and apply updates to installed Claude Code skills.
+- [Block closing questions that offer an unready work item](block-unready-closing-questions.md) — opt in to the `lrh hooks closing-question` hook for the Claude desktop app's next-step box.
 - [How to run a release](run-a-release.md) — validate, tag, smoke-test, and publish LRH releases.
 - [Project setup playbooks](project-setup/README.md) — reusable setup and hardening guidance for heterogeneous project repositories.
 - [Back up and restore project memory](back-up-and-restore-project-memory.md) — mirror an agent's memory corpus into a durable archive with `lrh memory sync`, and restore from it.

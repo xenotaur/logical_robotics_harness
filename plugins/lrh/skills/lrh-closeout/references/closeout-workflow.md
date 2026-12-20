@@ -188,7 +188,10 @@ another still needs checking:
    on another open PR's head, so this checkout cannot land it. First confirm
    the checkout contains the merge (`git merge-base --is-ancestor
    <merge-commit-sha> HEAD`), because a local copy of a record hides the
-   remote copy at the same path. If it fails, run `git fetch origin` and
+   remote copy at the same path. If it fails (it cannot in a private worktree
+   created after the merge, see `closeout-private-worktree.md`, except while the
+   merge has not yet reached `origin/<base>`), run, inside that worktree,
+   `git fetch origin` and
    `git checkout --detach origin/main` (on `main` itself, `git pull
    --ff-only`), then re-run Step 2; if either refuses (local edits, a
    diverged `main`), stop and report, and never stash, reset, or force.

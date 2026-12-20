@@ -1871,11 +1871,34 @@ style as
 `gate_staleness.py`/`confirm_fixes_batch.py`/`chain_defaults_status.py`)
 that a skill calls and reports verbatim rather than composing freely.
 
-**Status:** Open. WI filed and PR opened; not yet implemented. A handoff
-prompt was rendered for a fresh session to pick this up, since the filing
-session was mid-task on unrelated work.
+**Status:** Resolved — 2026-12-15, `WI-SKILLS-LRH-NEXT-STEP-REPORTING`,
+PR #941. The decision matrix is
+`project/design/open_prerequisite_closing_questions.md` (D4, approved
+2026-12-13): an inline rule at each report step, with the canonical text in
+`src/lrh/skills/_shared/lifecycle-chain.md` under "Closing question: open
+prerequisites first". It is wider than this entry's first framing: it covers
+any open prerequisite (an unmerged filing or reopening PR, `blocked: true` or
+a decision the report names as open, an unresolved `depends_on`) and the
+closing question itself, including the desktop next-step box. It sits in seven
+skills (`/lrh-execute`, `/lrh-land`, `/lrh-closeout`, `/lrh-work-item`,
+`/lrh-proposal`, `/lrh-workstream`, `/lrh-work-remains`), and
+`tests/packaging_tests/skills_open_prereq_closing_question_test.py` pins the
+text at each site and install target.
 
-**Related:** `project/work_items/proposed/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`;
+Not chosen, per D4: an `AGENTS.md` rule (it applies only inside this repo,
+while `lrh skills install --scope user` installs skills for every
+repository), and a CLI next-action command (deferred unless a hook needs it).
+The hook is tracked in "Deferred: a PreToolUse hook on the closing-question
+box", later in this file.
+
+Remaining gap: the rule is advisory, and it reaches only a session that has
+one of those skills loaded. A freeform "what's next" answer outside a report
+step, the shape of the original incident, is not covered. The tests check
+that the text is present, not that agents follow it. A user-scope install
+also needs `lrh skills install` after each refresh to receive it.
+
+**Related:** `project/work_items/resolved/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`;
+`project/design/open_prerequisite_closing_questions.md`; harness PR #941;
 `src/lrh/skills/lrh-work-item/references/lrh-work-item-workflow.md:99-123`;
 `src/lrh/skills/lrh-proposal/SKILL.md:373-380`;
 `src/lrh/skills/lrh-workstream/SKILL.md:357-364`;
@@ -2619,13 +2642,13 @@ Moving it into the skills needs a work item.
   `src/lrh/cli/main.py` and `docs/reference/cli/steward.md`.
 - Consider having `lrh steward evidence` report this fact for each session,
   so steward triage stops classifying such sessions as done.
-- Fold this into `WI-SKILLS-LRH-NEXT-STEP-REPORTING` (still proposed), which
-  already covers how skills report next steps, rather than filing a
-  duplicate.
+- `WI-SKILLS-LRH-NEXT-STEP-REPORTING` is resolved (PR #941) and covers open
+  prerequisites in the closing question, not this "who carries this forward"
+  offer, so file a separate work item rather than reopening it.
 
 **Status:** Open.
 
-**Related:** `project/work_items/proposed/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`
+**Related:** `project/work_items/resolved/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`
 and the backlog entry "Agents suggesting premature WI/proposal/workstream
 implementation while the filing PR is still unmerged";
 `project/design/proposals/proposed/lrh-session-steward/00_proposal.md`;

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import sys
 
 from lrh import branch_hygiene
 
@@ -22,7 +23,9 @@ def _run_survey(args: argparse.Namespace) -> int:
     try:
         infos = branch_hygiene.survey_local_branches(project_root=args.project_root)
     except branch_hygiene.BranchHygieneError as error:
-        print(str(error))
+        # Errors go to stderr so stdout stays a clean report (or exactly
+        # one JSON document) for whoever is consuming it.
+        print(str(error), file=sys.stderr)
         return 1
 
     if args.format == "json":
@@ -46,7 +49,14 @@ def _run_survey(args: argparse.Namespace) -> int:
         content = branch_hygiene.render_delete_commands_file(infos)
         path = pathlib.Path(args.write_delete_commands)
         path.write_text(content, encoding="utf-8")
-        print(f"Wrote reviewable delete commands to {path}")
+        # In JSON mode, stdout must stay parseable as exactly the one
+        # JSON document printed above -- this confirmation goes to
+        # stderr instead of appending a second, non-JSON line after it.
+        confirmation = f"Wrote reviewable delete commands to {path}"
+        if args.format == "json":
+            print(confirmation, file=sys.stderr)
+        else:
+            print(confirmation)
 
     return 0
 

@@ -211,33 +211,88 @@ def discover_worktree_branches(git_runner: GitRunner) -> frozenset[str]:
     return frozenset(branches)
 
 
-def list_local_branches(git_runner: GitRunner) -> tuple[str, ...]:
+@dataclasses.dataclass(frozen=True)
+class LocalBranch:
+    """One local branch as read from a single ``for-each-ref`` call."""
+
+    name: str
+    tip: str
+    has_upstream: bool
+
+
+def list_local_branches(git_runner: GitRunner) -> tuple[LocalBranch, ...]:
+    """List every local branch with its tip and whether an upstream is set.
+
+    One ``for-each-ref`` call supplies all three fields, for two reasons
+    that each came from a review finding:
+
+    - ``%(refname:lstrip=2)`` strips exactly the two leading path
+      components ("refs", "heads"), giving the exact branch name.
+      ``%(refname:short)`` instead computes the *shortest unambiguous*
+      form across every ref in the repository, not just the ones this
+      query iterates -- so a branch that shares a name with a tag (for
+      example both named "release") comes back as "heads/release" even
+      though the query is already scoped to ``refs/heads``, silently
+      mangling the name every later lookup (worktree match, PR match,
+      tip comparison) depends on.
+    - ``%(upstream)`` is the configured upstream ref, empty when none is
+      set. Asking ``git rev-parse <branch>@{upstream}`` instead exits
+      128 both for "no upstream configured" and for a real failure, so
+      an exit code alone cannot tell them apart; this query fails
+      loudly on a real failure and returns an empty field for "none".
+
+    Fields are tab-separated; a tab cannot appear in a valid ref name.
+    """
     output = _run_git_or_raise(
         git_runner,
-        ["for-each-ref", "--format=%(refname:short)", "refs/heads"],
+        [
+            "for-each-ref",
+            "--format=%(refname:lstrip=2)%09%(objectname)%09%(upstream)",
+            "refs/heads",
+        ],
         context="listing local branches",
     )
-    return tuple(line for line in output.splitlines() if line)
+    branches: list[LocalBranch] = []
+    for line in output.splitlines():
+        if not line:
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3:
+            raise BranchHygieneError(f"unexpected for-each-ref output line: {line!r}")
+        name, tip, upstream = parts
+        branches.append(LocalBranch(name=name, tip=tip, has_upstream=bool(upstream)))
+    return tuple(branches)
 
 
 def _is_ancestor_of_default(
     git_runner: GitRunner, branch: str, default_branch: str
 ) -> bool:
-    result = git_runner(
-        ["merge-base", "--is-ancestor", branch, f"origin/{default_branch}"]
+    # `git merge-base --is-ancestor` uses exit 1 for the legitimate
+    # "not an ancestor" result, but also exits nonzero (typically 128)
+    # for a real failure -- a missing/stale `origin/<default>` ref, an
+    # invalid branch name, or `git` itself misbehaving. Treating every
+    # nonzero exit as "not an ancestor" would silently fall through to
+    # the module's own delete-eligible classification path instead of
+    # raising, exactly what this module's docstring says never to do:
+    # fail loudly rather than guess.
+    # Fully qualified refs: a bare name is ambiguous with a same-named
+    # tag (or a local branch literally named "origin/<default>").
+    ref = f"refs/remotes/origin/{default_branch}"
+    branch_ref = f"refs/heads/{branch}"
+    try:
+        result = git_runner(["merge-base", "--is-ancestor", branch_ref, ref])
+    except FileNotFoundError as error:
+        raise BranchHygieneError(
+            f"git not found (checking ancestry of {branch}): {error}"
+        ) from error
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1:
+        return False
+    raise BranchHygieneError(
+        f"git merge-base --is-ancestor {branch_ref} {ref} failed: "
+        f"{result.stderr.strip()}"
     )
-    return result.returncode == 0
-
-
-def _has_upstream(git_runner: GitRunner, branch: str) -> bool:
-    result = git_runner(["rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}"])
-    return result.returncode == 0
-
-
-def _branch_tip(git_runner: GitRunner, branch: str) -> str:
-    return _run_git_or_raise(
-        git_runner, ["rev-parse", branch], context=f"resolving tip of {branch}"
-    ).strip()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -385,16 +440,15 @@ def survey_local_branches(
     prs_by_branch = _fetch_prs_by_branch(gh_runner)
 
     infos: list[BranchInfo] = []
-    for name in local_branches:
+    for branch in local_branches:
+        name = branch.name
         is_default = name == default_branch
         in_worktree = name in worktree_branches
-        tip = _branch_tip(git_runner, name)
         ancestor = (
             False
             if is_default
             else _is_ancestor_of_default(git_runner, name, default_branch)
         )
-        has_upstream = _has_upstream(git_runner, name)
         prs = prs_by_branch.get(name, [])
         infos.append(
             classify_branch(
@@ -402,12 +456,24 @@ def survey_local_branches(
                 is_default=is_default,
                 in_worktree=in_worktree,
                 is_ancestor_of_default=ancestor,
-                has_upstream=has_upstream,
-                tip=tip,
+                has_upstream=branch.has_upstream,
+                tip=branch.tip,
                 prs=prs,
             )
         )
     return sorted(infos, key=lambda info: (info.branch_class.value, info.name))
+
+
+def _escape_markdown_cell(text: str) -> str:
+    """Escape a value for safe placement inside a Markdown table cell.
+
+    A valid git ref name may contain ``|`` or `` ` `` -- neither is
+    forbidden by git's own ref-name rules -- and either can otherwise
+    break the table's own column structure or a code span's delimiters,
+    turning one malformed branch name into a corrupted report rather
+    than a faithful (if unusual-looking) row.
+    """
+    return text.replace("\\", "\\\\").replace("`", "\\`").replace("|", "\\|")
 
 
 def render_report_markdown(infos: typing.Sequence[BranchInfo]) -> str:
@@ -416,8 +482,10 @@ def render_report_markdown(infos: typing.Sequence[BranchInfo]) -> str:
     lines.append("|---|---|---|---|")
     for info in infos:
         eligible = info.delete_flag or "no"
-        row = f"| {info.branch_class.value} | `{info.name}` |"
-        row += f" {eligible} | {info.reason} |"
+        name = _escape_markdown_cell(info.name)
+        reason = _escape_markdown_cell(info.reason)
+        row = f"| {info.branch_class.value} | `{name}` |"
+        row += f" {eligible} | {reason} |"
         lines.append(row)
     lines.append("")
     return "\n".join(lines)

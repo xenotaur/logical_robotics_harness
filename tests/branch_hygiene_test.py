@@ -290,8 +290,168 @@ class RealGitDiscoveryTest(unittest.TestCase):
             root = _init_repo_with_origin(pathlib.Path(tmp))
             _make_branch(root, "second")
             git_runner = branch_hygiene.default_git_runner(str(root))
-            branches = set(branch_hygiene.list_local_branches(git_runner))
+            branches = {b.name for b in branch_hygiene.list_local_branches(git_runner)}
             self.assertEqual(branches, {"main", "second"})
+
+    def test_list_local_branches_not_confused_by_a_same_named_tag(self) -> None:
+        # `%(refname:short)` computes the shortest *unambiguous* form
+        # across every ref in the repo, not just the ones being
+        # iterated -- a tag named "release" makes a branch of the same
+        # name print as "heads/release" even though the query is
+        # already scoped to refs/heads. `%(refname:lstrip=2)` must not
+        # have this problem.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _init_repo_with_origin(pathlib.Path(tmp))
+            _make_branch(root, "release")
+            _run(["git", "tag", "release"], root)
+            git_runner = branch_hygiene.default_git_runner(str(root))
+            branches = {b.name for b in branch_hygiene.list_local_branches(git_runner)}
+            self.assertIn("release", branches)
+            self.assertNotIn("heads/release", branches)
+
+
+class AncestorCheckErrorHandlingTest(unittest.TestCase):
+    def test_real_ancestor_check_failure_raises_not_silently_false(self) -> None:
+        # A stale/missing origin/<default> ref (or any other real git
+        # failure) must not be silently treated as "not an ancestor" --
+        # that would let the survey fall through into a delete-eligible
+        # classification instead of the module's own documented
+        # fail-loudly contract.
+        def failing_runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(
+                args=args, returncode=128, stdout="", stderr="fatal: bad revision"
+            )
+
+        with self.assertRaises(branch_hygiene.BranchHygieneError):
+            branch_hygiene._is_ancestor_of_default(failing_runner, "feature", "main")
+
+    def test_exit_1_is_a_legitimate_not_ancestor_result(self) -> None:
+        def not_ancestor_runner(
+            args: list[str],
+        ) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(
+                args=args, returncode=1, stdout="", stderr=""
+            )
+
+        self.assertFalse(
+            branch_hygiene._is_ancestor_of_default(
+                not_ancestor_runner, "feature", "main"
+            )
+        )
+
+    def test_exit_0_is_a_legitimate_ancestor_result(self) -> None:
+        def ancestor_runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(
+                args=args, returncode=0, stdout="", stderr=""
+            )
+
+        self.assertTrue(
+            branch_hygiene._is_ancestor_of_default(ancestor_runner, "feature", "main")
+        )
+
+
+def _completed(
+    returncode: int = 0, stdout: str = "", stderr: str = ""
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(
+        args=[], returncode=returncode, stdout=stdout, stderr=stderr
+    )
+
+
+class ListLocalBranchesParsingTest(unittest.TestCase):
+    """Fake-runner coverage; no real repository or remote involved."""
+
+    def test_reports_tip_and_upstream_presence_per_branch(self) -> None:
+        calls: list[list[str]] = []
+
+        def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            calls.append(args)
+            return _completed(
+                stdout=("main\taaaa\trefs/remotes/origin/main\n" "local-only\tbbbb\t\n")
+            )
+
+        branches = branch_hygiene.list_local_branches(runner)
+        self.assertEqual(
+            branches,
+            (
+                branch_hygiene.LocalBranch("main", "aaaa", True),
+                branch_hygiene.LocalBranch("local-only", "bbbb", False),
+            ),
+        )
+        # One call supplies all three fields, scoped to local branches,
+        # and asks git for the upstream rather than probing it per branch.
+        self.assertEqual(len(calls), 1)
+        self.assertIn("refs/heads", calls[0])
+        self.assertTrue(any("%(upstream)" in arg for arg in calls[0]))
+        self.assertTrue(any("%(refname:lstrip=2)" in arg for arg in calls[0]))
+        self.assertFalse(any("%(refname:short)" in arg for arg in calls[0]))
+
+    def test_malformed_line_raises_instead_of_guessing(self) -> None:
+        def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            return _completed(stdout="only-two-fields\taaaa\n")
+
+        with self.assertRaises(branch_hygiene.BranchHygieneError):
+            branch_hygiene.list_local_branches(runner)
+
+    def test_git_failure_raises(self) -> None:
+        def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            return _completed(returncode=128, stderr="fatal: not a git repository")
+
+        with self.assertRaises(branch_hygiene.BranchHygieneError):
+            branch_hygiene.list_local_branches(runner)
+
+
+class AncestorCheckUsesQualifiedRefsTest(unittest.TestCase):
+    def test_refs_are_fully_qualified(self) -> None:
+        # A bare "release" is ambiguous when a tag has the same name, and
+        # a bare "origin/main" can name a local branch of that name.
+        seen: list[list[str]] = []
+
+        def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            seen.append(args)
+            return _completed(returncode=0)
+
+        self.assertTrue(
+            branch_hygiene._is_ancestor_of_default(runner, "release", "main")
+        )
+        self.assertEqual(
+            seen[0],
+            [
+                "merge-base",
+                "--is-ancestor",
+                "refs/heads/release",
+                "refs/remotes/origin/main",
+            ],
+        )
+
+
+class MarkdownEscapingTest(unittest.TestCase):
+    def test_pipe_in_branch_name_does_not_break_the_table(self) -> None:
+        info = branch_hygiene.BranchInfo(
+            name="weird|name",
+            branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
+            reason="ambiguous",
+            has_upstream=False,
+        )
+        report = branch_hygiene.render_report_markdown([info])
+        # Exactly one data row: 4 columns means 5 unescaped pipes
+        # (leading + 4 separators). A raw "|" from the branch name
+        # would add a spurious 6th, corrupting the column count.
+        data_row = [
+            line for line in report.splitlines() if line.startswith("| review_first")
+        ][0]
+        self.assertEqual(data_row.count("|") - data_row.count("\\|"), 5)
+        self.assertIn("weird\\|name", report)
+
+    def test_backtick_in_branch_name_does_not_break_the_code_span(self) -> None:
+        info = branch_hygiene.BranchInfo(
+            name="weird`name",
+            branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
+            reason="ambiguous",
+            has_upstream=False,
+        )
+        report = branch_hygiene.render_report_markdown([info])
+        self.assertIn("weird\\`name", report)
 
 
 class SurveyLocalBranchesEndToEndTest(unittest.TestCase):

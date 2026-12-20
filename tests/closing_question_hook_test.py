@@ -56,6 +56,10 @@ class FindOffersTest(unittest.TestCase):
         self.assertEqual(self.ids("Run `/lrh-implement WI-B-2`?"), ["WI-B-2"])
         self.assertEqual(self.ids("Run /lrh-execute `WI-C`?"), ["WI-C"])
 
+    def test_id_grammar_matches_work_item_validation(self):
+        self.assertEqual(self.ids("Run /lrh-execute WI-demo?"), ["WI-demo"])
+        self.assertEqual(self.ids("Run /lrh-execute WI-DEMO_TASK?"), ["WI-DEMO_TASK"])
+
     def test_plugin_forms(self):
         self.assertEqual(self.ids("Run /lrh:lrh-execute WI-A?"), ["WI-A"])
         offers = hook.find_offers({"ask": "Run /lrh:lrh-implement WI-B?"})
@@ -272,10 +276,22 @@ class EvaluateTest(unittest.TestCase):
         self.assertIn("WI-PARENT, whose file on origin/main could not be read", denial)
 
     def test_deny_unreadable_depends_on(self):
-        self.write("proposed", "WI-CHILD", _work_item("WI-CHILD", depends_on="WI-P"))
+        for value in ("WI-P", "null", ""):
+            with self.subTest(depends_on=value):
+                self.write(
+                    "proposed", "WI-CHILD", _work_item("WI-CHILD", depends_on=value)
+                )
+                self.publish()
+                denial = self.evaluate(_wrap_up("Run /lrh-execute WI-CHILD?"))
+                self.assertIn("`depends_on` on origin/main is not a list", denial)
+
+    def test_lowercase_and_underscore_ids_are_checked(self):
+        self.write(
+            "proposed", "WI-demo_task", _work_item("WI-demo_task", blocked="true")
+        )
         self.publish()
-        denial = self.evaluate(_wrap_up("Run /lrh-execute WI-CHILD?"))
-        self.assertIn("`depends_on` on origin/main is not a list", denial)
+        denial = self.evaluate(_wrap_up("Run /lrh-execute WI-demo_task?"))
+        self.assertIn("WI-demo_task is marked blocked", denial)
 
     def test_deny_fetch_failed(self):
         self.fetch_error = "git fetch origin main failed: could not resolve host"
@@ -407,6 +423,28 @@ class FetchCommandTest(unittest.TestCase):
 
         with self.assertRaisesRegex(hook.CheckError, "fatal: offline"):
             hook.fetch_origin_main(pathlib.Path("/repo"), git)
+
+
+class RunGitTest(unittest.TestCase):
+    def test_undecodable_output_does_not_raise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            _git(repo, "init", "-q")
+            blob = (
+                subprocess.run(
+                    ["git", "hash-object", "-w", "--stdin"],
+                    cwd=repo,
+                    input=b"\xff\xfe not utf-8\n",
+                    capture_output=True,
+                    check=True,
+                )
+                .stdout.decode()
+                .strip()
+            )
+            result = hook.run_git(["cat-file", "-p", blob], repo, 10)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("not utf-8", result.stdout)
+        self.assertIn("\ufffd", result.stdout)
 
 
 class GitEnvTest(unittest.TestCase):

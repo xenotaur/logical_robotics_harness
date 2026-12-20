@@ -48,9 +48,12 @@ GIT_TIMEOUT_SECONDS = 10
 # keeps a path such as ``docs/lrh-execute`` from counting as the command.
 _OFFER_RE = re.compile(
     r"(?<![\w/:.-])(?P<command>/(?:lrh:)?lrh-(?:execute|implement))"
-    r"[\s`]+(?P<id>WI-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?![A-Za-z0-9_-])"
+    r"[\s`]+(?P<id>WI-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)(?![A-Za-z0-9_-])"
 )
-_WORK_ITEM_PATH_RE = re.compile(r"^project/work_items/[a-z]+/(WI-[A-Za-z0-9-]+)\.md$")
+# The ID grammar is the one `lrh work-items validate` uses.
+_WORK_ITEM_PATH_RE = re.compile(
+    r"^project/work_items/[a-z]+/(WI-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)\.md$"
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -133,6 +136,10 @@ def run_git(args: list[str], cwd: Path, timeout: int) -> subprocess.CompletedPro
             check=False,
             capture_output=True,
             text=True,
+            # Undecodable git output must not crash the hook (a crash lets the
+            # call through); replace bad bytes instead.
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             env=_git_env(),
         )
@@ -251,9 +258,9 @@ def _blocked_finding(work_item_id: str, frontmatter: dict) -> str | None:
 def _dependency_finding(
     work_item_id: str, frontmatter: dict, snapshot: _Snapshot
 ) -> str | None:
-    depends_on = frontmatter.get("depends_on")
-    if depends_on is None:
+    if "depends_on" not in frontmatter:
         return None
+    depends_on = frontmatter["depends_on"]
     if not isinstance(depends_on, list):
         return (
             f"{work_item_id}'s `depends_on` on origin/main is not a list, so its "

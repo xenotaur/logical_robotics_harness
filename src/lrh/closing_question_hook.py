@@ -106,18 +106,20 @@ def find_project_root(cwd: Path) -> Path | None:
 
     try:
         start = cwd.resolve()
-    except OSError:
+        for candidate in (start, *start.parents):
+            if (candidate / WORK_ITEMS_DIR).is_dir():
+                return candidate
+    except (OSError, ValueError):
         return None
-    for candidate in (start, *start.parents):
-        if (candidate / WORK_ITEMS_DIR).is_dir():
-            return candidate
     return None
 
 
 def _git_env() -> dict[str, str]:
     env = dict(os.environ)
+    # No credential prompts. The user's own ssh setup (GIT_SSH_COMMAND,
+    # GIT_SSH, core.sshCommand) is left alone; the fetch timeout bounds a
+    # passphrase prompt that cannot be answered.
     env["GIT_TERMINAL_PROMPT"] = "0"
-    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
     return env
 
 
@@ -211,7 +213,8 @@ class _Snapshot:
 
 
 def _quote(text: str) -> str:
-    return json.dumps(text, ensure_ascii=False)
+    """Wrap ``text`` in double quotes, keeping it exactly as written."""
+    return f'"{text}"'
 
 
 def _blocked_finding(work_item_id: str, frontmatter: dict) -> str | None:
@@ -230,12 +233,17 @@ def _blocked_finding(work_item_id: str, frontmatter: dict) -> str | None:
                 f"{work_item_id} is marked blocked on origin/main: "
                 f"{_quote(reason.strip())}"
             )
+        if reason is not None and not isinstance(reason, str):
+            return (
+                f"{work_item_id} is marked blocked on origin/main, and its "
+                f"blocked_reason is not text, so it could not be quoted"
+            )
         return (
             f"{work_item_id} is marked blocked on origin/main, and no "
             f"blocked_reason is recorded"
         )
     return (
-        f"{work_item_id}'s `blocked` value on origin/main ({_quote(repr(blocked))}) "
+        f"{work_item_id}'s `blocked` value on origin/main ({blocked!r}) "
         f"is not a bare YAML boolean, so whether it is blocked could not be read"
     )
 
@@ -255,7 +263,7 @@ def _dependency_finding(
         if not isinstance(entry, str) or not entry.strip():
             return (
                 f"{work_item_id}'s `depends_on` on origin/main has an entry "
-                f"({_quote(repr(entry))}) that is not a work item ID"
+                f"({entry!r}) that is not a work item ID"
             )
         dependency = entry.strip()
         paths = snapshot.paths(dependency)

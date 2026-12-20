@@ -151,12 +151,41 @@ class EvaluateTest(unittest.TestCase):
             "After that (not actionable yet): /lrh-execute WI-BLOCKED", denial
         )
         self.assertIn("never in `ask` or a button label", denial)
+        self.assertIn("Ask the user about what WI-BLOCKED is waiting on", denial)
 
-    def test_deny_blocked_without_reason(self):
-        self.write("proposed", "WI-BLOCKED", _work_item("WI-BLOCKED", blocked="true"))
+    def test_blocked_reason_with_quotes_is_kept_as_written(self):
+        self.write(
+            "proposed",
+            "WI-BLOCKED",
+            _work_item(
+                "WI-BLOCKED", blocked="true", blocked_reason="'Decide \"X\" first'"
+            ),
+        )
         self.publish()
         denial = self.evaluate(_wrap_up("Run /lrh-execute WI-BLOCKED?"))
-        self.assertIn("no blocked_reason is recorded", denial)
+        self.assertIn('"Decide "X" first"', denial)
+
+    def test_deny_blocked_without_reason(self):
+        for reason in ("null", '""', "'   '"):
+            with self.subTest(blocked_reason=reason):
+                self.write(
+                    "proposed",
+                    "WI-BLOCKED",
+                    _work_item("WI-BLOCKED", blocked="true", blocked_reason=reason),
+                )
+                self.publish()
+                denial = self.evaluate(_wrap_up("Run /lrh-execute WI-BLOCKED?"))
+                self.assertIn("no blocked_reason is recorded", denial)
+
+    def test_deny_blocked_with_non_text_reason(self):
+        self.write(
+            "proposed",
+            "WI-BLOCKED",
+            _work_item("WI-BLOCKED", blocked="true", blocked_reason="[a, b]"),
+        )
+        self.publish()
+        denial = self.evaluate(_wrap_up("Run /lrh-execute WI-BLOCKED?"))
+        self.assertIn("blocked_reason is not text", denial)
 
     def test_deny_unreadable_blocked(self):
         for value in ('"false"', "null", "false pending review", None):
@@ -233,6 +262,15 @@ class EvaluateTest(unittest.TestCase):
         self.publish()
         self.assertIsNone(self.evaluate(_wrap_up("Run /lrh-execute WI-CHILD?")))
 
+    def test_deny_dependency_with_unreadable_file(self):
+        self.write(
+            "proposed", "WI-CHILD", _work_item("WI-CHILD", depends_on="[WI-PARENT]")
+        )
+        self.write("resolved", "WI-PARENT", "no frontmatter\n")
+        self.publish()
+        denial = self.evaluate(_wrap_up("Run /lrh-execute WI-CHILD?"))
+        self.assertIn("WI-PARENT, whose file on origin/main could not be read", denial)
+
     def test_deny_unreadable_depends_on(self):
         self.write("proposed", "WI-CHILD", _work_item("WI-CHILD", depends_on="WI-P"))
         self.publish()
@@ -278,6 +316,29 @@ class EvaluateTest(unittest.TestCase):
             self.evaluate(_wrap_up("Run /lrh-execute WI-ABSENT?"), outside)
         )
         self.assertEqual(self.fetches, [])
+
+    def test_cwd_with_null_byte_makes_no_decision(self):
+        payload = _wrap_up("Run /lrh-execute WI-ABSENT?", cwd="bad\x00path")
+        self.assertIsNone(hook.evaluate(payload, fetch=self.fetch))
+
+    def test_nested_project_reads_its_own_subdirectory(self):
+        nested = self.repo / "sub"
+        path = nested / "project" / "work_items" / "proposed" / "WI-NESTED.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(_work_item("WI-NESTED", blocked="true", blocked_reason='"N"'))
+        ready = nested / "project" / "work_items" / "proposed" / "WI-NREADY.md"
+        ready.write_text(_work_item("WI-NREADY"))
+        self.publish()
+        denial = self.evaluate(_wrap_up("Run /lrh-execute WI-NESTED?"), nested)
+        self.assertIn('marked blocked on origin/main: "N"', denial)
+        self.assertIsNone(
+            self.evaluate(_wrap_up("Run /lrh-execute WI-NREADY?"), nested)
+        )
+        # The repository root's own items are not the nested project's.
+        self.assertIn(
+            "WI-READY is not on origin/main",
+            self.evaluate(_wrap_up("Run /lrh-execute WI-READY?"), nested),
+        )
 
     def test_subdirectory_cwd_finds_project(self):
         sub = self.repo / "project" / "work_items"
@@ -346,6 +407,14 @@ class FetchCommandTest(unittest.TestCase):
 
         with self.assertRaisesRegex(hook.CheckError, "fatal: offline"):
             hook.fetch_origin_main(pathlib.Path("/repo"), git)
+
+
+class GitEnvTest(unittest.TestCase):
+    def test_leaves_user_ssh_setup_alone(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            env = hook._git_env()
+        self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+        self.assertNotIn("GIT_SSH_COMMAND", env)
 
 
 class RunTest(unittest.TestCase):

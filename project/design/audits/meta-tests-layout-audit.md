@@ -62,8 +62,10 @@ through the CLI.
 | `where_test.py` | 9 | 9 | CLI-dispatch test for `lrh meta where` |
 | `cli_flow_integration_test.py` | 1 | 1 | Integration test across `init`, `list` and `register` |
 
-Three files are plain module mirrors, one is a pure CLI-dispatch file and one
-is an integration test whose name already says so. Seven files are named for a `lrh meta` subcommand
+Three files are named for a source module. Two of them,
+`local_state_model_test.py` and `profiles_test.py`, are library-only mirrors;
+`workspace_test.py` also holds three CLI tests, so it is one of the six mixed
+files. One file is an integration test whose name already says so. Seven files are named for a `lrh meta` subcommand
 (`where_test.py` among them). Five of those pair a library class with a CLI
 class; `config_test.py` has no CLI class.
 
@@ -95,8 +97,9 @@ holds 11.
   directly, and its one CLI test covers `lrh meta set` only.
 - **`lrh meta set` is covered thinly.** Its one CLI test,
   `test_set_rejects_unknown_args`, checks that an unknown flag is rejected. The
-  parser fails before the `set` handler runs, so no test dispatches a
-  successful `lrh meta set`.
+  test does reach the `set` dispatch branch, which rejects the flag as its
+  first step (`src/lrh/cli/main.py:2604-2606`). The update itself never runs,
+  so no test dispatches a successful `lrh meta set`.
 
 ## Assessment
 
@@ -125,7 +128,9 @@ moving CLI-dispatch tests to `tests/cli_tests/main_tests/meta_tests/`.
 
 - **It is not a relocation.** Only `where_test.py` and
   `cli_flow_integration_test.py` could move whole. Five files would have to be
-  cut in two at the class level, and `workspace_test.py` would lose one class.
+  cut in two, and `workspace_test.py` would lose one class. The cut is not
+  always at a class boundary: `TestMetaRegisterCli` holds two library-only
+  tests, so `register_test.py` would need splitting method by method.
   The work item's risk note calls the follow-on "a low-risk pure relocation";
   that no longer holds.
 - **It would duplicate setup.** The library and CLI classes in each file share
@@ -159,9 +164,10 @@ Neither is written to disk by this audit; each needs confirming first.
 2. **Document the `meta_tests/` grouping in `STYLE.md` § Test Tree Layout.**
    Suggested title: "Document the per-subcommand grouping of
    tests/meta_tests/ in STYLE.md". Scope: one short paragraph saying that
-   `tests/meta_tests/` groups tests by `lrh meta` subcommand, each file
-   pairing a library class with a CLI class, and that new `lrh meta`
-   subcommands follow the same pattern. This audit may not edit `STYLE.md`.
+   `tests/meta_tests/` groups tests by `lrh meta` subcommand alongside its
+   module mirrors, that a subcommand's file usually pairs a library class
+   with a CLI class but need not (`where_test.py` is CLI-only), and that new
+   `lrh meta` subcommands follow the same grouping. This audit may not edit `STYLE.md`.
 
 ## Notes
 

@@ -4,7 +4,7 @@ type: design_proposal
 title: "LRH Session Steward — Scoped Triage, Closing, and Digest of Claude Code Desktop Sessions"
 status: proposed
 created_on: 2026-12-03
-updated_on: 2026-12-04
+updated_on: 2026-12-19
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -22,11 +22,12 @@ related_design:
 
 ## Summary
 
-This proposal adds a **session steward**: a Claude Code desktop session that,
-within a scoped *run*, triages the maintainer's other Claude Code sessions,
-closes finished ones (verify, harvest loose ends, export, archive with the
-maintainer's yes), gathers sessions waiting on the maintainer into a digest of
-ready-to-type replies, and starts sessions for queued tasks. It is delivered as
+This proposal adds a **session steward**: a Claude Code desktop session that
+triages the maintainer's other Claude Code sessions, gathers the ones waiting
+on the maintainer into a digest of ready-to-type replies, closes finished ones
+(verify, harvest loose ends, export, archive with the maintainer's yes), and
+starts sessions for queued tasks. Looking needs no *run*; closing happens
+within a scoped one (Decision 5). It is delivered as
 a `/lrh-steward-*` skill family over a thin, deterministic `lrh steward` CLI,
 plus a reusable report-only `/lrh-session-triage` skill.
 
@@ -120,12 +121,16 @@ built-in `/steward` is a known near-neighbour.
 Version 1:
 - `/lrh-steward-start` — open a run with a scope (calls `lrh steward init` lazily).
 - `/lrh-steward-resume` — take over a run from its handoff.
-- `/lrh-steward-triage` — sweep a run's scope, build a batch table per project
-  (work found first, closes second), and archive approved rows behind an
-  in-skill gate. Closing is part of triage.
-- `/lrh-steward-digest` — the needs-you digest: moot, simple yes, real decision,
-  each with a ready-to-type reply. Named "digest", not "respond": the steward
-  never relays approvals.
+- `/lrh-steward-triage` — the survey, read-only: judge the open sessions without
+  waking them, then show a threads × lifecycle table and the archive
+  candidates. It never archives.
+- `/lrh-steward-digest` — the full report, read-only by default: the survey
+  table, where things stand (what to read first, then one-click replies, then
+  more involved work), and the archive candidates. Named "digest", not
+  "respond": the steward never relays approvals.
+- `/lrh-steward-archive` — archive finished sessions: wake, plan, validate,
+  ask, act (Decision 11). Only the maintainer can start it
+  (`disable-model-invocation: true`).
 - `/lrh-session-triage <session>` — judge one session, report-only (verdict,
   evidence, hard stops and review flags, loose ends, what archiving touches,
   recommendation). Before recommending a close it wakes the session (Decision 7).
@@ -134,6 +139,16 @@ Version 1:
 Later: a `/lrh-steward` delegating dispatcher and `/lrh-steward-queue`. There is
 no init skill; init is mechanical and fewer skills mean fewer near-duplicate
 descriptions competing for auto-invocation.
+
+*Amended 2026-12-19:* triage used to archive approved rows itself ("closing is
+part of triage"). It is now read-only, and closing has its own skill, so that a
+survey Claude may start on its own can never archive. Options for the combined
+report: the digest's default; the dispatcher, brought forward; a new
+`/lrh-steward-status`. **Chosen: the digest's default**, since the digest needs
+the survey's judgments anyway. `/lrh-steward-status` would be confused with
+`lrh steward status`, which reports runs. The dispatcher can be added later as a
+manual-only alias, whose description takes up none of Claude's context
+(<https://code.claude.com/docs/en/skills>, "Control who invokes a skill").
 
 ### Decision 4: Authority and gates
 
@@ -159,6 +174,38 @@ again with the difference (`PROP-LRH-GATE-POLICY` Decision 3). An overwrite
 (`--force`) always needs its own explicit confirmation, as
 `/lrh-export-claude` requires.
 
+*Amended 2026-12-19 — messages that ask a session to ask.* The pilot added
+three messages. Each asks a session to put a question to the maintainer; none
+carries an answer:
+
+- **Re-ask:** show your pending text question again as a question box.
+- **Re-offer:** offer your next item as a question box that names
+  `/lrh-execute <id>` or `/lrh-land <PR>`, after checking that nothing it needs
+  is still open.
+- **Raise an issue:** the step you are about to take duplicates other work,
+  should wait, or has a problem; check these facts, then ask the maintainer how
+  to proceed.
+
+Options: one yes per report; standing permission; permission given by a typed
+flag. **Chosen: the typed flag.** By default the digest sends nothing and lists
+the messages it would send. When the maintainer types
+`/lrh-steward-digest --ask`, it sends the re-asks and re-offers without a second
+gate, because their wording is fixed apart from the topic or item. It always
+shows the text of a raised issue and waits for a yes, with or without `--ask`,
+because the steward writes those facts. A digest that Claude started never
+sends, whatever its arguments.
+
+Every message uses a fixed template from the skill's reference file. Its fixed
+opening line lets a later scan see that the session was already asked. The
+steward never writes the question box, suggests an answer or relays one. It
+skips sessions that are working, were interrupted by the maintainer, were
+already asked, are about to be archived (a message counts as activity), or hold
+a real decision; only a raised issue may go to a session holding a real
+decision. It also skips a session that another active run owns, or whose
+ownership is in conflict (Decision 5). The nudge planned in
+`WI-LRH-STEWARD-GATE-NUDGES` should use this message step rather than add a
+second one; that work item sets its gate and its own skip rules.
+
 ### Decision 5: Runs, overlap and leases
 
 A run is a record naming the steward session, its scope (repositories or
@@ -174,6 +221,25 @@ stale after about 24 hours), following the lease pattern used for leader
 election (e.g. Kubernetes `Lease`). Without a lease, staleness depends on the
 model remembering to update a file.
 
+*Amended 2026-12-19 — runs are for acting, not for looking.* Triage and digest
+need no run or lease: they write snapshots with `run_id: null`, and create the
+store with `lrh steward init` if it is missing. They take an optional
+`--scope`, which filters what is shown (`PROP-LRH-WORK-DASHBOARD` Decision 5);
+the default is every session on the machine. A run is needed to write a
+run-tagged inbox or close-log row, and so to archive, or to hold a scope over
+time. `/lrh-steward-start` and `/lrh-steward-resume` therefore serve long-lived
+stewardship and handover, and no other skill waits for them.
+
+Options for an archive batch: require an open run, or open one per batch.
+**Chosen: use this session's own open run for the rows it owns, and a
+short-lived run for the rest**, scoped to exactly those sessions. Ownership is
+checked first, with `lrh steward status --session --folder --repository` (all
+three, because a folder or repository run matches only when that value is
+given). A session that another active run owns, or whose ownership is in
+conflict, is skipped and named; a new session-scoped run would otherwise outrank
+the run that owns it. The short-lived run is closed with
+`lrh steward handover`, the batch result being its handoff text.
+
 ### Decision 6: Store
 
 Options: keep the pilot's `<archive-root>/claude/triage/`; a new
@@ -184,8 +250,9 @@ Options: keep the pilot's `<archive-root>/claude/triage/`; a new
 `lrh steward init` is idempotent and adopts existing files without overwriting.
 Layout: `runs/<run-id>.md` (Markdown + YAML frontmatter, CLI-owned fields,
 handoff in the body), shared `inbox.md` and append-only `session-close-log.md`
-with rows tagged by run id, `snapshots/`, `digests/`, `rescued/`; exports stay
-in `claude/exports/`. The meta workspace is the later home, once its MVP scope
+with rows tagged by run id, `snapshots/`, `digests/`, `rescued/`, and `plans/`
+for archive plans (Decision 11, added 2026-12-19); exports stay in
+`claude/exports/`. The meta workspace is the later home, once its MVP scope
 (which excludes agent orchestration) is widened.
 
 ### Decision 7: Judging sessions — triage without waking; wake before every archive proposal
@@ -242,6 +309,14 @@ private prototype of the hard stops exists in the steward's store. Per-candidate
 triage runs in subagents where they can use the CLI and `list_events`, keeping
 the steward's context small.
 
+*Amended 2026-12-19 — where the wake happens.* Only `/lrh-steward-archive` wakes
+sessions in bulk. Waking counts as activity, so a session woken in a survey and
+then not archived would fail the recent-activity stop for the next two days.
+Triage and digest list **archive candidates, not yet woken**, and say so: a
+candidate is not an archive proposal, so the rule above is unchanged. Both judge
+sessions as `/lrh-session-triage --no-wake` does. To check one session fully,
+`/lrh-session-triage` still wakes it.
+
 ### Decision 8: Handover
 
 **Chosen:** hand over when context grows large or at the end of a working day.
@@ -274,6 +349,47 @@ authority, so the steward can later become `ASST-SESSION-STEWARD`.
   work found; in steady state, one round-trip and about 10 minutes.
 - A fresh steward takes over from the files alone, with one command.
 
+### Decision 11: Archiving is its own step — plan, validate, ask, act
+
+*Added 2026-12-19.* Options: an archive gate inside triage; a separate skill.
+**Chosen: a separate skill, `/lrh-steward-archive`.** Archiving is a batch
+operation with side effects, which is where Anthropic's skill guidance
+recommends writing a plan file and checking it with a script before acting
+(<https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices>,
+"Create verifiable intermediate outputs").
+
+1. **Choose.** Take the candidates from the latest snapshot, or the sessions the
+   maintainer names. Skip any with a hard stop the maintainer has not lifted,
+   and any that another active run owns or whose ownership is in conflict.
+2. **Wake.** Run `/lrh-session-triage` on each, in subagents, naming any hard
+   stop the maintainer lifted for that session. Triage treats any hard stop as
+   final today, so it needs an input for lifted stops; it never lifts one
+   itself. Only sessions it finds `ready_to_archive` continue. A session that
+   can't be woken follows Decision 7's fallback and is marked "not woken".
+3. **Plan.** Write `plans/<UTC-timestamp>-archive.json`. Each row holds the
+   session id and title, the verdict and its evidence, the hard stops from the
+   scan taken before the wake (with any the maintainer lifted), the stops triage
+   says the wake caused, when the wake report ended, PR states (and heads, where
+   evidence gives one), scratchpad files to rescue, the export destination and
+   whether a file is already there, and what archiving touches.
+4. **Validate.** `lrh steward archive-plan validate` compares the plan with
+   fresh session, evidence and scan data and reports each difference by row. It
+   rejects a row with activity after the wake report ended, a hard stop the plan
+   doesn't list, a changed PR state or head, an export destination that changed
+   or became occupied since the plan, or a missing session. The wake itself adds
+   `recent_activity`, and its report can trip the question check, so the stops
+   the plan lists as wake-caused are not differences. A report that really asks
+   something never gets this far: triage does not call it ready.
+5. **Ask.** Show the table, including each session's last lines, which are
+   quoted in chat and not stored in the plan. The maintainer approves the batch
+   or strikes rows. A row whose export would overwrite a file gets its own
+   question (Decision 4).
+6. **Act.** For each approved row: validate it again, rescue its files, export
+   it, archive it, and append its close-log row. A row that fails validation is
+   skipped and reported.
+7. **Verify.** Check that each session is archived and logged, then close the
+   run if this batch opened it.
+
 ## Non-Goals
 
 - Does not cover Codex or Antigravity sessions.
@@ -302,9 +418,13 @@ ready. Proposed order, each step useful on its own:
    session tools).
 5. `/lrh-steward-start` and `/lrh-steward-resume`; the first real handover is
    their pilot.
-6. `/lrh-steward-triage`.
+6. `/lrh-steward-triage`, then `lrh steward archive-plan validate` and
+   `/lrh-steward-archive` (steps 6a and 6b in the workstream).
 7. `/lrh-steward-digest`.
 8. Documentation.
+
+*Amended 2026-12-19:* steps 6 and 7 no longer wait for step 5 (Decision 5). Both
+render their reports with the dashboard track's D7 and D8.
 
 Skills are installed at user scope so a steward can start in any folder, and
 each checks that a current `lrh steward` is available before acting.

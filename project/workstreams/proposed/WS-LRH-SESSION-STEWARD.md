@@ -8,7 +8,7 @@ origin: design_review
 owner: anthony
 contributors:
   - anthony
-summary: "Build the session steward: /lrh-steward-* skills over a thin lrh steward CLI, plus a reusable /lrh-session-triage, so one Claude Code desktop session can triage, close and digest the maintainer's other sessions within a scoped run."
+summary: "Build the session steward: /lrh-steward-* skills over a thin lrh steward CLI, plus a reusable /lrh-session-triage, so one Claude Code desktop session can triage, close and digest the maintainer's other sessions."
 rationale: "A day of hand-piloting the role (2026-12-03, 17 sessions closed out of about 98 open) showed the procedure works but is laborious and error-prone by hand; PROP-LRH-SESSION-STEWARD records the resulting design."
 related_focus:
   - FOCUS-EXECUTION-FRAMEWORK-PLANNING
@@ -34,7 +34,7 @@ work_items:
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"
   - "lrh steward scan has been validated privately against the nine known cases in PROP-LRH-SESSION-STEWARD Decision 7 (three unapproved actions, three misjudged live sessions, three missed question phrasings) before any skill relies on it for triage"
-  - "/lrh-session-triage, /lrh-steward-start, /lrh-steward-resume, /lrh-steward-triage and /lrh-steward-digest are installed at user scope, each checks that a current lrh steward is available before acting, and all are listed in the CLAUDE.md skills index"
+  - "/lrh-session-triage, /lrh-steward-start, /lrh-steward-resume, /lrh-steward-triage, /lrh-steward-archive and /lrh-steward-digest are installed at user scope, each checks that a current lrh steward is available before acting, and all are listed in the CLAUDE.md skills index"
   - "At least one real batch close and one real handover between steward sessions have been run with the skills; every archived session was woken and its /lrh-work-remains report verified first (or the fallback noted in the close log), its scratchpad deliverables were rescued before the close, and no archive, gate reply or filing was made without the maintainer's yes"
   - "Documentation describes how to start, resume and run a steward, and every work item in this workstream is resolved"
 ---
@@ -44,11 +44,11 @@ exit_criteria:
 ## Purpose
 
 This workstream delivers the session steward designed in
-`PROP-LRH-SESSION-STEWARD`: a Claude Code desktop session that, within a scoped
-run, triages the maintainer's other Claude Code sessions, closes finished ones
-with the maintainer's approval, gathers sessions waiting on the maintainer into
-a digest of ready-to-type replies, and starts sessions for queued tasks. It
-groups the CLI and skill work into small steps that are each useful on their
+`PROP-LRH-SESSION-STEWARD`: a Claude Code desktop session that triages the
+maintainer's other Claude Code sessions, gathers the ones waiting on the
+maintainer into a digest of ready-to-type replies, closes finished ones with the
+maintainer's approval within a scoped run, and starts sessions for queued tasks.
+It groups the CLI and skill work into small steps that are each useful on their
 own, so the hand-run pilot procedure can be replaced piece by piece.
 
 ## Scope
@@ -56,8 +56,9 @@ own, so the hand-run pilot procedure can be replaced piece by piece.
 - Build the `lrh steward` CLI: store and run records, leases, scope
   resolution, inbox and close-log helpers, evidence gathering and the
   transcript scan (hard stops and review flags).
-- Build the `/lrh-steward-start`, `/lrh-steward-resume`, `/lrh-steward-triage`
-  and `/lrh-steward-digest` skills and the reusable `/lrh-session-triage`.
+- Build the `/lrh-steward-start`, `/lrh-steward-resume`, `/lrh-steward-triage`,
+  `/lrh-steward-archive` and `/lrh-steward-digest` skills and the reusable
+  `/lrh-session-triage`.
 - Build the work dashboard track from `PROP-LRH-WORK-DASHBOARD`: the steward
   snapshot schema, the thread map and its resolution, and the snapshot build
   and render commands.
@@ -90,7 +91,9 @@ own, so the hand-run pilot procedure can be replaced piece by piece.
 
 ## Work Items
 
-Work items are filed one at a time as each becomes ready, in this order:
+Work items are filed one at a time as each becomes ready, in this order. Since
+the 2026-12-19 amendment, steps 6 and 7 do not wait for step 5: surveys and
+reports need no run, and an archive batch can open its own.
 
 1. **Store and run commands:** `lrh steward init` (idempotent; adopts the
    existing `claude/triage/` store), `start`, `status`, `handover`,
@@ -110,13 +113,25 @@ Work items are filed one at a time as each becomes ready, in this order:
    checking whether subagents can use the app's session tools.
 5. **`/lrh-steward-start` and `/lrh-steward-resume`:** open and take over runs;
    the first real handover is their pilot.
-6. **`/lrh-steward-triage`:** the scoped sweep without waking, then waking
-   each archive candidate for a verified `/lrh-work-remains` report, a batch
-   table per project quoting each session's last lines, rescue of each
-   session's scratchpad deliverables before its close, and gated archiving.
-7. **`/lrh-steward-digest`:** the needs-you digest with ready-to-type replies.
-   It also writes the steward snapshot and, behind a gate, renders and
-   publishes the work dashboard (`PROP-LRH-WORK-DASHBOARD`).
+6. **`/lrh-steward-triage`:** the read-only survey, without waking: a threads ×
+   lifecycle table and the archive candidates. After D7 and D8. Two more steps
+   complete closing (proposal Decision 11):
+   - **6a. Archive plan check:** `lrh steward archive-plan validate`, the plan
+     format, and `plans/` in the store that `lrh steward init` creates. After
+     steps 2 and 3.
+   - **6b. `/lrh-steward-archive`:** wakes each candidate for a verified
+     `/lrh-work-remains` report, writes and validates the plan, shows a batch
+     table quoting each session's last lines, and archives approved rows after
+     rescuing their scratchpad deliverables. Started only by the maintainer.
+     Also changes `/lrh-session-triage`: it accepts hard stops the maintainer
+     has lifted, and names this skill, not `/lrh-steward-triage`, for archiving.
+     After 6 and 6a.
+7. **`/lrh-steward-digest`:** the full report: the survey table, where things
+   stand with ready-to-type replies, and the archive candidates. With a typed
+   `--ask` it sends the re-ask and re-offer messages (proposal Decision 4),
+   which needs `lrh steward scan` to recognise sessions already asked. It
+   also writes the steward snapshot and, behind a gate, renders and publishes
+   the work dashboard (`PROP-LRH-WORK-DASHBOARD`). After step 6.
 8. **Documentation:** how-to and reference for the steward skills and CLI.
 
 Each steward skill checks that a current `lrh steward` is available before
@@ -143,9 +158,14 @@ step numbers that other work items cite stay stable.
 - **D6 Dashboard refresh spike** (`WI-LRH-STEWARD-DASHBOARD-REFRESH`): the
   `PROP-LRH-WORK-DASHBOARD` Decision 8 spike for a refresh button. After D2
   and D4.
+- **D7 Markdown report:** view code shared by the report and the page,
+  `lrh steward snapshot render --format markdown` with `--sections` and
+  `--scope`, one order for both, and the snapshot fields it needs
+  (`steward_issues` and `ask.surface`). After D5.
+- **D8 Carried judgments:** `snapshot build --carry-from`. After D7.
 
-D2 and D4 land before step 7, whose digest writes the snapshot and publishes
-the dashboard.
+D2, D4, D7 and D8 land before steps 6 and 7, whose skills write the snapshot and
+render the report.
 
 Later, outside this workstream's exit criteria: a `/lrh-steward` dispatcher,
 `/lrh-steward-queue`, a scheduled read-only digest, moving the store to the
@@ -158,7 +178,7 @@ LRH meta workspace. (The live-refresh spike moved into the track as D6.)
   idempotent against the existing `claude/triage/` store.
 - `lrh steward scan` has been validated privately against the nine known
   cases in the proposal's Decision 7 before any skill relies on it for triage.
-- The five version-1 skills are installed at user scope, each checks that a
+- The six version-1 skills are installed at user scope, each checks that a
   current `lrh steward` is available before acting, and all are listed in the
   `CLAUDE.md` skills index.
 - At least one real batch close and one real handover between steward sessions

@@ -2,10 +2,10 @@
 execution_id: 2026_12_17_18_59_33_CLOSEOUT_PRIVATE_WORKTREE
 prompt_id: PROMPT(WI-LRH-CLOSEOUT-PRIVATE-WORKTREE:CLOSEOUT_PRIVATE_WORKTREE)[2026-12-17T09:20:12+00:00]
 work_item: WI-LRH-CLOSEOUT-PRIVATE-WORKTREE
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/965
-commit:
+commit: 891786836de7fe6b2045bf4ee6501fb56c19f593
 created_at: 2026-12-17T18:59:33+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CLOSEOUT-PRIVATE-WORKTREE.md

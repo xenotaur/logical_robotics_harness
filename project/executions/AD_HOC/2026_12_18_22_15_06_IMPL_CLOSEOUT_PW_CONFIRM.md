@@ -2,10 +2,10 @@
 execution_id: 2026_12_18_22_15_06_IMPL_CLOSEOUT_PW_CONFIRM
 prompt_id: PROMPT(AD_HOC:IMPL_CLOSEOUT_PW_CONFIRM)[2026-12-18T22:14:45+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_17_18_59_33_CLOSEOUT_PRIVATE_WORKTREE
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/965
-commit:
+commit: 891786836de7fe6b2045bf4ee6501fb56c19f593
 created_at: 2026-12-18T22:15:06+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/965

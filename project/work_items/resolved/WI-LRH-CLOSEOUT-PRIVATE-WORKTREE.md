@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: completed
 blocked_reason: null
 blocked: false
 id: WI-LRH-CLOSEOUT-PRIVATE-WORKTREE
 title: Land closeout commits from a private worktree by SHA, direct to main unless the base requires a PR
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

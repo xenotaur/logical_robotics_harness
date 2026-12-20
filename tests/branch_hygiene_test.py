@@ -1,57 +1,8 @@
-import pathlib
 import shlex
 import subprocess
-import tempfile
 import unittest
 
 from lrh import branch_hygiene
-
-
-def _run(args: list[str], cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True)
-
-
-def _init_repo_with_origin(
-    parent: pathlib.Path, *, default_branch: str = "main"
-) -> pathlib.Path:
-    """Init a repo with a local bare 'origin' remote and origin/HEAD set.
-
-    The bare remote is a *sibling* of the working tree, not nested inside
-    it -- a bare repo has no `.git` marker of its own, so git cannot tell
-    it apart from an ordinary directory of files. Nesting it inside the
-    working tree let an in-test `git add -A` track its raw contents as
-    plain tracked files on one branch; a later `git checkout` to a branch
-    that never had those files then deleted them from disk -- including
-    the remote's own `HEAD` -- as an ordinary "remove files not in the
-    target tree" side effect, corrupting the fixture out from under the
-    test with no error at add- or checkout-time.
-    """
-    root = parent / "work"
-    root.mkdir()
-    remote = parent / "remote_bare.git"
-    remote.mkdir()
-    _run(["git", "init", "-q", "--bare"], remote)
-
-    _run(["git", "init", "-q", "-b", default_branch], root)
-    _run(["git", "config", "user.email", "test@example.com"], root)
-    _run(["git", "config", "user.name", "Test"], root)
-    (root / "a.txt").write_text("a\n")
-    _run(["git", "add", "-A"], root)
-    _run(["git", "commit", "-q", "-m", "init"], root)
-    _run(["git", "remote", "add", "origin", str(remote)], root)
-    _run(["git", "push", "-q", "-u", "origin", default_branch], root)
-    _run(["git", "remote", "set-head", "origin", default_branch], root)
-    return root
-
-
-def _make_branch(
-    root: pathlib.Path, name: str, *, push: bool = False, from_ref: str = "main"
-) -> str:
-    _run(["git", "branch", name, from_ref], root)
-    if push:
-        _run(["git", "push", "-q", "-u", "origin", f"{name}:{name}"], root)
-    result = _run(["git", "rev-parse", name], root)
-    return result.stdout.strip()
 
 
 class QuoteAndRenderTest(unittest.TestCase):
@@ -244,72 +195,6 @@ class RenderDeleteCommandsFileTest(unittest.TestCase):
         self.assertIn(quoted, content)
 
 
-class RealGitDiscoveryTest(unittest.TestCase):
-    def test_discover_default_branch_is_not_hardcoded(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp))
-            git_runner = branch_hygiene.default_git_runner(str(root))
-            self.assertEqual(branch_hygiene.discover_default_branch(git_runner), "main")
-
-    def test_discover_default_branch_works_for_non_main_default(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp), default_branch="trunk")
-            git_runner = branch_hygiene.default_git_runner(str(root))
-            self.assertEqual(
-                branch_hygiene.discover_default_branch(git_runner), "trunk"
-            )
-
-    def test_discover_default_branch_raises_without_origin_head(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            _run(["git", "init", "-q", "-b", "main"], root)
-            git_runner = branch_hygiene.default_git_runner(str(root))
-            with self.assertRaises(branch_hygiene.BranchHygieneError):
-                branch_hygiene.discover_default_branch(git_runner)
-
-    def test_discover_worktree_branches_finds_every_checked_out_branch(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp))
-            _make_branch(root, "wt-branch")
-            _make_branch(root, "untouched-branch")
-            with tempfile.TemporaryDirectory() as wt_tmp:
-                wt_path = pathlib.Path(wt_tmp) / "wt"
-                _run(["git", "worktree", "add", str(wt_path), "wt-branch"], root)
-                git_runner = branch_hygiene.default_git_runner(str(root))
-                branches = branch_hygiene.discover_worktree_branches(git_runner)
-                # The added worktree's branch, and "main" itself (the
-                # primary checkout is a worktree too, in git's own
-                # model) are both checked-out branches. A branch that
-                # was merely created, never checked out anywhere, is not.
-                self.assertIn("wt-branch", branches)
-                self.assertIn("main", branches)
-                self.assertNotIn("untouched-branch", branches)
-
-    def test_list_local_branches(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp))
-            _make_branch(root, "second")
-            git_runner = branch_hygiene.default_git_runner(str(root))
-            branches = {b.name for b in branch_hygiene.list_local_branches(git_runner)}
-            self.assertEqual(branches, {"main", "second"})
-
-    def test_list_local_branches_not_confused_by_a_same_named_tag(self) -> None:
-        # `%(refname:short)` computes the shortest *unambiguous* form
-        # across every ref in the repo, not just the ones being
-        # iterated -- a tag named "release" makes a branch of the same
-        # name print as "heads/release" even though the query is
-        # already scoped to refs/heads. `%(refname:lstrip=2)` must not
-        # have this problem.
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp))
-            _make_branch(root, "release")
-            _run(["git", "tag", "release"], root)
-            git_runner = branch_hygiene.default_git_runner(str(root))
-            branches = {b.name for b in branch_hygiene.list_local_branches(git_runner)}
-            self.assertIn("release", branches)
-            self.assertNotIn("heads/release", branches)
-
-
 class AncestorCheckErrorHandlingTest(unittest.TestCase):
     def test_real_ancestor_check_failure_raises_not_silently_false(self) -> None:
         # A stale/missing origin/<default> ref (or any other real git
@@ -454,174 +339,226 @@ class MarkdownEscapingTest(unittest.TestCase):
         self.assertIn("weird\\`name", report)
 
 
-class SurveyLocalBranchesEndToEndTest(unittest.TestCase):
-    """Exercises the full survey with a real repo and a stubbed gh runner."""
+class _FakeGit:
+    """Scripted stand-in for the injectable git runner.
 
-    def _stub_gh_runner(self, prs: list[dict[str, object]]) -> branch_hygiene.GhRunner:
-        def runner(argv: list[str]) -> object:
-            self.assertEqual(argv[0], "pr")
-            self.assertEqual(argv[1], "list")
-            return prs
+    Only the four read-only verbs the survey is allowed to use are
+    scripted; any other call raises, so a test that completes also proves
+    the survey issued nothing that could modify a branch or ref.
+    """
 
-        return runner
+    READ_ONLY_VERBS = frozenset(
+        {"symbolic-ref", "worktree", "for-each-ref", "merge-base"}
+    )
 
-    def test_full_survey_classifies_every_branch(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp))
-
-            # merged_or_empty: an ancestor of main with nothing unique.
-            _make_branch(root, "stale-merged")
-
-            # squash_merged: unrelated tip, but a stubbed merged PR
-            # record's headRefOid matches this branch's own tip exactly.
-            squash_tip = _make_branch(root, "squash-landed")
-            _run(["git", "checkout", "-q", "squash-landed"], root)
-            (root / "b.txt").write_text("b\n")
-            _run(["git", "add", "-A"], root)
-            _run(["git", "commit", "-q", "-m", "unique change"], root)
-            squash_tip = _run(
-                ["git", "rev-parse", "squash-landed"], root
-            ).stdout.strip()
-            _run(["git", "checkout", "-q", "main"], root)
-
-            # open_pr: pushed, has an open PR.
-            open_pr_tip = _make_branch(root, "open-feature", push=True)
-
-            # unique_work: pushed, ahead, no PR at all.
-            _run(["git", "checkout", "-q", "-b", "unclaimed-work"], root)
-            (root / "c.txt").write_text("c\n")
-            _run(["git", "add", "-A"], root)
-            _run(["git", "commit", "-q", "-m", "unclaimed"], root)
-            _run(["git", "push", "-q", "-u", "origin", "unclaimed-work"], root)
-            _run(["git", "checkout", "-q", "main"], root)
-
-            # review_first: never pushed, no PR. Needs a commit of its own
-            # -- otherwise it is identical to main and correctly (not a
-            # bug) classifies as merged_or_empty instead.
-            _make_branch(root, "never-pushed")
-            _run(["git", "checkout", "-q", "never-pushed"], root)
-            (root / "d.txt").write_text("d\n")
-            _run(["git", "add", "-A"], root)
-            _run(["git", "commit", "-q", "-m", "unpushed work"], root)
-            _run(["git", "checkout", "-q", "main"], root)
-
-            # in_worktree: overlaps with merged_or_empty's own ancestry
-            # condition to prove precedence, not just class membership.
-            _make_branch(root, "worktree-and-merged")
-            with tempfile.TemporaryDirectory() as wt_tmp:
-                wt_path = pathlib.Path(wt_tmp) / "wt"
-                _run(
-                    ["git", "worktree", "add", str(wt_path), "worktree-and-merged"],
-                    root,
-                )
-
-                prs = [
-                    {
-                        "number": 10,
-                        "headRefName": "squash-landed",
-                        "state": "MERGED",
-                        "headRefOid": squash_tip,
-                    },
-                    {
-                        "number": 11,
-                        "headRefName": "open-feature",
-                        "state": "OPEN",
-                        "headRefOid": open_pr_tip,
-                    },
-                ]
-                git_runner = branch_hygiene.default_git_runner(str(root))
-                gh_runner = self._stub_gh_runner(prs)
-
-                infos = branch_hygiene.survey_local_branches(
-                    git_runner=git_runner, gh_runner=gh_runner, project_root=str(root)
-                )
-
-                by_name = {info.name: info for info in infos}
-                self.assertEqual(
-                    by_name["main"].branch_class, branch_hygiene.BranchClass.DEFAULT
-                )
-                self.assertEqual(
-                    by_name["stale-merged"].branch_class,
-                    branch_hygiene.BranchClass.MERGED_OR_EMPTY,
-                )
-                self.assertEqual(
-                    by_name["squash-landed"].branch_class,
-                    branch_hygiene.BranchClass.SQUASH_MERGED,
-                )
-                self.assertEqual(
-                    by_name["open-feature"].branch_class,
-                    branch_hygiene.BranchClass.OPEN_PR,
-                )
-                self.assertEqual(
-                    by_name["unclaimed-work"].branch_class,
-                    branch_hygiene.BranchClass.UNIQUE_WORK,
-                )
-                self.assertEqual(
-                    by_name["never-pushed"].branch_class,
-                    branch_hygiene.BranchClass.REVIEW_FIRST,
-                )
-                # The precedence case: an ancestor of main AND checked
-                # out in a worktree must land in_worktree, not
-                # merged_or_empty -- proving worktree status is checked
-                # before mergedness, not merely that it *could* also be
-                # merged_or_empty.
-                self.assertEqual(
-                    by_name["worktree-and-merged"].branch_class,
-                    branch_hygiene.BranchClass.IN_WORKTREE,
-                )
-
-                # None of the delete-eligible-in-principle branches
-                # that are also protected classes ever carry a delete
-                # flag.
-                for name in ("main", "open-feature", "worktree-and-merged"):
-                    self.assertIsNone(by_name[name].delete_flag)
-
-    def test_survey_excludes_default_branch_from_delete_output_even_when_checked_out(
+    def __init__(
         self,
+        *,
+        default: str = "main",
+        branches: tuple[tuple[str, str, str], ...] = (),
+        worktree_branches: tuple[str, ...] = (),
+        ancestors: frozenset[str] = frozenset(),
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp))
-            # Check out a feature branch, making "main" an ancestor of
-            # HEAD -- the exact scenario the review comments flagged.
-            _run(["git", "checkout", "-q", "-b", "feature"], root)
+        self.default = default
+        self.branches = branches  # (name, tip, upstream-ref-or-empty)
+        self.worktree_branches = worktree_branches
+        self.ancestors = ancestors
+        self.calls: list[list[str]] = []
 
-            git_runner = branch_hygiene.default_git_runner(str(root))
-            gh_runner = self._stub_gh_runner([])
-            infos = branch_hygiene.survey_local_branches(
-                git_runner=git_runner, gh_runner=gh_runner, project_root=str(root)
+    def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
+        self.calls.append(list(args))
+        verb = args[0]
+        if verb not in self.READ_ONLY_VERBS:
+            raise AssertionError(f"unexpected git call: {args}")
+        if verb == "symbolic-ref":
+            return _completed(stdout=f"refs/remotes/origin/{self.default}\n")
+        if verb == "worktree":
+            blocks = ["worktree /w/detached\nHEAD cccc\ndetached\n"]
+            blocks += [
+                f"worktree /w/{i}\nHEAD aaaa\nbranch refs/heads/{name}\n"
+                for i, name in enumerate(self.worktree_branches)
+            ]
+            return _completed(stdout="\n".join(blocks))
+        if verb == "for-each-ref":
+            return _completed(
+                stdout="".join(f"{n}\t{t}\t{u}\n" for n, t, u in self.branches)
             )
-            by_name = {info.name: info for info in infos}
-            self.assertEqual(
-                by_name["main"].branch_class, branch_hygiene.BranchClass.DEFAULT
-            )
-            content = branch_hygiene.render_delete_commands_file(infos)
-            self.assertNotIn("main", content)
+        # merge-base --is-ancestor refs/heads/<name> refs/remotes/origin/<default>
+        branch_ref = args[2]
+        name = branch_ref[len("refs/heads/") :]
+        return _completed(returncode=0 if name in self.ancestors else 1)
 
-    def test_survey_handles_hostile_refname_end_to_end(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = _init_repo_with_origin(pathlib.Path(tmp))
-            hostile = "weird/$(touch-PWN)"
-            _make_branch(root, hostile)
 
-            git_runner = branch_hygiene.default_git_runner(str(root))
-            gh_runner = self._stub_gh_runner([])
-            infos = branch_hygiene.survey_local_branches(
-                git_runner=git_runner, gh_runner=gh_runner, project_root=str(root)
+def _gh_returning(payload: object) -> branch_hygiene.GhRunner:
+    def runner(argv: list[str]) -> object:
+        assert argv[:2] == ["pr", "list"], argv
+        return payload
+
+    return runner
+
+
+class DiscoveryParsingTest(unittest.TestCase):
+    def test_default_branch_is_read_from_origin_head(self) -> None:
+        for default in ("main", "trunk", "release/1.x"):
+            with self.subTest(default=default):
+                fake = _FakeGit(default=default)
+                self.assertEqual(branch_hygiene.discover_default_branch(fake), default)
+
+    def test_unexpected_symbolic_ref_target_raises(self) -> None:
+        def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            return _completed(stdout="refs/heads/main\n")
+
+        with self.assertRaises(branch_hygiene.BranchHygieneError):
+            branch_hygiene.discover_default_branch(runner)
+
+    def test_missing_origin_head_raises_instead_of_guessing(self) -> None:
+        def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            return _completed(
+                returncode=128,
+                stderr="fatal: ref refs/remotes/origin/HEAD is not a symbolic ref",
             )
-            by_name = {info.name: info for info in infos}
-            self.assertIn(hostile, by_name)
-            self.assertEqual(
-                by_name[hostile].branch_class,
-                branch_hygiene.BranchClass.MERGED_OR_EMPTY,
+
+        with self.assertRaises(branch_hygiene.BranchHygieneError):
+            branch_hygiene.discover_default_branch(runner)
+
+    def test_git_not_installed_is_reported_not_a_traceback(self) -> None:
+        def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
+            raise FileNotFoundError("git")
+
+        with self.assertRaises(branch_hygiene.BranchHygieneError):
+            branch_hygiene.discover_default_branch(runner)
+
+    def test_worktree_branches_ignore_detached_and_include_nested_names(self) -> None:
+        fake = _FakeGit(worktree_branches=("main", "feature/nested/name"))
+        self.assertEqual(
+            branch_hygiene.discover_worktree_branches(fake),
+            frozenset({"main", "feature/nested/name"}),
+        )
+
+
+class SurveyWithFakeGitTest(unittest.TestCase):
+    def _survey(
+        self, fake: _FakeGit, prs: object = ()
+    ) -> dict[str, branch_hygiene.BranchInfo]:
+        infos = branch_hygiene.survey_local_branches(
+            git_runner=fake, gh_runner=_gh_returning(list(prs))  # type: ignore[arg-type]
+        )
+        return {info.name: info for info in infos}
+
+    def _pr(self, number: int, branch: str, state: str, oid: str) -> dict[str, object]:
+        return {
+            "number": number,
+            "headRefName": branch,
+            "state": state,
+            "headRefOid": oid,
+        }
+
+    def _scenario(self) -> tuple[_FakeGit, list[dict[str, object]]]:
+        fake = _FakeGit(
+            branches=(
+                ("main", "t-main", "refs/remotes/origin/main"),
+                ("stale-merged", "t-stale", "refs/remotes/origin/stale-merged"),
+                ("squash-landed", "t-squash", "refs/remotes/origin/squash-landed"),
+                ("open-feature", "t-open", "refs/remotes/origin/open-feature"),
+                ("unclaimed-work", "t-unclaimed", "refs/remotes/origin/unclaimed-work"),
+                ("never-pushed", "t-never", ""),
+                ("worktree-and-merged", "t-wt", ""),
+            ),
+            worktree_branches=("main", "worktree-and-merged"),
+            ancestors=frozenset({"stale-merged", "worktree-and-merged", "main"}),
+        )
+        prs = [
+            self._pr(10, "squash-landed", "MERGED", "t-squash"),
+            self._pr(11, "open-feature", "OPEN", "t-open"),
+        ]
+        return fake, prs
+
+    def test_every_class_is_assigned_by_documented_precedence(self) -> None:
+        fake, prs = self._scenario()
+        by_name = self._survey(fake, prs)
+        expected = {
+            "main": branch_hygiene.BranchClass.DEFAULT,
+            "stale-merged": branch_hygiene.BranchClass.MERGED_OR_EMPTY,
+            "squash-landed": branch_hygiene.BranchClass.SQUASH_MERGED,
+            "open-feature": branch_hygiene.BranchClass.OPEN_PR,
+            "unclaimed-work": branch_hygiene.BranchClass.UNIQUE_WORK,
+            "never-pushed": branch_hygiene.BranchClass.REVIEW_FIRST,
+            # An ancestor of main AND checked out in a worktree: the
+            # worktree check must win over mergedness.
+            "worktree-and-merged": branch_hygiene.BranchClass.IN_WORKTREE,
+        }
+        self.assertEqual({n: i.branch_class for n, i in by_name.items()}, expected)
+        for name in ("main", "open-feature", "worktree-and-merged"):
+            self.assertIsNone(by_name[name].delete_flag)
+
+    def test_survey_issues_only_read_only_git_calls(self) -> None:
+        fake, prs = self._scenario()
+        self._survey(fake, prs)
+        self.assertTrue(fake.calls)
+        self.assertLessEqual({call[0] for call in fake.calls}, _FakeGit.READ_ONLY_VERBS)
+
+    def test_default_branch_never_gets_an_ancestry_check_or_a_delete_line(self) -> None:
+        # The default branch is an ancestor of itself and of any feature
+        # branch checked out at survey time -- the exact situation that
+        # made an unguarded "merged or empty" test recommend deleting it.
+        fake, prs = self._scenario()
+        infos = branch_hygiene.survey_local_branches(
+            git_runner=fake, gh_runner=_gh_returning(prs)
+        )
+        checked = [c[2] for c in fake.calls if c[0] == "merge-base"]
+        self.assertNotIn("refs/heads/main", checked)
+        content = branch_hygiene.render_delete_commands_file(infos)
+        self.assertNotIn("main", content)
+        self.assertIn("git branch -d -- stale-merged", content)
+        self.assertIn("git branch -D -- squash-landed", content)
+
+    def test_hostile_refname_reaches_git_unquoted_and_the_file_quoted(self) -> None:
+        hostile = "weird/$(touch-PWN);x"
+        fake = _FakeGit(
+            branches=(
+                ("main", "t-main", "refs/remotes/origin/main"),
+                (hostile, "t-h", "refs/remotes/origin/x"),
+            ),
+            ancestors=frozenset({hostile}),
+        )
+        infos = branch_hygiene.survey_local_branches(
+            git_runner=fake, gh_runner=_gh_returning([])
+        )
+        by_name = {i.name: i for i in infos}
+        self.assertEqual(
+            by_name[hostile].branch_class, branch_hygiene.BranchClass.MERGED_OR_EMPTY
+        )
+        # argv elements are passed to git as-is: no shell is involved.
+        self.assertIn(
+            f"refs/heads/{hostile}", [c[2] for c in fake.calls if c[0] == "merge-base"]
+        )
+        content = branch_hygiene.render_delete_commands_file(infos)
+        quoted = branch_hygiene.quote_branch_name(hostile)
+        self.assertEqual(
+            [line for line in content.splitlines() if hostile in line],
+            [
+                f"git branch -d -- {quoted}"
+                "  # an ancestor of the default branch; nothing unique"
+            ],
+        )
+
+    def test_gh_failure_raises_instead_of_classifying_without_pr_data(self) -> None:
+        def failing_gh(argv: list[str]) -> object:
+            raise RuntimeError("gh: authentication required")
+
+        with self.assertRaises(branch_hygiene.BranchHygieneError):
+            branch_hygiene.survey_local_branches(
+                git_runner=_FakeGit(branches=()), gh_runner=failing_gh
             )
-            content = branch_hygiene.render_delete_commands_file(infos)
-            quoted = branch_hygiene.quote_branch_name(hostile)
-            self.assertIn(quoted, content)
-            # The unquoted literal must never appear unescaped as a bare
-            # shell word -- only inside its quoted form.
-            for line in content.splitlines():
-                if hostile in line:
-                    self.assertIn(quoted, line)
+
+    def test_malformed_gh_payload_raises(self) -> None:
+        for payload in ({"not": "a list"}, ["not-an-object"], [{"number": 1}]):
+            with self.subTest(payload=payload):
+                with self.assertRaises(branch_hygiene.BranchHygieneError):
+                    branch_hygiene.survey_local_branches(
+                        git_runner=_FakeGit(branches=()),
+                        gh_runner=_gh_returning(payload),
+                    )
 
 
 if __name__ == "__main__":

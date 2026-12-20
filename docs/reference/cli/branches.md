@@ -50,3 +50,6 @@ Every branch name is shell-quoted with an explicit `--` option terminator before
 - Requires a configured `origin` remote with `origin/HEAD` set (`git remote set-head origin -a`, or as set automatically by `git clone`). Without it, the command reports an error rather than guessing a default branch name.
 - Requires the `gh` CLI to be authenticated against the repository, to look up open and merged pull requests by branch name.
 - Scoped to local branches only; it does not enumerate or clean up remote branches.
+- Fails loudly rather than guessing: if a `git` or `gh` call fails, or `git merge-base --is-ancestor` exits with anything other than "is an ancestor" (0) or "is not an ancestor" (1), the command prints the error to stderr and exits `1` without classifying anything.
+- Output streams: the report goes to stdout. With `--format json`, stdout is exactly one JSON document; the `Wrote reviewable delete commands to ...` confirmation and any error message go to stderr so the JSON stays parseable. In `md` format the confirmation goes to stdout after the report.
+- Branch names are read exactly as stored (`refs/heads/<name>`), so a branch that shares a name with a tag is not renamed or confused with it. In the Markdown report, `|`, backtick and backslash in a branch name are escaped so a valid but unusual ref name cannot break the table.

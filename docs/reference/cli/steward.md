@@ -451,7 +451,7 @@ publishing a private artifact is the steward digest's job.
 |---|---|
 | `PATH` | The snapshot JSON file. |
 | `--out PATH` | Output path. Default: `dashboard.html` next to the snapshot, so rendering `snapshots/latest.json` in the store writes `snapshots/dashboard.html` there. An existing page is replaced atomically, with the mode an ordinary write would give it. The snapshot itself is never overwritten, even through a symlink or a name differing only in case. |
-| `--format` | `artifact` (default) writes the page body for a claude.ai artifact publish, with no doctype wrapper. `standalone` wraps it in a complete HTML document to open directly from disk. Session titles are links only in `standalone`; `artifact` has a **Copy session ID** button beside each title, because the claude.ai artifact viewer refuses `claude://` links. |
+| `--format` | `artifact` (default) writes the page body for a claude.ai artifact publish, with no doctype wrapper. `standalone` wraps it in a complete HTML document to open directly from disk. Session titles are links only in `standalone`; `artifact` has a **Copy session link** button beside each title, because the claude.ai artifact viewer refuses `claude://` links. Paste the copied link into a browser's address bar, or pass it to `open` on macOS. |
 | `--check` | Validate only and print the verdict as `snapshot validate` does; write nothing. |
 
 | Exit code | Meaning |

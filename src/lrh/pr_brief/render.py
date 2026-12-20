@@ -52,12 +52,17 @@ def inline(text: Any) -> str:
     return "".join(rendered)
 
 
+def _text_items(items: Any) -> list[str]:
+    """Return the non-blank items of a text list, skipping null entries."""
+    return [str(item) for item in items or [] if item is not None and str(item).strip()]
+
+
 def _paragraphs(value: Any) -> list[str]:
     if value is None or value == "":
         return []
     if isinstance(value, str):
         return [value]
-    return [str(item) for item in value if str(item).strip()]
+    return _text_items(value)
 
 
 def file_slug(path: str, used: set[str]) -> str:
@@ -566,7 +571,7 @@ def _file_card(
         if gist
         else '<p class="gist missing">No summary written for this file.</p>'
     )
-    points = [str(point) for point in note.get("points") or [] if str(point).strip()]
+    points = _text_items(note.get("points"))
     points_html = (
         "<ul>" + "".join(f"<li>{inline(point)}</li>" for point in points) + "</ul>"
         if points
@@ -642,7 +647,7 @@ def _files(data: dict[str, Any], colors: dict[str, str], slugs: dict[str, str]) 
 def _tests(briefing: dict[str, Any]) -> str:
     tests = briefing.get("tests") or {}
     rows = tests.get("rows") or []
-    gaps = [str(gap) for gap in tests.get("gaps") or [] if str(gap).strip()]
+    gaps = _text_items(tests.get("gaps"))
     if not rows and not gaps:
         return ""
     table = ""

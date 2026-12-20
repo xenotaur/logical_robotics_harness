@@ -249,6 +249,18 @@ class SafetyAndCaveatTest(unittest.TestCase):
                 self.assertNotIn("<code></code>", page)
         self.assertGreater(rendered, 0)
 
+    def test_null_text_list_items_are_skipped(self) -> None:
+        data = sample_data.sample_data()
+        briefing = data["briefing"]
+        briefing["summary"] = ["First paragraph.", None]
+        briefing["tests"]["gaps"] = [None, "No end-to-end run."]
+        note = next(iter(briefing["files"].values()))
+        note["points"] = [None, "A point."]
+        page = render.render(data)
+        self.assertNotIn("None", page)
+        self.assertIn("No end-to-end run.", page)
+        self.assertIn("A point.", page)
+
 
 class StatusChipsTest(unittest.TestCase):
     def test_open_pr_with_conflict_drift_no_ci_no_reviews(self) -> None:

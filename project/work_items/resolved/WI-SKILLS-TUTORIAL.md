@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Tutorial "Using LRH skills in Claude Code" added in PR 975.'
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-TUTORIAL
 title: Add "Using Claude Code skills" tutorial to docs/tutorials/
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

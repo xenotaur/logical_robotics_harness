@@ -2,10 +2,10 @@
 execution_id: 2026_12_18_22_11_51_WI_SKILLS_TUTORIAL
 prompt_id: PROMPT(WI-SKILLS-TUTORIAL:WI_SKILLS_TUTORIAL)[2026-12-18T03:39:17+00:00]
 work_item: WI-SKILLS-TUTORIAL
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/975
-commit:
+commit: 60856cc4a4db761178a000fd9d709fcfce0095cf
 created_at: 2026-12-18T22:11:51+00:00
 agent: claude-code
 instruction_source: project/work_items/proposed/WI-SKILLS-TUTORIAL.md

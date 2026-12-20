@@ -38,7 +38,7 @@ required_evidence:
   - lrh_validate
 artifacts_expected:
   - src/lrh/sessions_workflow.py
-  - tests/cli_tests/sessions_test.py
+  - tests/cli_tests/main_tests/sessions_test.py
   - docs/reference/cli/sessions.md
 ---
 

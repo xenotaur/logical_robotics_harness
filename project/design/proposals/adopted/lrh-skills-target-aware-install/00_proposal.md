@@ -204,7 +204,7 @@ Given the scope (Codex target support, repo config, render adapters, check/statu
 - Prior proposal establishing `src/lrh/skills/` and the current copy-only installer: `project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md`
 - Current implementation: `src/lrh/skills/installer.py`, `src/lrh/cli/main.py:130-160,1241-1262`
 - Existing multi-target rendering precedent: `docs/reference/cli/request.md:114` (`--target-agent`, defaults to `"Codex Cloud"`)
-- Existing tests to extend, not replace: `tests/skills_installer_test.py`, `tests/cli_tests/skills_test.py`
+- Existing tests to extend, not replace: `tests/skills_installer_test.py`, `tests/cli_tests/main_tests/skills_test.py`
 - Prior bug precedent motivating Decision 5: `src/lrh/control/validator.py:568` (`_parse_simple_yaml`)
 
 ## Open Questions

@@ -8,7 +8,7 @@ import unittest
 
 class ProjectInitCliTest(unittest.TestCase):
     def _repo_root(self) -> pathlib.Path:
-        return pathlib.Path(__file__).resolve().parents[2]
+        return pathlib.Path(__file__).resolve().parents[3]
 
     def _run(
         self, args: list[str], cwd: pathlib.Path

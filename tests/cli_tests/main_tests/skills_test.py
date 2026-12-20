@@ -13,7 +13,7 @@ import unittest
 
 class SkillsInstallCliTest(unittest.TestCase):
     def _repo_root(self) -> pathlib.Path:
-        return pathlib.Path(__file__).resolve().parents[2]
+        return pathlib.Path(__file__).resolve().parents[3]
 
     def _cli_env(self) -> dict[str, str]:
         env = os.environ.copy()
@@ -697,7 +697,7 @@ class SkillsInstallCliTest(unittest.TestCase):
 
 class SkillsExportCliTest(unittest.TestCase):
     def _repo_root(self) -> pathlib.Path:
-        return pathlib.Path(__file__).resolve().parents[2]
+        return pathlib.Path(__file__).resolve().parents[3]
 
     def _run_in(
         self, cwd: pathlib.Path, *args: str

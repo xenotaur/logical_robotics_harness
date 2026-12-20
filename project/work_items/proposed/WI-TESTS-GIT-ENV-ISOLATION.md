@@ -51,9 +51,9 @@ commits and configuration changes, act on the real repository.
 
 Read on `main` while filing this: 19 files under `tests/` invoke `git`. Some
 build an environment from a copy of `os.environ` without removing `GIT_*` (for
-example `tests/cli_tests/steward_test.py` and
+example `tests/cli_tests/main_tests/steward_test.py` and
 `tests/steward_evidence_test.py`); many pass no environment at all, which
-inherits everything. `tests/cli_tests/sessions_test.py` already isolates its
+inherits everything. `tests/cli_tests/main_tests/sessions_test.py` already isolates its
 newer tests. This is an inference from the code: it has not been reproduced,
 and which files actually mutate anything has not been established.
 

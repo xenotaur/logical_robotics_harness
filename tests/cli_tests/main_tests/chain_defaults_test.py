@@ -32,7 +32,7 @@ class ChainDefaultsCliTest(unittest.TestCase):
     user-scope install under a temporary HOME."""
 
     def _repo_root(self) -> pathlib.Path:
-        return pathlib.Path(__file__).resolve().parents[2]
+        return pathlib.Path(__file__).resolve().parents[3]
 
     def _lrh(self, args: list[str], home: pathlib.Path) -> subprocess.CompletedProcess:
         env = os.environ.copy()

@@ -18,7 +18,7 @@ class StewardCliTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def _lrh(self, *args: str) -> subprocess.CompletedProcess:
-        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        repo_root = pathlib.Path(__file__).resolve().parents[3]
         env = os.environ.copy()
         src = str(repo_root / "src")
         env["PYTHONPATH"] = src + os.pathsep + env.get("PYTHONPATH", "")
@@ -243,7 +243,7 @@ class StewardEvidenceCliTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def _lrh(self, *args: str) -> subprocess.CompletedProcess:
-        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        repo_root = pathlib.Path(__file__).resolve().parents[3]
         env = os.environ.copy()
         env["PYTHONPATH"] = (
             str(repo_root / "src") + os.pathsep + env.get("PYTHONPATH", "")
@@ -329,7 +329,7 @@ sys.exit(1)
 class StewardScanCliTest(unittest.TestCase):
     """`lrh steward scan` on the synthetic fixtures, with a fake gh on PATH."""
 
-    FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "fixtures" / "steward_scan"
+    FIXTURES = pathlib.Path(__file__).resolve().parents[2] / "fixtures" / "steward_scan"
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -347,7 +347,7 @@ class StewardScanCliTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def _lrh(self, *args: str) -> subprocess.CompletedProcess:
-        repo_root = pathlib.Path(__file__).resolve().parents[2]
+        repo_root = pathlib.Path(__file__).resolve().parents[3]
         env = os.environ.copy()
         env["PYTHONPATH"] = (
             str(repo_root / "src") + os.pathsep + env.get("PYTHONPATH", "")

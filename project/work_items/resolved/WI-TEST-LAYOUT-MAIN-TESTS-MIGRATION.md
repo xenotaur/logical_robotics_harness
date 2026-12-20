@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Moved the 23 per-subcommand test files into tests/cli_tests/main_tests/ and updated path depth and current references in PR #980 (commit e03ad68670bfe2315cc943532485182db9d221d7)'
 blocked_reason: null
 blocked: false
 id: WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION
 title: Migrate remaining per-subcommand cli_tests files into cli_tests/main_tests/
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

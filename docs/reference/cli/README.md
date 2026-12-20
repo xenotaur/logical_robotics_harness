@@ -42,3 +42,4 @@ Add content here when the reader already knows which command they need and wants
 - [`agent-skills`](agent-skills.md) — report `project/agent_skills.yaml`'s resolved install-policy state.
 - [`pr-brief`](pr-brief.md) — gather facts for, and render, a visual pull request briefing (used by `/lrh-pr-explain`).
 - [`vcs`](vcs.md) — run backend-neutral VCS actions; currently the SHA-locked pull-request merge that `/lrh-land` and `/lrh-confirm-fixes` present.
+- [`hooks`](hooks.md) — opt-in Claude Code hook commands; currently the `PreToolUse` check that denies a closing question offering `/lrh-execute` for a blocked or unavailable work item.

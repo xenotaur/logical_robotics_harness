@@ -37,6 +37,7 @@ from lrh import version as lrh_version
 from lrh.assist import request_cli, snapshot_cli, sourcetree_surveyor
 from lrh.cli import argcomplete_adapter
 from lrh.cli import github as github_cli
+from lrh.cli import hooks as hooks_cli
 from lrh.cli import pr_brief as pr_brief_cli
 from lrh.cli import vcs as vcs_cli
 from lrh.control import format_report, frontmatter_migration, validate_project
@@ -269,6 +270,12 @@ def main() -> None:
         "vcs",
         add_help=False,
         help="Backend-neutral VCS actions (SHA-locked pull request merge).",
+    )
+
+    subparsers.add_parser(
+        "hooks",
+        add_help=False,
+        help="Opt-in Claude Code hook commands (closing-question check).",
     )
 
     subparsers.add_parser(
@@ -1700,6 +1707,14 @@ def main() -> None:
             vcs_cli.run_vcs_cli(
                 argv=passthrough_args,
                 prog="lrh vcs",
+            )
+        )
+
+    if args.command == "hooks":
+        raise SystemExit(
+            hooks_cli.run_hooks_cli(
+                argv=passthrough_args,
+                prog="lrh hooks",
             )
         )
 

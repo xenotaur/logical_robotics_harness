@@ -56,8 +56,8 @@ Three layers:
 2. **Skill rule.** Before any closing question, a skill lists what the offered
    work still needs. If anything is open, the question asks about that item,
    and `/lrh-execute <WI>` appears only as "After that (not actionable yet)".
-3. **Hook (optional, Claude only).** A `PreToolUse` command hook could deny an
-   offer to run `/lrh-execute <WI>` while that WI is blocked. Deferred.
+3. **Hook (optional, Claude only).** A `PreToolUse` command hook denies an
+   offer to run `/lrh-execute <WI>` while that WI is blocked. Built, opt-in (D5).
 
 ## Decisions
 
@@ -157,21 +157,28 @@ open decision. A new desktop session was told to end its turn with a box asking
   that session's context and may have helped the retry. A session without it
   has only the reason text.
 
-Not built. Recommendation: worth building as its own work item. D1-D4 have
-landed, so the flag now exists, and the deny path behaves well. It would read
-`lrh work-items readiness <WI> --format json`: a blocked item shows as
-`prompt_ready: false` with a `blocking_reasons` entry starting
-`work item is marked blocked:`. There is no structured `blocked` field, so
-either add one or match that prefix. Readiness reads the working tree, so a
-branch that has cleared the flag passes while `origin/main` is still blocked.
-The hook must therefore apply `/lrh-execute` Step 1's own rules against
-`origin/main` (`lrh-execute/references/creation-pr-check.md`): a successful
-`git fetch origin main`, the work item present there with `status: proposed`,
-and `blocked` not true there. It denies when the fetch fails or any of these
-cannot be read. Limits: Claude only; it catches
-only questions that name the work item; it cannot see decisions that live only
-in chat; it needs `lrh` on `PATH` and a cwd in an LRH repo; checked-in project
-settings affect every contributor, so ship it as an opt-in `lrh` command plus
-install instructions, not a checked-in `.claude/settings.json`. Tracked in
-`project/design/backlog.md` ("Deferred: a PreToolUse hook on the
-closing-question box").
+Built (`WI-CLOSING-QUESTION-HOOK`), opt-in: `lrh hooks closing-question`, a
+command hook matched on `mcp__ccd_turn__wrap_up`, installed per user in
+`.claude/settings.local.json` or `~/.claude/settings.json` and never in the
+checked-in `.claude/settings.json`
+([how-to](../../docs/how-to/block-unready-closing-questions.md)). As built, it
+does not use readiness. Readiness reads the working tree and has no structured
+`blocked` field (its text drops the colon when `blocked_reason` is empty), so
+the hook reads frontmatter from `origin/main` itself and applies
+`/lrh-execute` Step 1's rules there
+(`lrh-execute/references/creation-pr-check.md`). Only a `WI-*` ID directly after
+`/lrh-execute` or `/lrh-implement` (or the plugin forms) in `ask` or a button
+label counts as an offer. For a call that offers one, it runs one
+`git fetch origin main` and checks every offered ID against that commit: the
+work item present with `status: proposed`, `blocked` a bare YAML false, and,
+beyond the recommendation above, every `depends_on` entry present with
+`status: resolved`. It denies on the first failure, quoting `blocked_reason`
+word for word, and tells Claude to keep any "After that (not actionable yet)"
+line in its closing text. A failed fetch or an unreadable item denies. With no
+offered ID, or outside an LRH project, it makes no decision. It reads live
+state on every call, so a settled decision stops denying once it is on
+`origin/main`. Limits stay as listed above: Claude only, the desktop box only
+(no `AskUserQuestion` until its payload is tested), only questions that name
+the work item after the command, and nothing that lives only in chat. The
+backlog entry ("Deferred: a PreToolUse hook on the closing-question box") is
+closed.

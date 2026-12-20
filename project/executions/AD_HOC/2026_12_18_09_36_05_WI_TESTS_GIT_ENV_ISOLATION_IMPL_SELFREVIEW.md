@@ -2,10 +2,10 @@
 execution_id: 2026_12_18_09_36_05_WI_TESTS_GIT_ENV_ISOLATION_IMPL_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_TESTS_GIT_ENV_ISOLATION_IMPL_SELFREVIEW)[2026-12-18T09:36:04+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_18_09_36_04_WI_TESTS_GIT_ENV_ISOLATION_IMPL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/971
-commit:
+commit: 098c3f79d757faf2fb1452d90b646bc0c6eb6b97
 created_at: 2026-12-18T09:36:05+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-TESTS-GIT-ENV-ISOLATION.md

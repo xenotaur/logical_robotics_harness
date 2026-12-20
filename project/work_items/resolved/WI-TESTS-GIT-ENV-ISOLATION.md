@@ -2,10 +2,10 @@
 id: WI-TESTS-GIT-ENV-ISOLATION
 title: 'Keep inherited GIT_* variables out of the git calls tests make'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Merged in PR #971: scripts/test, smoke and coverage and the tests package remove inherited GIT_* variables, with a guardrail test; reproduced first in throwaway clones.'
 priority: medium
 owner: anthony
 contributors:

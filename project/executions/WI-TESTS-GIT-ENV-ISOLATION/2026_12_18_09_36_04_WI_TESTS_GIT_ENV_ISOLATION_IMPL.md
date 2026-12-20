@@ -2,10 +2,10 @@
 execution_id: 2026_12_18_09_36_04_WI_TESTS_GIT_ENV_ISOLATION_IMPL
 prompt_id: PROMPT(WI-TESTS-GIT-ENV-ISOLATION:WI_TESTS_GIT_ENV_ISOLATION_IMPL)[2026-12-18T09:35:58+00:00]
 work_item: WI-TESTS-GIT-ENV-ISOLATION
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/971
-commit:
+commit: 098c3f79d757faf2fb1452d90b646bc0c6eb6b97
 created_at: 2026-12-18T09:36:04+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-TESTS-GIT-ENV-ISOLATION.md

@@ -2,10 +2,10 @@
 execution_id: 2026_12_20_22_48_29_WI_CLOSING_QUESTION_HOOK_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_CLOSING_QUESTION_HOOK_SELFREVIEW)[2026-12-20T22:48:15+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_20_22_49_29_WI_CLOSING_QUESTION_HOOK
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/983
-commit:
+commit: 125efe847b1f537d68b8bb51663b7529b69380b3
 created_at: 2026-12-20T22:48:29+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CLOSING-QUESTION-HOOK.md

@@ -2,10 +2,10 @@
 id: WI-CLOSING-QUESTION-HOOK
 title: 'Add an opt-in PreToolUse hook that denies a closing question offering /lrh-execute for a blocked or unavailable work item'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Built `lrh hooks closing-question` (PR #983): an opt-in PreToolUse hook on `mcp__ccd_turn__wrap_up` that denies a closing question offering `/lrh-execute` or `/lrh-implement` for a work item `/lrh-execute` Step 1 would stop on, checked against a live `origin/main` fetch. Opt-in how-to: `docs/how-to/block-unready-closing-questions.md`.'
 owner: anthony
 contributors:
   - anthony

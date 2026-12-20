@@ -14,7 +14,12 @@ Safety rules, each covered by tests:
   can close the element.
 - The page loads nothing external. Links are either same-page ``#fragment``
   anchors or ``https://`` URLs: a PR key links to its GitHub page, and an
-  ``https://`` URL inside free text becomes a link. Anything else is text.
+  ``https://`` URL inside free text becomes a link. The one exception is a
+  session title on the ``standalone`` page, which links to the desktop app's
+  ``claude://`` address for that session, built here from a validated session
+  id and never copied from the snapshot. The artifact viewer refuses such
+  links, so the ``artifact`` page shows the title as text with a button that
+  copies the session id. Anything else is text.
 - Status is shown as a text label plus a shape, never colour alone.
 """
 
@@ -28,6 +33,7 @@ import re
 import typing
 
 from lrh import steward_snapshot
+from lrh.conversations import deeplink
 
 FORMATS = ("artifact", "standalone")
 
@@ -58,6 +64,10 @@ NEEDS_GROUPS = (
         "The task is done or the question is moot; close the session out.",
     ),
 )
+
+# Scan hard stops that mean the session ended by asking the maintainer
+# something, with the label each is shown under.
+SIGNAL_LABELS = {"open_question": "Question", "open_offer": "Offer"}
 
 _URL_RE = re.compile(r"https://[^\s<>\"'`]+")
 _URL_TRAILING = ".,;:!?)]}"
@@ -110,6 +120,38 @@ def pr_link(key: object) -> str:
     if url is None:
         return esc(key)
     return f'<a href="{esc(url)}">{esc(key)}</a>'
+
+
+def session_url(session_id: object) -> str | None:
+    """The desktop app's address for a session, or ``None`` for an unsafe id.
+
+    Uses the route shared with ``lrh sessions deeplink`` and the LRH Console,
+    which accepts only ``local_`` plus a UUID.
+    """
+    if not steward_snapshot.is_session_id(session_id):
+        return None
+    return deeplink.link_for(f"claude-app:{session_id}")
+
+
+def session_name(session: dict[str, typing.Any], *, link: bool) -> str:
+    """The exact session title, with a way to reach the session.
+
+    With ``link`` the title links to the session; without it, a button copies
+    the session id. An id with no known address gets neither.
+    """
+    title = f'<span class="session-title">{esc(session.get("title"))}</span>'
+    session_id = session.get("session_id")
+    url = session_url(session_id)
+    if url is None:
+        return title
+    if link:
+        return f'<a class="session-link" href="{esc(url)}">{title}</a>'
+    return (
+        f'{title} <button type="button" class="copy copy-id" '
+        f'data-session-id="{esc(session_id)}" '
+        f'aria-label="Copy session ID: {esc(session.get("title"))}">'
+        "Copy session ID</button>"
+    )
 
 
 def hours_before(earlier: object, later: datetime.datetime | None) -> float | None:
@@ -286,8 +328,9 @@ def _counts_html(counts: dict[str, int]) -> str:
 class _Context:
     """Lookups shared by the section renderers."""
 
-    def __init__(self, snapshot: dict[str, typing.Any]) -> None:
+    def __init__(self, snapshot: dict[str, typing.Any], *, link_sessions: bool) -> None:
         self.snapshot = snapshot
+        self.link_sessions = link_sessions
         self.generated = steward_snapshot.parse_timestamp(snapshot.get("generated_at"))
         self.prs: dict[str, typing.Any] = _dict(snapshot.get("prs"))
         self.sessions = [
@@ -311,8 +354,8 @@ class _Context:
         return str(thread.get("title")) if thread else str(thread_id)
 
     def session_label(self, session: dict[str, typing.Any]) -> str:
-        """The exact sidebar title, with its group when it has one."""
-        title = f'<span class="session-title">{esc(session.get("title"))}</span>'
+        """The session's name, with its sidebar group when it has one."""
+        title = session_name(session, link=self.link_sessions)
         group = session.get("sidebar_group")
         if group:
             title += f' <span class="group">in {esc(group)}</span>'
@@ -348,6 +391,20 @@ class _Context:
                 bits.append(f"{pr['open_threads']} open threads")
         return " · ".join(bits)
 
+    def pr_lines(self, session: dict[str, typing.Any]) -> str:
+        """Every PR of a session, one per line, for a table cell."""
+        return "<br>".join(
+            self.pr_summary(key) for key in _list(session.get("prs")) if key
+        )
+
+    def pr_paragraph(self, session: dict[str, typing.Any]) -> str:
+        """Every PR of a session as one card line; empty when it has none."""
+        keys = [key for key in _list(session.get("prs")) if key]
+        if not keys:
+            return ""
+        summaries = "; ".join(self.pr_summary(key) for key in keys)
+        return f'<p class="meta">PRs: {summaries}</p>'
+
 
 def _section(section_id: str, title: str, body: str, count: int | None = None) -> str:
     badge = f' <span class="section-count">{count}</span>' if count is not None else ""
@@ -382,7 +439,7 @@ def _header(ctx: _Context) -> str:
     who = "the hand-run steward" if generator.get("kind") == "hand" else "lrh steward"
     generated_at = ctx.snapshot.get("generated_at")
     return (
-        '<header class="page-header"><h1>Work dashboard</h1>'
+        '<header class="page-header"><h1>Work Dashboard</h1>'
         f'<p class="snapshot-time">Snapshot {time_tag(generated_at)} by {esc(who)}'
         f'<span class="snapshot-age" data-generated="{esc(generated_at)}"></span>.'
         "</p>"
@@ -411,12 +468,14 @@ def _user_action_card(ctx: _Context, action: dict[str, typing.Any]) -> str:
     elif url:
         where = f'<p class="where">{esc(url)}</p>'
     unblocks = [
-        ctx.sessions_by_id.get(session_id, {"title": session_id})
+        ctx.sessions_by_id.get(
+            session_id, {"title": session_id, "session_id": session_id}
+        )
         for session_id in _list(action.get("unblocks"))
     ]
     unblocks_html = ""
     if unblocks:
-        names = ", ".join(esc(s.get("title")) for s in unblocks)
+        names = ", ".join(session_name(s, link=ctx.link_sessions) for s in unblocks)
         unblocks_html = f'<p class="meta">Unblocks: {names}</p>'
     verified = ""
     if action.get("verified_at"):
@@ -471,12 +530,7 @@ def _ask_card(ctx: _Context, session: dict[str, typing.Any], index: int) -> str:
         locks_html = (
             f'<div class="locks"><span>Pinned to</span><ul>{"".join(items)}</ul></div>'
         )
-    prs = [key for key in _list(session.get("prs")) if key]
-    prs_html = ""
-    if prs:
-        prs_html = (
-            '<p class="meta">PRs: ' + "; ".join(ctx.pr_summary(k) for k in prs) + "</p>"
-        )
+    prs_html = ctx.pr_paragraph(session)
     after = ""
     if ask.get("after_reply"):
         after = f'<p class="meta">After the reply: {linkify(ask["after_reply"])}</p>'
@@ -490,6 +544,75 @@ def _ask_card(ctx: _Context, session: dict[str, typing.Any], index: int) -> str:
         f'<blockquote class="question">{esc(ask.get("question"))}</blockquote>'
         f"<p>{ctx.evidence(session)}</p>{stale}{reply}{locks_html}{prs_html}{after}{flags}"
         "</article>"
+    )
+
+
+def session_signals(
+    session: dict[str, typing.Any], generated: datetime.datetime | None
+) -> list[tuple[str, str]]:
+    """``(label, text)`` for each open question or offer the scan found.
+
+    Empty for a session that waits on the maintainer, which already has its
+    card, and for one whose ``verified`` judgment is at most 24 hours old. An
+    older judgment may predate the question, and one dated after the snapshot
+    cannot be placed against it, so neither hides anything.
+    """
+    if session.get("lifecycle") == "waiting_on_user":
+        return []
+    if session.get("triage") == "verified":
+        age = hours_before(_dict(session.get("verified")).get("at"), generated)
+        if age is not None and 0 <= age <= STALE_HOURS:
+            return []
+    signals = []
+    for stop in _list(session.get("hard_stops")):
+        code, _, detail = str(stop).partition(": ")
+        if code in SIGNAL_LABELS:
+            signals.append((SIGNAL_LABELS[code], detail))
+    return signals
+
+
+def _untriaged_signals(ctx: _Context) -> str:
+    """Unverified hints, shown apart from the judged groups and not counted."""
+    parts = []
+    rows = []
+    for session in ctx.sessions:
+        signals = session_signals(session, ctx.generated)
+        if signals:
+            items = "".join(
+                f"<li>{esc(label)}{': ' if text else ''}{linkify(text)}</li>"
+                for label, text in signals
+            )
+            rows.append(f"<li>{ctx.session_label(session)}<ul>{items}</ul></li>")
+    if rows:
+        parts.append(
+            '<details class="signals" open><summary>Sessions that ended on a question '
+            f'or offer <span class="section-count">{len(rows)}</span></summary>'
+            f'<ul class="plain">{"".join(rows)}</ul></details>'
+        )
+    items = []
+    for item in _list(ctx.snapshot.get("inbox_items")):
+        item = _dict(item)
+        bits = [f"<code>{esc(item.get('id'))}</code>"]
+        bits.extend(
+            linkify(item[field])
+            for field in ("text", "destination", "where")
+            if item.get(field)
+        )
+        items.append(f"<li>{' · '.join(bits)}</li>")
+    if items:
+        parts.append(
+            '<details class="signals"><summary>Open inbox rows with no listed session '
+            f'<span class="section-count">{len(items)}</span></summary>'
+            f'<ul class="plain">{"".join(items)}</ul></details>'
+        )
+    if not parts:
+        return ""
+    return (
+        '<div class="group-block" id="untriaged-signals">'
+        '<h3 class="group-title">Untriaged signals</h3>'
+        '<p class="muted">Not verified and not counted above: found by the '
+        "transcript scan and the inbox, and not yet judged by the steward.</p>"
+        f'{"".join(parts)}</div>'
     )
 
 
@@ -520,7 +643,15 @@ def _needs_you(ctx: _Context) -> str:
                 f'<p class="muted">{esc(intro)}</p>'
                 f'<div class="cards">{"".join(cards)}</div></div>'
             )
-    body = "".join(parts) or '<p class="muted">Nothing needs you.</p>'
+    signals = _untriaged_signals(ctx)
+    if not parts:
+        empty = (
+            "Nothing has been judged to need you yet."
+            if signals
+            else "Nothing needs you."
+        )
+        parts.append(f'<p class="muted">{empty}</p>')
+    body = "".join(parts) + signals
     return _section("needs-you", "Needs you", body, total)
 
 
@@ -548,7 +679,6 @@ def _next_text(session: dict[str, typing.Any]) -> str:
 def _session_table(ctx: _Context, sessions: list[dict[str, typing.Any]]) -> str:
     rows = []
     for session in sessions:
-        prs = "<br>".join(ctx.pr_summary(k) for k in _list(session.get("prs")) if k)
         verified = _dict(session.get("verified"))
         checked = (
             esc(describe_age(hours_before(verified.get("at"), ctx.generated)))
@@ -558,7 +688,7 @@ def _session_table(ctx: _Context, sessions: list[dict[str, typing.Any]]) -> str:
         rows.append(
             f"<tr><td>{ctx.session_label(session)}</td>"
             f"<td>{status_badge(session.get('lifecycle'))}</td>"
-            f"<td>{_next_text(session)}</td><td>{prs}</td><td>{checked}</td></tr>"
+            f"<td>{_next_text(session)}</td><td>{ctx.pr_lines(session)}</td><td>{checked}</td></tr>"
         )
     return (
         '<table class="sessions"><thead><tr><th scope="col">Session</th>'
@@ -633,7 +763,8 @@ def _parked(ctx: _Context) -> str:
         rows.append(
             f"<tr><td>{ctx.session_label(session)}</td><td>{linkify(parked.get('waits_on'))}</td>"
             f"<td>{linkify(parked.get('trigger'))}</td><td>{linkify(parked.get('check'))}</td>"
-            f"<td>{since}</td><td>{fired_html}</td></tr>"
+            f"<td>{since}</td><td>{fired_html}</td>"
+            f"<td>{ctx.pr_lines(session)}</td></tr>"
         )
     if not rows:
         return _section("parked", "Parked", '<p class="muted">Nothing parked.</p>', 0)
@@ -641,7 +772,8 @@ def _parked(ctx: _Context) -> str:
         '<table class="sessions"><thead><tr><th scope="col">Session</th>'
         '<th scope="col">Waits on</th><th scope="col">Trigger</th>'
         '<th scope="col">Check</th>'
-        '<th scope="col">Since</th><th scope="col">Fired</th></tr></thead>'
+        '<th scope="col">Since</th><th scope="col">Fired</th>'
+        '<th scope="col">PRs</th></tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table>'
     )
     return _section("parked", "Parked", table, len(rows))
@@ -678,7 +810,8 @@ def _ready_to_close(ctx: _Context) -> str:
             flags_html = f'<div class="meta">Check when it wakes:<ul>{items}</ul></div>'
         cards.append(
             f'<article class="card"><h3>{ctx.session_label(session)}</h3>'
-            f"<p>{ctx.evidence(session)}</p>{verdict}{stops_html}{flags_html}</article>"
+            f"<p>{ctx.evidence(session)}</p>{ctx.pr_paragraph(session)}"
+            f"{verdict}{stops_html}{flags_html}</article>"
         )
     body = (
         f'<div class="cards">{"".join(cards)}</div>'
@@ -706,7 +839,8 @@ def _unsorted(ctx: _Context) -> str:
         rows.append(
             f"<tr><td>{ctx.session_label(session)}</td>"
             f"<td>{status_badge(session.get('lifecycle'))}</td>"
-            f"<td>{candidates or 'none'}</td><td>{where}</td></tr>"
+            f"<td>{candidates or 'none'}</td><td>{where}</td>"
+            f"<td>{ctx.pr_lines(session)}</td></tr>"
         )
     if not rows:
         return _section(
@@ -719,7 +853,8 @@ def _unsorted(ctx: _Context) -> str:
         '<p class="muted">Pin these in threads.yaml to place them.</p>'
         '<table class="sessions"><thead><tr><th scope="col">Session</th>'
         '<th scope="col">Status</th><th scope="col">Tied threads</th>'
-        '<th scope="col">Repository</th></tr></thead>'
+        '<th scope="col">Repository</th>'
+        '<th scope="col">PRs</th></tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table>'
     )
     return _section("unsorted", "Unsorted", table, len(rows))
@@ -780,6 +915,10 @@ def snapshot_json(snapshot: dict[str, typing.Any]) -> str:
 def render(snapshot: typing.Any, *, output_format: str = "artifact") -> str:
     """Render a snapshot to the dashboard page.
 
+    The formats differ in two ways: ``standalone`` is a complete HTML document
+    whose session titles are links, and ``artifact`` is the page body with a
+    Copy session ID button beside each title instead.
+
     Raises:
         RenderError: the format is unknown or the snapshot has validation
             errors (warnings are allowed).
@@ -789,7 +928,7 @@ def render(snapshot: typing.Any, *, output_format: str = "artifact") -> str:
     errors, _ = steward_snapshot.validate_snapshot(snapshot)
     if errors:
         raise RenderError(f"the snapshot has {len(errors)} validation error(s)")
-    ctx = _Context(snapshot)
+    ctx = _Context(snapshot, link_sessions=output_format == "standalone")
     content = "".join(
         [
             _header(ctx),
@@ -809,7 +948,7 @@ def render(snapshot: typing.Any, *, output_format: str = "artifact") -> str:
         .read_text(encoding="utf-8")
     )
     values = {
-        "TITLE": "Work dashboard",
+        "TITLE": "Work Dashboard",
         "CONTENT": content,
         "SNAPSHOT_JSON": snapshot_json(snapshot),
     }

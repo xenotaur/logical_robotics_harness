@@ -207,7 +207,8 @@ text plus a shape, never colour alone.
 judgments exist, Needs you ends with an **Untriaged signals** block: open
 closing questions and offers the scan found, and open inbox rows that name no listed
 session. It is labelled unverified, kept apart from the judged groups, and not
-counted as waiting on the maintainer.
+counted as waiting on the maintainer. A session judged `verified` within 24
+hours of the snapshot is left out: its signal has been triaged.
 
 ### Decision 6: Replies are copied, never sent
 
@@ -223,12 +224,18 @@ re-read that session, never an approval. Pages may link only to `https://`
 addresses found in data.
 
 *Amended 2026-12-17 (`WI-LRH-STEWARD-DASHBOARD-POLISH`):* a session title may
-link to `claude://code/continue?session=<id>`, which the desktop app's URL
-handler accepts. The link is built from a session id that matches
-`^local_[A-Za-z0-9-]+$`, never copied from data, so the rule above still holds
+link to `claude://claude.ai/epitaxy/<id>`, the route `lrh sessions deeplink`
+and the LRH Console already share (`src/lrh/conversations/session_links.json`).
+The link is built from a session id of the form `local_<uuid>`, never copied
+from data, so the rule above still holds
 for every address taken from data. Opening a session is not sending to it: the
-reply is still copied and pasted. If the link does not open from an artifact
-page, titles stay plain text with a Copy session id control.
+reply is still copied and pasted.
+
+*Amended 2026-12-19 (PR #976 link test):* the claude.ai artifact viewer refused
+the link ("this link cannot be opened here"), in the desktop app and in Chrome.
+So only the `standalone` page links session titles; the `artifact` page shows
+them as plain text with a **Copy session ID** button. Opening sessions from an
+installed dashboard is deferred to `project/design/backlog.md`.
 
 ### Decision 7: Refresh by phase; no timer
 

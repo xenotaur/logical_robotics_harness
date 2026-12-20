@@ -10,6 +10,8 @@ related_focus:
   - FOCUS-EXECUTION-FRAMEWORK-PLANNING
 related_roadmap:
   - ROADMAP-PHASE-03
+children:
+  - WS-LOCAL-AGENT-DOGFOOD
 work_items:
   - WI-LRH-CORE-STATE-APIS-MVP
   - WI-WORKSTREAM-PLANNING-TREE-RELATIONSHIPS-MVP
@@ -19,6 +21,7 @@ work_items:
   - WI-EXECUTION-READINESS-SCHEMA
   - WI-RUN-PACKET-DRY-RUN
   - WI-RUN-REPORT-MVP
+  - WI-LRH-DURABLE-MANUAL-RUN-STATE
   - WI-AGENT-BRANCH-CONTAINMENT
   - WI-GITHUB-PR-CI-OBSERVATION
   - WI-BOUNDED-STABILIZATION-LOOP-DESIGN
@@ -95,6 +98,11 @@ branch mutation, PR creation, CI-fix loops, review-fix loops, merge, and publish
 until contracts, policy gates, evidence expectations, and optional packaging are clear.
 
 ## Relevant context
+
+Child experiment: `WS-LOCAL-AGENT-DOGFOOD` runs an isolated ladder of read-only
+local-model toys (T0 ask and T1 brief active in `WI-LOCAL-AGENT-001`; T2
+look-around proposed in `WI-LOCAL-AGENT-002`). This relationship does not
+activate runtime work or change the production execution sequence below.
 
 Canonical living design/context package:
 

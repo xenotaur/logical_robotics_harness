@@ -1,0 +1,4 @@
+{"type": "user", "timestamp": "2026-12-01T10:00:00Z", "cwd": "/nonexistent/example/project", "message": {"role": "user", "content": "Review the example handoff."}}
+{"type": "assistant", "timestamp": "2026-12-01T10:10:00Z", "cwd": "/nonexistent/example/project", "message": {"role": "assistant", "content": [{"type": "text", "text": "Findings are above. Want me to file them as a work item?"}]}}
+{"type": "user", "timestamp": "2026-12-02T09:00:00Z", "cwd": "/nonexistent/example/project", "message": {"role": "user", "content": "Another Claude session sent a message:\n<cross-session-message from=\"example\">Status check?</cross-session-message>"}, "origin": {"kind": "peer", "name": "example-peer"}}
+{"type": "assistant", "timestamp": "2026-12-02T09:01:00Z", "cwd": "/nonexistent/example/project", "message": {"role": "assistant", "content": [{"type": "text", "text": "I replied to the other session. Let me know which findings to file."}]}}

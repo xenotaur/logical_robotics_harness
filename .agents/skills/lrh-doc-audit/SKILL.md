@@ -45,6 +45,14 @@ Load these before running any step:
    guardrails (no reorganization in this operation). Read at Step 2 and
    apply at Steps 3, 5, and 6.
 
+The bundled `references/` files are the skill's portable operational
+references and must be resolved relative to this installed skill directory,
+not relative to the client's working directory. The LRH checkout's
+`docs/reference/docs-audit-artifact-convention.md` is an optional maintainer
+reference. If it is absent from an independent client repository, use the
+bundled `audit-requirements.md` schema and continue; do not treat the missing
+LRH-owned file as a runtime failure.
+
 <!-- Template counterpart: src/lrh/assist/templates/request/audit_docs.md -->
 
 ---
@@ -125,9 +133,10 @@ are underserved or entirely absent. Note specific missing content.
 ### Step 6 — Draft audit artifact
 
 Using the schema from `references/audit-requirements.md`, draft the full
-audit artifact in memory (do not write yet). The schema is the v1 convention
-from `docs/reference/docs-audit-artifact-convention.md` — see that file and
-`audit-requirements.md` for the full required frontmatter and heading list.
+audit artifact in memory (do not write yet). In the LRH checkout,
+`docs/reference/docs-audit-artifact-convention.md` is an optional explanatory
+reference for the same v1 convention; the bundled `audit-requirements.md` is
+the portable source to use when that maintainer document is unavailable.
 
 ### Step 7 — Confirm gate (human gate)
 
@@ -141,6 +150,9 @@ Before writing any file, show the user:
 **Wait for explicit confirmation.** If the user wants to adjust scope or
 findings, incorporate the feedback and re-show. Do not write the file without
 approval.
+
+**Valid replies** (Step 7 gate; shown per Gate presentation below):
+"Write audit" · "Adjust scope" · "Stop".
 
 ### Step 8 — Write audit artifact
 
@@ -180,6 +192,31 @@ risk. Offer:
   commit-to-main path has no PR at all, so none of the chain applies to it.
 
 Do not commit without explicit direction.
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 

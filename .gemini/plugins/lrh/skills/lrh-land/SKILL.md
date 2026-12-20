@@ -61,6 +61,31 @@ Load before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip Step 2 (chain authorization
 gate) — it must precede all automated steps.
@@ -147,18 +172,44 @@ without asking):
 Wait for explicit approval of both conditions, unless the skip path above
 applied. Do not proceed past this step without either the user confirming
 them or a validated skip. If the user's live reply diverges from the stored
-values, apply the profile-update offer at the end of the run (see the
+values, ask the profile-update offer with the Step 6 summary (see the
 propose-and-confirm flow doc) rather than silently persisting the override.
+
+**Valid replies** (Step 2 gate; shown per Gate presentation below):
+"Yes, start" · "Change conditions" · "Not now". A validated `skip_if_opted_in` skip shows the conditions without asking.
+
+**Where a re-stamp is committed.** When this gate ends in a re-stamp
+(`lrh chain-defaults restamp`), it goes in the closeout commit made in Step 7's
+private worktree — never on the PR branch, and never in the session checkout,
+where it would pollute the PR's diff. Show `restamp --dry-run --format json`
+here as an informational preview, and keep its output. Its digest cannot be
+reused later, because it covers the stamp commit and Step 7 stamps the
+post-merge `origin/<base>`; Step 7 runs a fresh dry run in the private worktree,
+compares it with this preview, and uses that run's digest for the real stamp.
 
 ### Step 3 — Resolve session transcript
 
 Resolve a transcript value for the backend that authored the primary
 execution record:
 
-- For `agent: claude_app` (or absent/legacy assumed Claude), use
-  `$CLAUDE_CODE_HOST_SESSION_ID`, `lrh sessions list` filtered by PR number
-  if available, or a pasted Claude.app session URL to produce
-  `claude-app:<host-uuid-stem>`.
+- For `agent: claude_app` (or absent/legacy assumed Claude), run
+  `/lrh-session-id-claude` to produce `claude-app:<host-uuid-stem>`, the same
+  resolution `/lrh-closeout` Step 3 uses: the current window (confirmed with
+  its `get_session` title and branch), then `list_sessions` matched by
+  `prNumber`, then the PR's branch or title (`/lrh-session-id-claude
+  <pr-url>`), then a session the user picks. A `pending` result from the
+  skill stays `pending`.
+
+  If `/lrh-session-id-claude` is not installed, run the same resolver
+  inline under the same restricted rule, never a bare env-var read:
+  `lrh conversation current-claude-session-id --format json`, falling back
+  to `$CLAUDE_CODE_HOST_SESSION_ID` only when the subcommand is unavailable
+  (`lrh` not found, or it reports an invalid choice). Any other non-zero
+  exit, or a `null` `session_transcript`, means `pending`; do not derive a
+  pointer from the environment in that case.
+
+  Do not substitute `lrh sessions discover`: it returns child ids from
+  JSONL filenames, not host ids.
 - For `agent: codex_app`, use `codex-app:<task-or-thread-id>` when a durable
   Codex app task/thread identifier is available; otherwise keep `pending`.
 - For `agent: codex_cloud`, use `codex-cloud:<task-id>` when available.
@@ -175,7 +226,10 @@ pushing does not satisfy this check — it may mean review has not run yet
 (bots post after push, not simultaneously). The correct check uses
 `reviewThreads.isResolved` state (not `reviews` or `comments`, which do not
 expose inline thread resolution). Use `lrh request review_response`, which
-queries `reviewThreads` via GraphQL internally:
+queries `reviewThreads` via GraphQL internally and also fetches plain PR
+issue comments via REST (surfaced in its output alongside unresolved
+threads, and factored into its own "Nothing to resolve" gate — see
+`WI-REVIEW-RESPONSE-ISSUE-COMMENTS`):
 
 ```bash
 gh pr view <pr-url> --json headRefOid,commits --jq '{head: .headRefOid, lastPush: (.commits | last | .committedDate)}'
@@ -183,15 +237,21 @@ lrh request review_response <pr-url> 2>&1 | head -3
 ```
 
 If `lrh request review_response` output starts with `Nothing to resolve:`,
-there are no threads matching *this check's* definition of unresolved —
-which excludes outdated threads (a thread whose commented line moved can
+there are no threads matching *this check's* definition of unresolved and no
+top-level PR comments worth triaging. The command ignores bot status comments
+(the Codex summary, greetings, review commands), so this also says nothing
+about whether a reviewer has run. The thread definition also excludes outdated
+threads (a thread whose commented line moved can
 stay `isResolved: false` while `isOutdated: true`; see `/lrh-confirm-fixes`'s
 Step 2 note on the narrower definition). It is not a full authoritative "zero
 unresolved threads anywhere" guarantee — Step 5's `isResolved`-only check
 is what provides that. Compare `lastPush` against the current time — if the
 last commit is only seconds old, bots have not had time to run; wait and
-re-check. If enough time has passed with no threads, review is complete
-with no findings under this check → proceed to Step 5.
+re-check. If enough time has passed with no threads or comments to triage,
+this check sees no findings. A reviewer that has not run, or whose summary was
+filtered out, looks the same, so Step 5's confirm-fixes pass, which needs an
+affirmative review signal, is what establishes that review landed → proceed to
+Step 5.
 
 **This wait is a bot-response wait, not a CI wait — deliberately
 unspecified here, not an oversight.** `WI-REVIEW-WAIT-POSTURE-BOUNDED-
@@ -215,7 +275,8 @@ by `isResolved` state, `commit_id` vs. current head, and SHA-matched text
 for the no-thread issue-comment case (see `/lrh-confirm-fixes` Step 8) —
 never by comment recency.
 
-If the output contains thread data → open threads present; execute the
+If the output contains review threads or top-level PR comments → open items
+present (top-level comments have no resolved state); execute the
 review-response workflow inline (Phase 1: read `/lrh-review-response/SKILL.md`
 steps and execute them in the current session).
 
@@ -232,8 +293,9 @@ triaged in the current diff (fixed, or explicitly dismissed with rationale,
 per `/lrh-review-response`'s presence/validity/feasibility checks). Once
 every comment currently returned has been triaged — even though the thread
 list is not yet empty — proceed to Step 5, whose confirm-fixes pass is what
-actually resolves the threads and makes `Nothing to resolve:` true
-afterward.
+actually resolves the threads. Top-level PR comments are never resolved, so
+`Nothing to resolve:` can stay false on a PR that has them; the triage test
+above is the exit condition, not that string.
 
 **Step 4 completing is provisional, not authoritative.** Because
 `lrh request review_response`'s notion of unresolved excludes outdated
@@ -261,6 +323,14 @@ its own Step 8 CI-wait mechanism (a bounded background-poll loop —
 `lrh-confirm-fixes/references/confirm-fixes-workflow.md` § Bounded
 background-poll wait) applies automatically once that inlined step runs;
 no separate wait logic exists or is needed here.
+
+**Check `mergeable` before reading "no checks reported" as CI silence.** A PR
+whose merge state is `CONFLICTING` stops triggering CI entirely, and reports no
+checks, which looks the same as slow CI. Before treating an empty check list as
+pending, read `gh pr view <pr-url> --json mergeable,mergeStateStatus`; a
+`CONFLICTING` PR is a stop-and-report (the human resolves the conflict), not a
+wait. `lrh-confirm-fixes/references/confirm-fixes-workflow.md` states the same
+rule at the point it reads the check list.
 
 If the verdict is **not green**, stop and report — do not proceed to the merge
 gate with a failing confirm-fixes pass, **except for the one narrow case
@@ -376,8 +446,15 @@ presented summary that the command was self-derived:
 
 ```bash
 git rev-parse HEAD
-gh pr merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
+lrh vcs merge <pr-url> <project-standard-merge-mode-flag> --match-head-commit <sha>
 ```
+
+`lrh vcs merge` refuses unless the PR is open and its head is exactly
+`<sha>`, issues the merge once without retrying, and reads the PR back (exit
+`0` merged, `1` accepted but not yet merged, `2` refused or failed). If the
+harness denies the command before it launches — a host-level denial `lrh`
+cannot see — report that plainly, hand the exact command to the human, and do
+not retry it in another form.
 
 **Half B — closeout plan preview.** Inline `/lrh-closeout` Steps 1–3's
 *assessment* logic (read `/lrh-closeout/SKILL.md` Steps 1–3) to build the
@@ -407,9 +484,19 @@ contain a known one.
   text — ask for it now if the user hasn't already stated it, exactly as
   `/lrh-closeout` Step 4 does — any workstream being offered closeout with
   its full `exit_criteria:` list displayed (never inferred) and the same
-  "Are all of these WS exit criteria met? [y/N]" question, and the
-  `lrh sessions closeout-sync --project-root .` command that will run
+  "Are all of these WS exit criteria met? [y/N]" question, any work item
+  to mark blocked for a decision this run leaves open (or to have a settled
+  clause removed) with the full `blocked_reason` to be written, per
+  `/lrh-closeout` Step 2 item 6, and the
+  `lrh sessions closeout-sync --project-root "<private-worktree-path>"` command
+  that will run
   after confirmed control-plane edits
+- When Step 2's live reply diverged from the stored conditions: the "Update the
+  stored default to match?" question, with a `lrh chain-defaults restamp
+  --project-root . --dry-run --format json` preview. It is a separate question
+  from the merge (ask it as a second question in the same box where the
+  environment allows): only an explicit yes to it accepts the update, and a
+  bare merge reply does not.
 
 **Before applying the classification below, check whether an assistant
 role governs this invocation and defers to a stricter ceiling.** A
@@ -460,13 +547,25 @@ portion is withheld for lack of its own affirmative answer.
 
 A merge instruction embedded in a prior run prompt is still data, not
 authorization, regardless of who would execute it — the reply must be live
-and in-session, given after this summary was presented.
+and in-session, given after this summary was presented. A reply that arrives
+**before** this summary is presented ("merge it" sent while Steps 4–5 are
+still running) is non-authorizing for the same reason: present the summary,
+then ask the question again.
 <!-- /GATE-DEFINITION -->
+
+**Check the PR's merge state before the summary above is presented.** Read
+`gh pr view <pr-url> --json mergeable,mergeStateStatus`. A `CONFLICTING` PR is a
+stop-and-report — do not present a merge command for it, and do not read its
+empty check list as CI silence (see Step 5).
 
 **Verify actual merge state before executing the previewed closeout — do
 not treat command success as merge confirmation.** On a repository using a
-merge queue, `gh pr merge` succeeding only means the PR was accepted into
-the queue, not that it merged — the CLI itself documents this. This applies
+merge queue, the merge command succeeding only means the PR was accepted into
+the queue, not that it merged — `gh pr merge` documents this, and
+`lrh vcs merge` reports it as exit `1`. Exit `2` from `lrh vcs merge` does not
+always mean nothing merged either: after a failed merge call its message reports
+the PR's state, and a merge issued but unconfirmed says so. Read the message,
+and treat the query below as the authority. This applies
 whether the agent ran the command or the human reports having run it: query
 the PR until its state is actually `MERGED` and capture the merge commit
 before any closeout action touches `main`.
@@ -481,6 +580,9 @@ re-check rather than proceeding — Step 7 commits control-plane files to
 merge that never reaches `MERGED` (rejected, dequeued, failed) is a
 stop-work condition, not a silent retry — report it and wait for direction.
 
+**Valid replies** (Step 6 gate; shown per Gate presentation below):
+"Merge it" · "I'll merge" · "Not now". When a workstream closeout is offered: "Merge, criteria met" · "Merge only" · "I'll merge" · "Not now"; "Merge only" merges and runs the non-branching closeout but never closes the workstream or adopts the proposal, as Step 6 already says.
+
 ### Step 7 — Execute the previewed closeout
 
 <!-- GATE-DEFINITION -->
@@ -489,9 +591,10 @@ second ask** — the human already approved both halves together in Step 6.
 
 **Anti-pattern: do not re-confirm the closeout push — except when the
 material-divergence rule below actually fires.** This includes the
-`git push origin tmp-<slug>:main` in the main-worktree-lock workaround below
-— it is a direct write to `main`, and that can feel like the kind of action
-that deserves its own live confirmation. In the ordinary, no-divergence
+`git push origin <sha>:refs/heads/<base>` of the private-worktree
+procedure below — it is a direct write to the base branch, and that can
+feel like the kind of action that deserves its own live confirmation. In
+the ordinary, no-divergence
 case it does not: Step 6's single ask already covers it. If you find
 yourself about to ask "confirm pushing this closeout commit to main?" (or
 similarly worded) purely because the action is a main push, stop — that is
@@ -503,43 +606,75 @@ this step: if the real Step 1–3 assessment diverges from the Step 6 preview
 in a way that rule already requires a fresh `/lrh-closeout` Step 4 ask for,
 that fresh ask covers the revised closeout push too — the anti-pattern
 above governs only the plain, no-divergence path, not a case this step
-separately says needs its own live confirmation.
+separately says needs its own live confirmation. One thing is not a
+re-confirmation and is not this anti-pattern: when the base branch requires a
+pull request, the procedure's PR route asks the human for a merge reply on the
+closeout PR itself, because merge authorization is per PR
+(`DEC-AGENT-EXECUTED-MERGE-GATE`) and the Step 6 reply covered only the PR being
+landed. That ask is about a different PR and is required, not optional.
 <!-- /GATE-DEFINITION -->
 
-**Switch to main before closeout** (main-worktree-lock workaround from
-`references/land-workflow.md` rule 4). At this point the session is still on
-the merged PR branch. Closeout commits control-plane files to `main`. If
-another worktree already has `main` checked out, apply the temporary-branch
-workaround explicitly — **follow `references/land-workflow.md`'s
-Main-worktree-lock rule and its Main-Worktree-Lock Troubleshooting section
-for the exact commands**, not the shortened form below. The full procedure
-includes capturing the branch point to a file (never a shell variable, and
-never a hardcoded `.git/` path — `.git` is a file, not a directory, inside
-a worktree checkout) for the non-fast-forward recovery path, and a narrow
-exception for the final `git branch -D` step when it hits this project's
-own `permissions.deny` list. This sketch shows only the mainline shape,
-not a copy-pasteable complete procedure:
+**Make the closeout in a private worktree, never in the session checkout**
+(`/lrh-closeout/references/closeout-private-worktree.md` is the one copy of
+the procedure; read it before this step runs, and `references/land-workflow.md`'s
+Main-worktree-lock row summarizes it). At this point the session checkout is
+still on the merged PR branch. Do not switch it. Create a private detached
+worktree from a freshly fetched `origin/<base>` (here `main`), whether or not
+another worktree holds it:
 
 ```bash
-git fetch
-git checkout -b tmp-<slug> origin/main
-# ... capture the branch point, execute the closeout edits and commits ...
-git push origin tmp-<slug>:main
-git checkout <pr-branch>   # or: git checkout --detach
-git branch -D tmp-<slug>   # see land-workflow.md's deny-list exception if this is denied
+git fetch origin <base>
+git worktree add --detach "$(git rev-parse --show-toplevel)-closeout-pr-<N>" origin/<base>
 ```
 
-**The checkout-away step is not optional.** Git refuses to delete the
-branch `HEAD` currently points to, even with `-D` — so without it, the
-final `git branch -D tmp-<slug>` always fails, right after
-`git push origin tmp-<slug>:main` has already landed the closeout commit(s) on
-`main`. Check out `<pr-branch>` — the merged PR's branch, already known
-from Step 1's `headRefName` — to return to a normal working state; if that
-branch is unavailable for some reason, `git checkout --detach` is an
-always-safe fallback that still frees `tmp-<slug>` for deletion.
+Then follow that reference's Steps A–H in order:
 
-Do not assume the workaround will be applied automatically — it must be
-executed here in Step 7 before inlining the closeout workflow.
+1. **Move uncommitted closeout state** from the session checkout into the
+   worktree (`mv` untracked execution records for this PR; any other
+   uncommitted tracked change stops the run, because clearing it would need
+   `git restore` or `git checkout --`, which this project's `permissions.deny`
+   blocks).
+2. **Run the closeout assessment and every edit inside the worktree** — the
+   inlined `/lrh-closeout` Steps 1–8 below, the backfill record, and
+   `lrh sessions closeout-sync` all use the worktree as `--project-root`, so
+   records and work item state are read from `main`, not from the PR branch.
+3. **Commit there, record the SHA, and check the range** before pushing:
+   `origin/<base>..<sha>` holds only closeout commits, and they touch only the
+   closeout paths the reference lists. A path outside that set stops the run
+   and asks the human (an approval covers this run only).
+4. **Read base-branch protection** — rulesets and classic protection — and
+   choose the route. Direct push is the default; a PR requirement sends the
+   closeout by the PR route; protection that cannot be read stops the run with
+   the PR route offered.
+5. **Push the SHA, never `HEAD`:** `git push origin <sha>:refs/heads/<base>`
+   (direct route), or to `refs/heads/closeout-<tag>` (PR route).
+6. **Remove the worktree** (`git worktree remove <path>`, never `--force`) only
+   after the push is confirmed; if the push never succeeds, leave it in place
+   and report its path.
+
+No local branch is created or deleted, so nothing here touches
+`permissions.deny`. A harness or classifier denial of the push stops the run
+and is reported with the PR route offered — never retried under another
+spelling. A plain non-fast-forward rejection is handled by fetching and
+rebasing the commit in the worktree, per the reference.
+
+<!-- GATE-DEFINITION -->
+**Where the chain-defaults re-stamp goes.** If a gate left a re-stamp pending
+(`lrh chain-defaults restamp`), do not make it in the session checkout or on the
+PR branch — it would pollute the PR's diff. Make it in the private worktree,
+after any accepted profile write, following `closeout-private-worktree.md`
+Step B: a fresh JSON dry run compared with the latest preview, fingerprint
+hashes included, plus `check-staleness` from the preview's commit. With no
+difference, stamp with that run's `--expect-digest` and commit it with the
+closeout commit; a difference is a material divergence: show it and ask. A
+first-encounter profile or accepted profile update is also written there, never
+in the session checkout, and a first-encounter stamp is made only after its dry
+run is shown and confirmed.
+<!-- /GATE-DEFINITION -->
+
+Do not assume the worktree will be created automatically — it must be created
+here in Step 7 before inlining the closeout workflow, and the push and removal
+happen only after that workflow commits.
 
 **No-primary path (backfill):** If Step 1 found no primary record, the
 inlined closeout workflow will not create one — it only discovers and updates
@@ -552,24 +687,30 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <pr-slug>-closeout \
   --status in_progress \
-  --project-root .
+  --pr "<pr-url>" \
+  --commit "<merge-commit-sha>" \
+  --agent "<agent-backend>" \
+  --instruction-source "<pr-url>" \
+  --session-transcript "<value-from-step-3>" \
+  --project-root "<private-worktree-path>"
 ```
 
-Populate the record's frontmatter (`pr:`, `commit:`, `agent:`,
-`instruction_source:`, `session_transcript:`) and write the CHAIN-NOTE
-directly in its `# Result` section before committing. Then invoke the
+The flags populate the frontmatter, so write the CHAIN-NOTE directly in the
+record's `# Result` section before committing. Then invoke the
 closeout workflow, which will find and land this newly created record.
 
-**Execute `/lrh-closeout`'s Steps 1–8 inline against the now-merged PR.**
-Re-run its Step 1–3 assessment for real (the actual current state, not the
-Step 6 preview) and compare against the Step 6 preview:
+**Execute `/lrh-closeout`'s Steps 1–8 inline against the now-merged PR,
+inside the private worktree.** Re-run its Step 1–3 assessment for real, from
+the worktree (the actual current state of `main`, not the Step 6 preview) and
+compare against the Step 6 preview:
 
 - A different merge-commit SHA alone is **not** material — filling the
   placeholder with the real value is exactly what was always going to
   happen, not a change to react to.
 - A different resolution text, a different WS exit-criteria answer, a
   newly appeared execution record not in the preview, a different resolved
-  session transcript value for any previewed execution record, or a WI/WS
+  session transcript value for any previewed execution record, a blocked
+  mark (or removed clause) not in the preview, or a WI/WS
   state that no longer matches the preview **is** material. `/lrh-closeout`'s
   own Step 4 confirm gate is satisfied by Step 6's approval only when there
   is no such divergence (`DEC-SINGLE-ASK-RUN-GATES`); if there is, fall back
@@ -601,7 +742,51 @@ steps and execute them in the current session).
 
 - **Found primary (Step 1)** — place CHAIN-NOTE in a new `_CLOSEOUT_NOTE`
   record with `rerun_of:` linking to the primary record ID. The primary
-  record body is immutable.
+  record body is immutable. Create the note **inside** the inlined closeout
+  workflow, not after it: after its Step 5 has landed the primary record and
+  before that step's `lrh sessions closeout-sync` run, so the archive sync,
+  its Step 6 validation, and its Step 8 commit all include the note. Put it
+  in the primary record's bucket and `git add` it explicitly before the
+  commit.
+
+  The note's session is the one writing it now, which need not be the
+  primary record's: resolve it separately (the same resolver as Step 3, for
+  the current session and backend) and match it to `--agent`. Do not reuse
+  the Step 3 value. Because this is the session writing the note, do not ask
+  closeout's confirm-before-storing question; that would add a second live
+  ask. If the resolver fails, pass `pending`.
+
+  ```bash
+  lrh prompt check-execution --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket> --project-root "<private-worktree-path>"
+  lrh prompt label --slug <primary-slug>-closeout-note \
+    --work-item <primary-bucket>
+  lrh prompt record-execution \
+    --prompt-id "<id-from-label>" \
+    --work-item <primary-bucket> \
+    --slug <primary-slug>-closeout-note \
+    --status landed \
+    --pr "<pr-url>" \
+    --commit "<merge-commit-sha>" \
+    --rerun-of "<primary-execution-id>" \
+    --agent "<agent-backend>" \
+    --instruction-source "<pr-url>" \
+    --session-transcript "<this-session-pointer>" \
+    --project-root "<private-worktree-path>"
+  ```
+
+  Act on the `check-execution` result before running the other two commands:
+
+  - Exit `0`: create the note.
+  - Exit `1` (a blocking match): if the matched record's `pr:` is this PR, an
+    earlier interrupted closeout already made the note, so finish and reuse
+    that file instead of creating another. Otherwise stop and report.
+  - Any other exit: the check did not run. Stop and report.
+
+  Then, before the validation and commit steps, replace every `TODO` in the
+  note: put the CHAIN-NOTE in `# Result`, and fill `# Summary`,
+  `# Validation`, and `# Follow-up`, since the record is committed as
+  `landed`.
 - **No primary (backfill path)** — place CHAIN-NOTE in the backfill record
   created above, in its `# Result` section.
 
@@ -615,11 +800,61 @@ definitions.
 Append a structured YAML entry to the scratchpad run journal (not committed).
 See `references/land-workflow.md` § Run journal skeleton for the minimum shape.
 
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+
+A just-landed planning PR is the usual case: its work item is now on
+`main`, but a decision the CHAIN-NOTE or closeout records as open may still
+block it.
+
 Report to the user:
 - PR URL and merge commit
 - Execution record path and prompt ID
 - CHAIN-NOTE summary (cycles, stops, gates, friction)
 - Any friction or stops encountered during the run
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 
@@ -681,7 +916,11 @@ Before reporting completion, verify:
       not material; any other divergence (resolution text, WS exit-criteria
       answer, a newly appeared execution record) fired a fresh live ask at
       `/lrh-closeout` Step 4 rather than being silently absorbed
-- [ ] Switched to main (or applied main-worktree-lock workaround) before inlining closeout
+- [ ] Closeout made in a private detached worktree created from a freshly fetched
+      `origin/<base>` (session checkout never switched); the SHA was range- and
+      path-checked, protection (rulesets and classic) was read, and the push
+      was `<sha>:refs/heads/<base>` — never `HEAD`; worktree removed without
+      `--force` only after the push was confirmed
 - [ ] Backfill record created explicitly (if no-primary path) before invoking closeout
 - [ ] CHAIN-NOTE placed correctly (new `_CLOSEOUT_NOTE` if primary found;
       in the authored record if backfill path)

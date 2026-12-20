@@ -106,6 +106,32 @@ skill's Step 5 branches from `main` via `git checkout main && git pull`, so
 if the work item file only exists on the still-open creation branch, the
 implementation branch is created without it.
 
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+
+Here that means: until the Path 1 PR merges, and while the item is
+`blocked: true` or has an unresolved `depends_on`, the closing question asks
+about that, and `/lrh-implement` or `/lrh-execute` for the item appears only
+as "After that (not actionable yet)".
+
 ### Path 1 — PR lifecycle (the branch Step 9 just pushed)
 
 Step 9 opens a PR containing the new work item file, and Step 10 pushes an
@@ -207,7 +233,10 @@ last line of defense.
 
 - Work items are always created in `proposed/` — they are never created
   directly as `active` or `resolved`.
-- `blocked: false` and `blocked_reason: null` are set for all new items.
+- `blocked: false` and `blocked_reason: null` are set for new items, unless
+  the interview named an open decision: then `blocked: true` with one
+  `Open decision: <question>` clause per decision (see
+  `work-item-schema.md` § Several blockers, and clearing them).
 - `resolution: null` is set for all new items.
 - `status` always matches the directory bucket.
 - `lrh validate` is run before reporting completion.

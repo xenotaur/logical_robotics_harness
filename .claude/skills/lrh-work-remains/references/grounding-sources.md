@@ -109,7 +109,8 @@ skipping the category silently.
     ("want me to also...", "should I...") that were never confirmed or
     declined. **Also cross-check any skill invoked this session against
     its own mandatory-offer steps** — e.g. `/lrh-closeout` Step 8 requires
-    offering `/export`; if that skill ran this session, confirm the offer
+    offering the backend-appropriate transcript archival/export workflow
+    when one is available; if that skill ran this session, confirm the offer
     was actually made, not just that *some* offer was made somewhere. A
     freeform transcript scan alone can miss a specific offer another
     skill's own checklist requires.
@@ -124,10 +125,11 @@ skipping the category silently.
     items touched or created this session. Do not rely on
     `lrh snapshot current_focus --stdout` for this, even when `lrh` is
     installed — its `Relevant Work Items` section
-    (`relevant_work_items()` in `src/lrh/assist/snapshot_cli.py:607-631`)
-    filters to work items whose `related_focus` list contains the current
-    focus id, and only falls back to "include all" if *zero* work items
-    repo-wide match that focus id. A session-touched WI with an unrelated
+    (`relevant_work_items()` in `src/lrh/assist/snapshot_cli.py`), when the
+    current focus is `active`, filters to work items whose `related_focus`
+    list contains its id, and only falls back to "include all" if *zero* work
+    items repo-wide match that focus id. A non-active focus (for example
+    `paused`) filters nothing. A session-touched WI with an unrelated
     or empty `related_focus` (a real case: the WI implementing this very
     skill has `related_focus: []`) can be silently excluded from that
     output while other, unrelated WIs still satisfy the fallback
@@ -139,7 +141,7 @@ skipping the category silently.
     not rely on `lrh snapshot current_focus --stdout` for this even when
     `lrh` is installed — its `current_focus` scope
     (`generate_current_focus_context()` in
-    `src/lrh/assist/snapshot_cli.py:746-810`) has no `## Workstreams`
+    `src/lrh/assist/snapshot_cli.py`) has no `## Workstreams`
     section at all (that section only exists in the separate `work_item`
     scope, `generate_work_item_context()`, a different command). Calling
     `lrh snapshot current_focus --stdout` for workstream data will always

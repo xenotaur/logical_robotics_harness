@@ -459,6 +459,13 @@ A focus document defines the active near-term operational charter for the projec
 - `completed`
 - `abandoned`
 
+Only a focus with status `active` counts as the active focus. Any other status
+means there is no active focus: precedence resolution does not narrow by it,
+no work item counts as focus-related, and the focus-scoped snapshot includes all
+work items. To say "no active focus right now", set `current_focus.md` to
+`status: paused` rather than removing the file, which LRH requires. See
+`project/memory/decisions/precedence_semantics.md`.
+
 #### Example
 
 ```yaml
@@ -543,7 +550,7 @@ Directory bucket is a derived, human-facing organization. Validation must detect
 - `resolved`
 - `abandoned`
 
-`blocked` is not a primary lifecycle status. It is a secondary attribute (`blocked: true|false`) that applies only to active work.
+`blocked` is not a primary lifecycle status. It is a secondary attribute (`blocked: true|false`) that applies to work not yet finished: `proposed` or `active`. A blocked `proposed` item records that it must not be started yet; its `blocked_reason` names what it waits for (an open decision, a prerequisite PR, an external event).
 
 #### Work-item path and identity rules
 - filename stem must match work item `id`
@@ -558,7 +565,7 @@ Terminal statuses (`resolved`, `abandoned`) require a non-null, non-empty `resol
 
 1. `status` must be one of: `proposed`, `active`, `resolved`, `abandoned`.
 2. `blocked` must be boolean when present.
-3. `blocked: true` is valid only when `status: active`.
+3. `blocked: true` is valid only when `status` is `proposed` or `active` (never `resolved` or `abandoned`).
 4. `blocked: true` requires non-empty `blocked_reason`.
 5. `status` in `{resolved, abandoned}` requires non-empty `resolution`.
 6. filename stem equals metadata `id`.

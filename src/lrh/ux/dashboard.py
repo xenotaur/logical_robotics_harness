@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from lrh import core_state
+from lrh.control import models as control_models
 from lrh.meta import workspace as meta_workspace
 
 
@@ -27,11 +28,13 @@ class OperationalStatus(StrEnum):
     UNKNOWN = "unknown"
 
 
+# Statusboard band labels, in sentence case like the rest of LRH Console
+# (owner decision of 2026-10-09, in PROP-LRH-CONSOLE-VISUAL-LANGUAGE, Vocabulary).
 _OPERATIONAL_STATUS_LABELS = {
-    OperationalStatus.NEEDS_ATTENTION: "Needs Attention",
-    OperationalStatus.ACTIVE_WORK: "Active Work",
-    OperationalStatus.AWAITING_REVIEW: "Awaiting Review",
-    OperationalStatus.STABLE: "Stable / No Action Needed",
+    OperationalStatus.NEEDS_ATTENTION: "Needs attention",
+    OperationalStatus.ACTIVE_WORK: "Active work",
+    OperationalStatus.AWAITING_REVIEW: "Awaiting review",
+    OperationalStatus.STABLE: "Stable",
     OperationalStatus.BLOCKED: "Blocked",
     OperationalStatus.UNKNOWN: "Unknown",
 }
@@ -46,9 +49,7 @@ _OPERATIONAL_STATUS_DESCRIPTIONS = {
     OperationalStatus.AWAITING_REVIEW: (
         "Work is ready for human, CI, pull-request, or policy review."
     ),
-    OperationalStatus.STABLE: (
-        "Current state is validated or otherwise supported by known evidence."
-    ),
+    OperationalStatus.STABLE: ("Validated and quiet: no action is needed now."),
     OperationalStatus.BLOCKED: (
         "Forward progress is stopped by a declared blocker or missing authority."
     ),
@@ -57,12 +58,15 @@ _OPERATIONAL_STATUS_DESCRIPTIONS = {
     ),
 }
 
+# Statusboard band order, Blocked first, as the owner chose (2026-10-09). It is
+# a display order, not derive_operational_status precedence, which checks
+# Awaiting review before Active work.
 OPERATIONAL_LANE_ORDER = (
+    OperationalStatus.BLOCKED,
     OperationalStatus.NEEDS_ATTENTION,
     OperationalStatus.ACTIVE_WORK,
     OperationalStatus.AWAITING_REVIEW,
     OperationalStatus.STABLE,
-    OperationalStatus.BLOCKED,
     OperationalStatus.UNKNOWN,
 )
 
@@ -357,6 +361,16 @@ def evidence_summary_from_core_state(
     return EvidenceSummaryView(state="available", total_count=total)
 
 
+def _focus_label(focus: core_state.FocusState | None) -> str | None:
+    """Focus title, marked with its status when it is not the active focus."""
+
+    if focus is None:
+        return None
+    if control_models.is_active_focus_status(focus.status):
+        return focus.title
+    return f"{focus.title} ({focus.status})"
+
+
 def project_summary_from_core_state(
     state: core_state.CoreProjectState,
 ) -> ProjectSummaryView:
@@ -371,7 +385,7 @@ def project_summary_from_core_state(
         steady=_is_known_steady(state),
     )
     status = derive_operational_status(inputs)
-    focus = state.current_focus.title if state.current_focus is not None else None
+    focus = _focus_label(state.current_focus)
     return ProjectSummaryView(
         project_id=str(state.identity.project_root),
         name=state.identity.project_name,

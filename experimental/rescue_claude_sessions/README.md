@@ -183,9 +183,8 @@ against the index — "and flags split project identities" is one step away.
 Stage 3 of `WS-SESSION-ARCHIVE-SYNC` is its natural host; no Stage 3 work items
 are filed yet.
 
-## Open question this incident informs
+## Decision this incident informed
 
-`PROP-LRH-SESSION-ARCHIVE-SYNC` defers the archive-root location because "the
-choice interacts with the user's backup and file-sync arrangements". This
-incident — agent state corrupted by a cloud-sync-managed directory — is direct
-evidence for that question and should be recorded against it.
+`PROP-LRH-SESSION-ARCHIVE-SYNC` Decision 7 keeps the archive root outside
+cloud-synced trees. This incident (agent state corrupted by a
+cloud-sync-managed directory) is direct evidence for that choice.

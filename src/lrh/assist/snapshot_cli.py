@@ -594,30 +594,71 @@ def list_work_items(project_dir: pathlib.Path) -> list[pathlib.Path]:
     return sorted(work_items_dir.glob("**/WI-*.md"))
 
 
-def current_focus_frontmatter(
-    project_dir: pathlib.Path,
-) -> tuple[dict[str, object], str]:
-    focus_path = project_dir / "focus" / "current_focus.md"
-    focus_text = read_text_if_exists(focus_path)
-    if focus_text is None:
-        raise FileNotFoundError(f"Missing required file: {focus_path}")
-    return parse_frontmatter(focus_text)
+def _unquoted(value: object) -> object:
+    """A summary-parser scalar without its quotes or trailing comment."""
+
+    if not isinstance(value, str):
+        return value
+    stripped = value.strip()
+    if stripped[:1] in ("'", '"'):
+        end = stripped.find(stripped[0], 1)
+        if end != -1:
+            return stripped[1:end]
+    return stripped.split(" #", maxsplit=1)[0].rstrip()
+
+
+def _filter_frontmatter(path: pathlib.Path) -> dict[str, object]:
+    """Frontmatter values for focus filtering.
+
+    Read with the control-plane parser, as the loader reads them, so core state
+    and this snapshot agree. A file that parser rejects falls back to the
+    summary parser, with quotes and trailing comments removed.
+    """
+
+    text = read_text_if_exists(path) or ""
+    try:
+        return control_parser.parse_markdown_text(text).frontmatter
+    except ValueError:
+        return {
+            key: (
+                [_unquoted(item) for item in value]
+                if isinstance(value, list)
+                else _unquoted(value)
+            )
+            for key, value in parse_frontmatter(text)[0].items()
+        }
+
+
+def _as_text(value: object) -> object:
+    """Compare ids as text, so ``id: 7`` matches however it was written."""
+
+    return value if value is None or isinstance(value, str) else str(value)
 
 
 def relevant_work_items(project_dir: pathlib.Path) -> tuple[list[pathlib.Path], str]:
-    focus_meta, _ = current_focus_frontmatter(project_dir)
-    focus_id = focus_meta.get("id")
+    focus_path = project_dir / "focus" / "current_focus.md"
+    if not focus_path.exists():
+        raise FileNotFoundError(f"Missing required file: {focus_path}")
+    focus_meta = _filter_frontmatter(focus_path)
+    focus_id = _as_text(focus_meta.get("id"))
+    status = focus_meta.get("status")
     items = list_work_items(project_dir)
+
+    if focus_meta and not control_models.is_active_focus_status(status):
+        return items, (
+            f"No active focus (current focus status is `{status or 'missing'}`); "
+            "including all work items."
+        )
 
     if not isinstance(focus_id, str):
         return items, "Focus id not detected; including all work items."
 
     matching: list[pathlib.Path] = []
     for item_path in items:
-        text = read_text_if_exists(item_path) or ""
-        meta, _ = parse_frontmatter(text)
-        related_focus = meta.get("related_focus")
-        if isinstance(related_focus, list) and focus_id in related_focus:
+        related_focus = _filter_frontmatter(item_path).get("related_focus")
+        if isinstance(related_focus, list) and focus_id in [
+            _as_text(value) for value in related_focus
+        ]:
             matching.append(item_path)
 
     if matching:

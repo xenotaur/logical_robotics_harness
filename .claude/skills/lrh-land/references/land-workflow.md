@@ -16,7 +16,7 @@ prose each run. Source: `PROP-LRH-LAND-EXECUTE` Decision 3.
 | **Primary record selection** | `grep pr: <url>` across `project/executions/`; classify each match as primary/side/ambiguous via the provenance check (§ Primary vs. side-record provenance check below) — **not** a bare filename-suffix exclusion, which misclassifies a primary record whose own topic slug ends in a reserved word |
 | **Found-or-backfill** | Found → body is immutable; CHAIN-NOTE goes in a new `_CLOSEOUT_NOTE` record with `rerun_of:`. Not found → backfill record authored directly; CHAIN-NOTE in that record |
 | **CHAIN-NOTE placement** | Always in the record being *authored* this run; never appended to an already-merged record body |
-| **Main-worktree-lock** | When all worktrees have `main` checked out: `git fetch → checkout --detach origin/main → apply changes and commit (stay detached until the closeout commit(s) exist) → push origin HEAD:main → checkout <pr-branch>` — no local branch is created, so there is nothing to delete (the project's `permissions.deny` blocks `git branch -D`/`-d`). Never push or check out `<pr-branch>` before the closeout commit(s) are made, or they land on the wrong branch and the push omits them; check out away only after the push succeeds: until then the commits are reachable only from the detached `HEAD` and the reflog — the explicit `origin` is required (a bare `HEAD:main` argument is parsed as a repository, not a refspec). **Capture the branch point when detaching, to a file, not a shell variable** — most agent harnesses run each Bash invocation as a separate process with no persisted shell state (only the working directory carries over), so a plain `closeout_base=$(...)` set at detach time will not survive to a later tool call that needs it. Write it where a later call can still read it — resolve the real git directory first, never hardcode `.git/`: in a worktree checkout, `.git` is a *file* containing a gitdir pointer, not a directory, so a literal `.git/lrh-closeout-base-<pr-number>` path fails (`Not a directory`). Use `$(git rev-parse --git-dir)`, which correctly resolves to the real git directory whether `.git` is a plain directory or a worktree pointer file: `git rev-parse origin/main > "$(git rev-parse --git-dir)/lrh-closeout-base-<pr-number>"` right alongside the `checkout --detach`, and read it back with `closeout_base=$(cat "$(git rev-parse --git-dir)/lrh-closeout-base-<pr-number>")` wherever the troubleshooting rows below need it. Remove the file (`rm "$(git rev-parse --git-dir)/lrh-closeout-base-<pr-number>"`) once the push succeeds and the checkout-away step runs — it has no further use once this run's closeout is done |
+| **Main-worktree-lock** | Closeout is committed in a private detached worktree, never in the session checkout, and pushed by explicit SHA. `git fetch` → `git worktree add --detach <toplevel>-closeout-<tag> origin/<base>` → move uncommitted closeout state in (`mv`) → run the closeout assessment and every edit inside it → commit, record the SHA, check that `origin/<base>..<sha>` holds only closeout commits touching only closeout paths → read base-branch protection (rulesets **and** classic) → `git push origin <sha>:refs/heads/<base>` (never `HEAD`), or by a closeout PR when the base requires one → `git worktree remove` (no `--force`) only after the push is confirmed. No local branch is created, so nothing touches the project's `permissions.deny` (`git branch -D`/`-d`, force push). Applies whether or not another worktree holds `main`. The full procedure, the allowed closeout paths, the protection table, the PR route, and the location test are in `lrh-closeout/references/closeout-private-worktree.md` — that file is the single source; this row is a summary |
 | **Stale-branch safety** | Before reusing a planning-PR branch: `git diff origin/main <branch> --stat` must confirm zero net lines |
 
 ## Main-Worktree-Lock Troubleshooting
@@ -27,8 +27,8 @@ production and their resolution.
 
 | Symptom | Resolution |
 |---|---|
-| **Non-fast-forward on push** | If `git push origin HEAD:main` is rejected as non-fast-forward, this usually means an unrelated commit landed on `main` concurrently — not a conflict with this run's own changes. Check as two separate commands, not one chained with `&&` (see the next row — this check is itself exactly the compound-command shape that can be denied ambiguously): first `git fetch origin main`, then `git merge-base --is-ancestor "$closeout_base" origin/main` (using the value captured at detach time, per the Main-worktree-lock row above — never re-derive it from the current `origin/main`, which has already moved). If it reports an ancestor, this is the clean-rebase case — run `git rebase origin/main` (on the detached `HEAD`). Ancestry alone does not guarantee a conflict-free rebase: if the rebase completes cleanly, retry the push; if it stops on a conflict, do not force through it or retry blindly — `git rebase --abort`, then stop and report the conflicting files for a human decision. If the ancestry check itself reports false (`$closeout_base` is not an ancestor of `origin/main`), this is not the benign concurrent-commit case — stop and report rather than rebasing against unrelated history. Never treat any of these outcomes as a stall or a policy block |
-| **Ambiguous permission denial** | If a chained/compound Bash call (multiple git operations joined by `&&` in one tool call) is denied by the permission layer with wording that reads like a policy or gate block, **first check whether any individual command in the chain matches this project's own `permissions.deny` list** (`docs/how-to/project-setup/claude-code-permissions.md` § What is deliberately still denied — e.g. `git push --force`, `git reset --hard`, `git checkout .`/`git restore`, `git branch -D`/`-d`, `git clean`, `rm -rf`). `permissions.deny` is an unconditional block that takes precedence over any allow rule — if a command in the chain genuinely matches, that is a real, intentional denial, not classifier ambiguity: stop and report it, do not retry in any form, chained or split. The Main-worktree-lock flow uses a detached `HEAD` precisely so it never needs `git branch -D`/`-d`; if that flow appears to require one, stop and report. Otherwise, when no command in the chain matches a deny rule, the ambiguity applies as normal — retry the same action as a single, minimal command first, since compound commands can be classified ambiguously independent of whether each individual command is itself safe |
+| **Non-fast-forward on push** | If `git push origin <sha>:refs/heads/<base>` is rejected as non-fast-forward, this usually means an unrelated commit landed on `<base>` concurrently — not a conflict with this run's own changes, and not a case for a closeout PR. Check as two separate commands, not one chained with `&&` (see the next row): first `git fetch origin <base>`, then `git merge-base --is-ancestor "$(cat "$(git rev-parse --git-dir)/lrh-closeout-base-<tag>")" origin/<base>` run inside the private worktree, which reads the branch point captured there when it was created (a file, not a shell variable, which would not survive to this call) — never re-derive it from the current `origin/<base>`, which has already moved. If it reports an ancestor, run `git rebase origin/<base>` in the private worktree, recompute the SHA, re-run the range and path check, and push again. If the rebase stops on a conflict, do not force through it or retry blindly — `git rebase --abort`, leave the worktree in place, then stop and report the conflicting files for a human decision. If the ancestry check reports false, this is not the benign concurrent-commit case — stop and report rather than rebasing against unrelated history. Never treat any of these outcomes as a stall or a policy block |
+| **Ambiguous permission denial** | If a chained/compound Bash call (multiple git operations joined by `&&` in one tool call) is denied by the permission layer with wording that reads like a policy or gate block, **first check whether any individual command in the chain matches this project's own `permissions.deny` list** (`docs/how-to/project-setup/claude-code-permissions.md` § What is deliberately still denied — e.g. `git push --force`, `git reset --hard`, `git checkout .`/`git restore`, `git branch -D`/`-d`, `git clean`, `rm -rf`). `permissions.deny` is an unconditional block that takes precedence over any allow rule — if a command in the chain genuinely matches, that is a real, intentional denial, not classifier ambiguity: stop and report it, do not retry in any form, chained or split. The Main-worktree-lock flow uses a private worktree and pushes a SHA precisely so it never needs `git branch -D`/`-d`; if that flow appears to require one, stop and report. A harness or classifier denial of the closeout push itself is not this case: it stops the run and is reported with the PR route offered, with no retry under another spelling. Otherwise, when no command in the chain matches a deny rule, the ambiguity applies as normal — retry the same action as a single, minimal command first, since compound commands can be classified ambiguously independent of whether each individual command is itself safe |
 
 **Multi-round review-response naming.** A single `/lrh-land` run can invoke
 `/lrh-review-response` more than once (Step 4's loop). Each round reuses the
@@ -379,6 +379,14 @@ A `_CLOSEOUT_NOTE` record must be placed in the same execution directory
 bucket as the primary record (e.g., `project/executions/WI-FOO/` if the
 primary is there, not `AD_HOC/`).
 
+Name it from the primary record: its slug is `<primary-slug>-closeout-note`,
+where `<primary-slug>` is the primary record's own slug, never the bare work
+item slug. One work item often has two PRs (the one that files it and the one
+that implements it), so a bare `<wi-slug>-closeout-note` can already exist:
+the pre-mint slug check then blocks, and the note no longer matches its
+primary's slug in the provenance check above. Run the check against the
+primary's bucket (`--work-item <bucket>`).
+
 ---
 
 ## Run Journal Skeleton
@@ -514,9 +522,10 @@ inventing new wording. Wait for explicit confirmation, same as today — never
 skip the live reply here, regardless of `chain_init_confirmation`'s stored
 value, since `skip_if_opted_in` requires the two-step consent in the next
 section, and that consent cannot yet exist for values nobody has ever
-live-confirmed. On confirmation, write the file with
-`confirmed_commit: $(git rev-parse HEAD)` and
-`confirmed_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)`. Do not run the staleness
+live-confirmed. On confirmation, write the file (with `confirmed_commit: null`
+and `confirmed_at: null` lines), then stamp it with `lrh chain-defaults
+restamp` as described in "Re-stamping" below — never hand-write the two
+stamp fields. Do not run the staleness
 check (below) in this case — there is nothing to compare `confirmed_commit`
 against yet.
 
@@ -542,7 +551,22 @@ If the user's live reply diverges from the stored values (wording changed,
 not just re-confirmed), apply the **Decision 4 profile-update offer**: at
 the end of the run, ask "Update the stored default to match?" — never
 silently persist a one-off override. Only rewrite the file on explicit yes,
-and re-stamp `confirmed_commit`/`confirmed_at`.
+and re-stamp it with `lrh chain-defaults restamp` (see "Re-stamping" below).
+
+**Where a run that ends in a closeout writes the profile.** In `/lrh-land`,
+including when `/lrh-execute` reaches it, neither write above (the
+first-encounter profile, or an accepted update) is made in the session
+checkout, and the update offer is not left to the end of the run: ask it with
+the Step 6 merge and closeout summary, as a separate question that a bare merge
+reply does not answer, so an accepted update can be written before the closeout
+commit. Keep the accepted wording, then write, stamp and commit the file in the
+closeout's private worktree
+(`/lrh-closeout/references/closeout-private-worktree.md`, Step B). A grant of
+skip consent can only follow that write: run the grant command in the private
+worktree before removing it, or later in a checkout that has the new file (it
+hashes the file under the current directory; `git config --local` is shared by
+every worktree of the clone). If the run stops before closeout, report that the
+profile was not written.
 
 ### `skip_if_opted_in` — the five requirements (`DEC-CHAIN-INIT-SKIP-CONSENT`) plus the Stage 3.5 compensating control (`DEC-GATE-POLICY-CASCADE`)
 
@@ -642,12 +666,22 @@ entirely:
 
 ```bash
 CONFIRMED_COMMIT="$(grep '^confirmed_commit:' project/config/chain-defaults.yaml | sed 's/^confirmed_commit: *//; s/^"//; s/"$//')"
+CONFIRMED_AT="$(grep '^confirmed_at:' project/config/chain-defaults.yaml | sed 's/^confirmed_at: *//; s/^"//; s/"$//')"
 if [ "$CONFIRMED_COMMIT" = "null" ] || [ -z "$CONFIRMED_COMMIT" ]; then
   echo "No prior confirmation on record — staleness check does not apply; use the first-encounter path above." >&2
 else
-  lrh chain-defaults check-staleness --confirmed-commit "$CONFIRMED_COMMIT" --project-root .
+  lrh chain-defaults check-staleness --confirmed-commit "$CONFIRMED_COMMIT" --confirmed-at "$CONFIRMED_AT" --project-root .
 fi
 ```
+
+`--confirmed-at` matters only for user-scope installed targets (outside the
+working tree, e.g. `~/.claude/skills/...`): their fingerprint store is bound
+to the `(confirmed_commit, confirmed_at)` stamp it was recorded with and is
+accepted only when that stamp matches this profile's. Without it — or when
+the stamps differ, e.g. the store was written by a re-stamp that never
+landed on this branch — those targets fail closed. Both values are compared
+in canonical form (full SHA; ISO-8601 UTC with `Z`), so quoting or offset
+spelling in the profile doesn't matter.
 
 The watched files (`lrh.gate_staleness.DEFAULT_WATCHED_FILES`) are the four
 originally watched files, the three previously under-watched skills
@@ -669,7 +703,13 @@ src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md
 src/lrh/skills/lrh-review-response/SKILL.md
 src/lrh/skills/lrh-closeout/SKILL.md
 src/lrh/skills/lrh-closeout/references/closeout-workflow.md
+src/lrh/skills/lrh-closeout/references/closeout-private-worktree.md
 ```
+
+`closeout-private-worktree.md` joined the list with
+`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`: it says when a closeout asks the human
+(a re-stamp that differs from its preview, a path outside the closeout set,
+and merging a closeout PR).
 
 `src/lrh/skills/lrh-confirm-fixes/references/confirm-fixes-workflow.md` and
 `src/lrh/skills/lrh-self-review/SKILL.md` were checked and contain no gate
@@ -717,9 +757,8 @@ are actually stored* (see the field description above), having been shown
 what changed (the requirement just above) — not merely "a live reply
 happened":
 
-- **Reply matches the stored text (no divergence):** write
-  `confirmed_commit: $(git rev-parse HEAD)` and
-  `confirmed_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)`. This is not a no-op:
+- **Reply matches the stored text (no divergence):** re-stamp per
+  "Re-stamping" below. This is not a no-op:
   the human explicitly re-affirmed the current gate text, and that
   affirmation is exactly what `confirmed_commit` exists to record —
   previously nothing re-stamped here, which is the bug this section fixes.
@@ -734,6 +773,42 @@ happened":
   un-ratified value as freshly confirmed, exactly the failure mode Risk
   Notes warns against, just reached via a declined profile-update instead
   of a silent skip.
+
+**Re-stamping.** `lrh chain-defaults restamp` is the only way to write
+`confirmed_commit`/`confirmed_at`. It stamps HEAD's full SHA and the current
+UTC time and, in the same act, records content fingerprints for every
+user-scope installed watch target into the clone's git common dir (never
+committed), bound to that same stamp — so git-tracked and fingerprinted
+targets always share one confirmation baseline. Always two calls, with the
+preview inside the gate:
+
+```bash
+lrh chain-defaults restamp --project-root . --dry-run
+# show its output in the gate; after the confirming reply:
+lrh chain-defaults restamp --project-root . --expect-digest <plan_digest>
+```
+
+The dry run prints the stale-files list, the fingerprint plan
+(`new`/`unchanged`/`changed`/`removed`), the new stamp, and a `plan_digest`
+over everything except the timestamp. The real run refuses (exit 2, nothing
+written) if its plan no longer matches that digest — so it can never record
+content the human wasn't shown. It also refuses if the staleness check
+itself fails (outside the first-encounter case), if any installed target is
+unresolved, missing, or unreadable, or if the new stamp would equal the
+current one.
+Only hashes are stored, so for a `changed` user-scope entry it can say the
+content differs, not what changed. Because skip consent is bound to this
+file's blob hash, every re-stamp invalidates it; re-grant via
+`/lrh-config-gates`.
+
+**Sanctioned re-stamp points** — both require the same re-stamp condition
+above (the `stale files` payload was shown and the live reply agrees with
+the persisted text): (1) this chain-authorization gate, and (2)
+`/lrh-config-gates`'s separately confirmed re-confirm step, which shows the
+same stale-files payload outside a chain run. Nothing else re-stamps, and
+fingerprints are never recorded except by `restamp`. A stale result whose
+reasons cite a missing or mismatched fingerprint store (user-scope installed
+targets in a client repo) is cleared the same way, at either point.
 
 Do not silently rewrite the stored value based on the fallback's `exit 1`
 signal *alone* — the "do not silently rewrite" caution applies to both the
@@ -750,3 +825,45 @@ is invisible to this check by construction, the same failure shape as the
 old under-watch defect, just scoped to one file instead of the whole
 mechanism.
 <!-- /GATE-DEFINITION -->
+
+**CLI/skill preflight (not a gate; run before the first `chain-defaults` call).**
+These instructions name `lrh chain-defaults` subcommands that only newer CLIs
+provide. Confirm the CLI on `PATH` matches the installed skills first:
+
+```bash
+lrh chain-defaults --help   # the {...} list must include: check-staleness,status,restamp
+lrh chain-defaults status --project-root . --format json   # see the "cli" block
+```
+
+If `restamp` is missing, or `lrh chain-defaults restamp` fails with
+`invalid choice`, stop: the CLI is older than these skills (typically a second
+`lrh` earlier on `PATH`, or an editable install pointing at an older
+checkout). Check `which -a lrh`, `lrh --version`, and the `cli.module_path`
+the status JSON reports, reinstall the CLI from the checkout the skills were
+installed from, and re-run. Do not treat this as the gate files having
+changed, and do not hand-edit `confirmed_commit`, `confirmed_at`, or the
+fingerprint store to get past it.
+
+Read each stale entry by its `category` (`status`/`check-staleness`/`restamp`
+`--format json`): `no_baseline` means no fingerprint was ever recorded, **not**
+that the file changed; `content_changed` means the installed file differs from
+its recorded fingerprint; `baseline_stamp_mismatch` means the recorded
+fingerprints belong to a different confirmation stamp than the profile;
+`confirmed_at_not_supplied` means the check was run without `--confirmed-at`,
+so a recorded baseline could not be validated (re-run with it; not a change);
+`baseline_store_invalid` means the recorded store is unreadable or malformed
+(preview a fresh baseline with `restamp --dry-run`; never hand-edit it); the
+`target_*` categories mean the installed file is missing, unreadable, or
+unresolvable, and are reported before any baseline question. Text output prints a `next step:` line per category.
+
+**Configured targets verified is not all installations verified.** The
+staleness check and `restamp` watch only the targets in
+`project/agent_skills.yaml` (default when absent: `claude`, user scope). A
+clean result, or a restamp, establishes a baseline for those installations
+only. `status` and `restamp --dry-run` print a `coverage` block listing the
+watched installations and any `unwatched_installations` — directories that
+hold LRH skills (for example `~/.agents/skills` for Codex) but are not
+watched; when it is non-empty, `verification_scope` is
+`configured_targets_only` and the report must not be read as approving those
+installations. To watch them, list them under `targets:` (for example
+`targets: [claude, codex]`) via `/lrh-config-skills`, then re-preview.

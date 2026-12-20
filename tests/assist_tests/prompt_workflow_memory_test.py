@@ -42,6 +42,80 @@ class WriteMemoryTest(unittest.TestCase):
             index_content = result.index_path.read_text(encoding="utf-8")
             self.assertIn("feedback_foo_bar.md", index_content)
 
+    def test_write_overwrite_preserves_unknown_frontmatter_keys(self) -> None:
+        """Regression for WI-LRH-MEMORY-WRITE-OVERWRITE-PRESERVE-METADATA:
+        an ordinary `write` overwrite (same-agent revision) must preserve
+        unknown frontmatter keys, the same guarantee `repair` already has.
+        This test fails without the fix: pre-fix, `write_memory`'s
+        overwrite path never derived preserved lines, so the second write
+        below silently dropped `node_type`/`originSessionId`."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "feedback_x.md").write_text(
+                "---\nname: feedback-x\ndescription: original\nmetadata:\n"
+                "  type: feedback\n  authored_by: claude_app\n"
+                "  node_type: memory\n  originSessionId: abc-123\n"
+                "---\n\noriginal body\n",
+                encoding="utf-8",
+            )
+
+            result = prompt_workflow_memory.write_memory(
+                project_root,
+                "feedback-x",
+                description="revised",
+                type_="feedback",
+                agent="claude_app",
+                body="revised body\n",
+                claude_projects_root=claude_root,
+            )
+            content = result.memory_path.read_text(encoding="utf-8")
+
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(content)
+            self.assertEqual(frontmatter["description"], "revised")
+            self.assertEqual(frontmatter["metadata"]["node_type"], "memory")
+            self.assertEqual(frontmatter["metadata"]["originSessionId"], "abc-123")
+
+    def test_write_force_overwrite_preserves_unknown_frontmatter_keys(self) -> None:
+        """The auto-derive of preserved lines on overwrite is not gated on
+        force=True -- only the (separate, pre-existing) cross-agent
+        authored_by check is. A forced, cross-agent revision must still
+        preserve the destination's own unknown keys."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "feedback_x.md").write_text(
+                "---\nname: feedback-x\ndescription: original\nmetadata:\n"
+                "  type: feedback\n  authored_by: claude\n"
+                "  node_type: memory\n---\n\noriginal body\n",
+                encoding="utf-8",
+            )
+
+            result = prompt_workflow_memory.write_memory(
+                project_root,
+                "feedback-x",
+                description="revised",
+                type_="feedback",
+                agent="codex",
+                body="revised body\n",
+                force=True,
+                claude_projects_root=claude_root,
+            )
+
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(
+                result.memory_path.read_text(encoding="utf-8")
+            )
+            self.assertEqual(frontmatter["metadata"]["authored_by"], "codex")
+            self.assertEqual(frontmatter["metadata"]["node_type"], "memory")
+
     def test_write_rejects_invalid_type(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
@@ -336,6 +410,35 @@ class ListMemoriesTest(unittest.TestCase):
 
 
 class ValidateCorpusTest(unittest.TestCase):
+    def test_validate_reports_a_name_filename_mismatch(self) -> None:
+        """Required change for WI-LRH-MEMORY-WRITE-OVERWRITE-PRESERVE-
+        METADATA: a memory whose name: field doesn't map back to its own
+        filename (the shape that made repair silently create a stray
+        duplicate) must be reported, not silently tolerated."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "feedback_mismatched.md").write_text(
+                "---\nname: mismatched\ndescription: d\nmetadata:\n"
+                "  type: feedback\n  authored_by: claude_app\n---\n\nbody\n",
+                encoding="utf-8",
+            )
+            (memory_dir / "feedback_ok.md").write_text(
+                "---\nname: feedback-ok\ndescription: d\nmetadata:\n"
+                "  type: feedback\n  authored_by: claude_app\n---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            report = prompt_workflow_memory.validate_corpus(
+                project_root, claude_projects_root=claude_root
+            )
+
+            self.assertEqual(report.name_mismatch, ("feedback_mismatched.md",))
+
     def test_validate_empty_corpus(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             report = prompt_workflow_memory.validate_corpus(
@@ -404,6 +507,56 @@ class ValidateCorpusTest(unittest.TestCase):
 
 
 class RepairMemoryTest(unittest.TestCase):
+    def test_repair_writes_back_to_the_same_file_it_opened(self) -> None:
+        """Regression for WI-LRH-MEMORY-WRITE-OVERWRITE-PRESERVE-METADATA:
+        when a memory's `name:` field omits a type prefix its on-disk
+        filename carries (a pre-existing data-quality issue, not
+        introduced by repair), repair must still write back to the exact
+        file it opened -- never derive a different destination filename
+        from the frontmatter's own `name:` field. This test fails without
+        the fix: pre-fix, a second file
+        (`closeout_direct_main_push_blocked_use_pr.md`) was silently
+        created alongside the untouched, unfixed original."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            original = (
+                memory_dir / "feedback_closeout_direct_main_push_blocked_use_pr.md"
+            )
+            original.write_text(
+                "---\nname: closeout-direct-main-push-blocked-use-pr\n"
+                "description: d\nmetadata:\n  type: feedback\n---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "feedback-closeout-direct-main-push-blocked-use-pr",
+                sets={"metadata.authored_by": "claude_app"},
+                claude_projects_root=claude_root,
+            )
+
+            self.assertEqual(path, original)
+            self.assertEqual(
+                sorted(
+                    p.name
+                    for p in memory_dir.glob("*.md")
+                    if p.name != prompt_workflow_memory.INDEX_FILENAME
+                ),
+                ["feedback_closeout_direct_main_push_blocked_use_pr.md"],
+            )
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(
+                original.read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                frontmatter["name"], "feedback-closeout-direct-main-push-blocked-use-pr"
+            )
+            self.assertEqual(frontmatter["metadata"]["authored_by"], "claude_app")
+
     def test_repair_requires_authored_by_when_none_exists(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             claude_root = pathlib.Path(tmp) / "claude-projects"
@@ -675,6 +828,524 @@ class RepairMemoryTest(unittest.TestCase):
             )
             self.assertEqual(report_after.unindexed, ())
             self.assertIn("feedback_orphan.md", report_after.conforming)
+
+    def test_repair_reindents_a_preserved_key_from_a_differently_indented_source(
+        self,
+    ) -> None:
+        """Regression (found by review on PR #702): a source file whose
+        metadata block uses four-space indentation (still valid YAML) must
+        not corrupt the output. The preserved line was previously spliced
+        in at its *original* indentation, landing beneath the freshly
+        generated two-space `applies_to` sequence item and producing
+        frontmatter that failed to re-parse."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "legacy.md").write_text(
+                "---\nname: legacy\ndescription: d\nmetadata:\n"
+                "    type: feedback\n    node_type: memory\n---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "legacy",
+                sets={"metadata.authored_by": "claude_app"},
+                claude_projects_root=claude_root,
+            )
+            content = path.read_text(encoding="utf-8")
+
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(content)
+            self.assertEqual(frontmatter["metadata"]["node_type"], "memory")
+            self.assertEqual(frontmatter["metadata"]["authored_by"], "claude_app")
+            self.assertIn("\n  node_type: memory\n", content)
+
+    def test_repair_recognizes_a_quoted_canonical_key(self) -> None:
+        """Regression (found by review on PR #702): a quoted canonical key
+        (`"description": old`) was not recognized as canonical, so it was
+        preserved as a stale duplicate that silently won over `--set
+        description=new` on re-parse (YAML keeps the last occurrence of a
+        duplicate key)."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "legacy.md").write_text(
+                '---\nname: legacy\n"description": old\nmetadata:\n'
+                "  type: feedback\n  authored_by: codex\n---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "legacy",
+                sets={"description": "new"},
+                claude_projects_root=claude_root,
+            )
+            content = path.read_text(encoding="utf-8")
+
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(content)
+            self.assertEqual(frontmatter["description"], "new")
+            self.assertNotIn('"description"', content)
+
+    def test_repair_preserves_claude_code_auto_memory_metadata(self) -> None:
+        """Regression for WI-LRH-MEMORY-REPAIR-PRESERVE-METADATA: repair must
+        not drop unknown frontmatter keys when backfilling authored_by on a
+        legacy, Claude-Code-auto-memory-authored file. This test fails
+        without the fix: the pre-fix _render_memory_file emits only name/
+        description/metadata.{type,authored_by,applies_to}, silently
+        discarding node_type/originSessionId/modified."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            original = (
+                "---\n"
+                "name: feedback-gh-api-jq-arg-flag\n"
+                "description: gh api --jq does not accept a separate --arg flag\n"
+                "metadata: \n"
+                "  node_type: memory\n"
+                "  type: feedback\n"
+                "  originSessionId: 0f1bccdb-af9f-45df-bcbe-7151730fd643\n"
+                "  modified: 2026-08-19T04:27:39.225Z\n"
+                "---\n\nbody text here\n"
+            )
+            (memory_dir / "feedback_gh_api_jq_arg_flag.md").write_text(
+                original, encoding="utf-8"
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "feedback-gh-api-jq-arg-flag",
+                sets={"metadata.authored_by": "claude_app"},
+                claude_projects_root=claude_root,
+            )
+            content = path.read_text(encoding="utf-8")
+
+            self.assertIn("authored_by: claude_app", content)
+            self.assertIn("  node_type: memory\n", content)
+            self.assertIn(
+                "  originSessionId: 0f1bccdb-af9f-45df-bcbe-7151730fd643\n", content
+            )
+            # Byte-for-byte: a YAML parse-then-safe_dump round trip would
+            # instead rewrite this to "2026-08-19 04:27:39.225000+00:00".
+            self.assertIn("  modified: 2026-08-19T04:27:39.225Z\n", content)
+            self.assertIn("body text here", content)
+
+    def test_repair_preserves_extras_in_both_positions(self) -> None:
+        """Regression: a preserved top-level key ordered BEFORE ``metadata:``
+        in the source, combined with a preserved metadata-nested key, must
+        not corrupt the output. An earlier version of the fix concatenated
+        both preserved groups into one flat, appended list regardless of
+        where they belonged, which placed the metadata-nested line after
+        the top-level line -- outside the ``metadata:`` mapping -- and the
+        result failed to re-parse at all (``mapping values are not
+        allowed here``)."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "legacy.md").write_text(
+                "---\n"
+                "name: legacy\n"
+                "custom: before\n"
+                "description: d\n"
+                "metadata:\n"
+                "  type: feedback\n"
+                "  node_type: memory\n"
+                "---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "legacy",
+                sets={"metadata.authored_by": "claude_app"},
+                claude_projects_root=claude_root,
+            )
+            content = path.read_text(encoding="utf-8")
+
+            # Must re-parse -- this is the assertion the pre-fix version failed.
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(content)
+            self.assertEqual(frontmatter["custom"], "before")
+            self.assertEqual(frontmatter["metadata"]["node_type"], "memory")
+            self.assertEqual(frontmatter["metadata"]["authored_by"], "claude_app")
+
+    def test_repair_preserves_an_unknown_top_level_key(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "legacy.md").write_text(
+                "---\n"
+                "name: legacy\n"
+                "description: d\n"
+                "custom_top_level: keep-me\n"
+                "metadata:\n"
+                "  type: feedback\n"
+                "---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "legacy",
+                sets={"metadata.authored_by": "claude_app"},
+                claude_projects_root=claude_root,
+            )
+            content = path.read_text(encoding="utf-8")
+
+            self.assertIn("custom_top_level: keep-me", content)
+            self.assertIn("authored_by: claude_app", content)
+
+    def test_repair_preserved_keys_cannot_shadow_canonical_fields(self) -> None:
+        """A same-named extra key (however it got there) must never win over
+        the canonical value repair computes."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "legacy.md").write_text(
+                "---\n"
+                "name: legacy\n"
+                "description: d\n"
+                "metadata:\n"
+                "  type: feedback\n"
+                "  authored_by: sneaky\n"
+                "  node_type: memory\n"
+                "---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "legacy",
+                sets={"metadata.authored_by": "claude_app"},
+                claude_projects_root=claude_root,
+            )
+            content = path.read_text(encoding="utf-8")
+
+            self.assertIn("authored_by: claude_app", content)
+            self.assertNotIn("authored_by: sneaky", content)
+            self.assertEqual(content.count("authored_by:"), 1)
+            self.assertIn("node_type: memory", content)
+
+    def test_repair_output_unchanged_for_canonical_only_frontmatter(self) -> None:
+        """No unknown keys to preserve -> byte-identical to today's output."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "codex_authored.md").write_text(
+                "---\n"
+                "name: codex-authored\n"
+                "description: original\n"
+                "metadata:\n"
+                "  type: feedback\n"
+                "  authored_by: codex\n"
+                "---\n\noriginal body\n",
+                encoding="utf-8",
+            )
+
+            path = prompt_workflow_memory.repair_memory(
+                project_root,
+                "codex-authored",
+                sets={"description": "patched"},
+                claude_projects_root=claude_root,
+            )
+
+            self.assertEqual(
+                path.read_text(encoding="utf-8"),
+                "---\n"
+                "name: codex-authored\n"
+                "description: patched\n"
+                "metadata:\n"
+                "  type: feedback\n"
+                "  authored_by: codex\n"
+                "  applies_to:\n"
+                "  - codex\n"
+                "---\n\noriginal body\n",
+            )
+
+
+class UnquoteYamlKeyTest(unittest.TestCase):
+    def test_strips_matching_double_quotes(self) -> None:
+        self.assertEqual(
+            prompt_workflow_memory._unquote_yaml_key('"description"'), "description"
+        )
+
+    def test_strips_matching_single_quotes(self) -> None:
+        self.assertEqual(
+            prompt_workflow_memory._unquote_yaml_key("'authored_by'"), "authored_by"
+        )
+
+    def test_leaves_an_unquoted_key_unchanged(self) -> None:
+        self.assertEqual(prompt_workflow_memory._unquote_yaml_key("name"), "name")
+
+    def test_leaves_a_mismatched_quote_unchanged(self) -> None:
+        self.assertEqual(prompt_workflow_memory._unquote_yaml_key("\"name'"), "\"name'")
+
+
+class ExtractPreservedFrontmatterLinesTest(unittest.TestCase):
+    def test_recognizes_a_quoted_canonical_top_level_key(self) -> None:
+        text = 'name: x\n"description": d\nmetadata:\n  type: feedback\n'
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, [])
+        self.assertEqual(metadata, [])
+
+    def test_recognizes_a_quoted_canonical_metadata_key(self) -> None:
+        text = "name: x\ndescription: d\nmetadata:\n  'type': feedback\n"
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, [])
+        self.assertEqual(metadata, [])
+
+    def test_reindents_a_metadata_nested_key_from_four_spaces(self) -> None:
+        text = (
+            "name: x\ndescription: d\nmetadata:\n"
+            "    type: feedback\n    node_type: memory\n"
+        )
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, [])
+        self.assertEqual(metadata, ["  node_type: memory"])
+
+    def test_no_unknown_keys_returns_empty(self) -> None:
+        text = (
+            "name: x\ndescription: d\nmetadata:\n"
+            "  type: feedback\n  authored_by: claude_app\n"
+        )
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, [])
+        self.assertEqual(metadata, [])
+
+    def test_preserves_top_level_and_nested_unknown_keys_verbatim_and_separately(
+        self,
+    ) -> None:
+        """Top-level and metadata-nested preserved lines come back as two
+        separate lists -- see the regression this guards in
+        RepairMemoryTest.test_repair_preserves_extras_in_both_positions."""
+
+        text = (
+            "name: x\ndescription: d\ncustom: kept\nmetadata:\n"
+            "  type: feedback\n  node_type: memory\n"
+            "  modified: 2026-08-19T04:27:39.225Z\n"
+        )
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, ["custom: kept"])
+        self.assertEqual(
+            metadata,
+            ["  node_type: memory", "  modified: 2026-08-19T04:27:39.225Z"],
+        )
+
+    def test_rejects_a_top_level_block_sequence_value(self) -> None:
+        """A list written at the key's own indentation (`tags:\\n- a\\n- b`,
+        ordinary and common YAML style) must be rejected, not silently
+        dropped -- a line-based split cannot safely re-nest it."""
+
+        text = "name: x\ndescription: d\ntags:\n- a\n- b\nmetadata:\n  type: feedback\n"
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_a_metadata_nested_block_sequence_value(self) -> None:
+        text = (
+            "name: x\ndescription: d\nmetadata:\n  type: feedback\n"
+            "  tags:\n  - a\n  - b\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_flow_style_metadata_with_inline_content(self) -> None:
+        text = (
+            "name: x\ndescription: d\nmetadata: {type: feedback, node_type: memory}\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_accepts_a_non_mapping_metadata_scalar(self) -> None:
+        """`metadata: broken` (a non-mapping scalar) has no extra keys to
+        preserve -- it is not the flow-mapping case above and must not
+        raise; `repair_memory` recovers from it separately."""
+
+        text = "name: x\ndescription: d\nmetadata: broken\n"
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, [])
+        self.assertEqual(metadata, [])
+
+    def test_preserves_a_null_scalar_unknown_key(self) -> None:
+        """A key with no value on its own line (`custom:` alone, ordinary
+        YAML for a null scalar) is a genuine single-line value -- it must
+        be preserved verbatim, not rejected as an unrepresentable nested
+        block."""
+
+        text = (
+            "name: x\ndescription: d\ncustom:\nmetadata:\n  type: feedback\n  weird:\n"
+        )
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, ["custom:"])
+        self.assertEqual(metadata, ["  weird:"])
+
+    def test_preserves_single_line_flow_collection_values(self) -> None:
+        """A flow-style list or mapping that fits on the key's own line is
+        a single-line value like any other -- it is preserved verbatim,
+        not rejected (only a value that continues onto further lines is)."""
+
+        text = (
+            "name: x\ndescription: d\ntags: [a, b]\nmetadata:\n"
+            "  type: feedback\n  extra: {x: 1}\n"
+        )
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, ["tags: [a, b]"])
+        self.assertEqual(metadata, ["  extra: {x: 1}"])
+
+    def test_rejects_a_block_scalar_value(self) -> None:
+        text = (
+            "name: x\ndescription: d\nnote: |\n  line one\n  line two\n"
+            "metadata:\n  type: feedback\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_a_block_sequence_with_an_internal_blank_line(self) -> None:
+        """Regression: a blank line inside a block sequence (valid YAML --
+        `tags:\\n\\n- a\\n- b` parses identically to the no-blank form) must
+        not terminate the block scan early. An earlier version of the fix
+        stopped scanning at the blank line, silently dropping the
+        sequence items that came after it instead of raising."""
+
+        text = (
+            "name: x\ndescription: d\ntags:\n\n- a\n- b\n"
+            "metadata:\n  type: feedback\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_a_metadata_nested_block_sequence_with_an_internal_blank_line(
+        self,
+    ) -> None:
+        text = (
+            "name: x\ndescription: d\nmetadata:\n  type: feedback\n"
+            "  tags:\n\n  - a\n  - b\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_a_block_sequence_interrupted_by_a_comment_line(self) -> None:
+        """Regression: a comment line between a key and its block-sequence
+        items (valid YAML -- PyYAML ignores the comment the same way it
+        ignores a blank line) must not terminate the block scan early,
+        the same way a blank-line interruption must not."""
+
+        text = (
+            "name: x\ndescription: d\ntags:\n# a comment\n- a\n- b\n"
+            "metadata:\n  type: feedback\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_preserves_a_null_scalar_followed_by_a_comment_line(self) -> None:
+        text = (
+            "name: x\ndescription: d\ncustom:\n# a comment\n"
+            "metadata:\n  type: feedback\n"
+        )
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, ["custom:"])
+        self.assertEqual(metadata, [])
+
+    def test_rejects_a_duplicate_top_level_unknown_key(self) -> None:
+        """A duplicate key is already ambiguous YAML -- a parser silently
+        keeps only the last occurrence. Splicing both lines through
+        verbatim would reproduce that silent collapse in the output with
+        no warning, so this must raise instead."""
+
+        text = (
+            "name: x\ndescription: d\ncustom: first\ncustom: second\n"
+            "metadata:\n  type: feedback\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_a_duplicate_metadata_nested_unknown_key(self) -> None:
+        text = (
+            "name: x\ndescription: d\nmetadata:\n  type: feedback\n"
+            "  custom: first\n  custom: second\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_a_quoted_and_unquoted_duplicate_of_a_non_canonical_key(
+        self,
+    ) -> None:
+        """Duplicate detection compares keys by their unquoted form, so a
+        quoted and an unquoted spelling of the same non-canonical key still
+        count as a duplicate (not just two identically-spelled unquoted
+        keys)."""
+
+        text = (
+            'name: x\ndescription: d\ncustom: first\n"custom": second\n'
+            "metadata:\n  type: feedback\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_rejects_a_quoted_and_unquoted_duplicate_of_a_metadata_nested_key(
+        self,
+    ) -> None:
+        text = (
+            "name: x\ndescription: d\nmetadata:\n  type: feedback\n"
+            "  custom: first\n  'custom': second\n"
+        )
+        with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+
+    def test_preserves_a_null_scalar_followed_by_a_blank_line(self) -> None:
+        """A genuinely single-line null scalar followed by a blank line
+        before the next key must not be misclassified as multi-line --
+        the blank line does not belong to it."""
+
+        text = "name: x\ndescription: d\ncustom:\n\nmetadata:\n  type: feedback\n"
+        top_level, metadata = (
+            prompt_workflow_memory._extract_preserved_frontmatter_lines(text)
+        )
+        self.assertEqual(top_level, ["custom:"])
+        self.assertEqual(metadata, [])
 
 
 class ReadFrontmatterAndBodyTest(unittest.TestCase):
@@ -1137,6 +1808,288 @@ class ExportMemoriesTest(unittest.TestCase):
 
 
 class ImportMemoriesTest(unittest.TestCase):
+    def test_rejects_a_preserved_line_naming_a_canonical_metadata_key(self) -> None:
+        """Regression (found by review on PR #714): a bundle is untrusted
+        input, unlike a preserved line derived from re-parsing a real
+        file. A crafted `preserved_metadata_lines` entry naming a
+        canonical key (`authored_by`) would be spliced in as a second
+        occurrence of that key -- YAML keeps the last one, silently
+        overriding the canonical value this import path already
+        validated and set. Must be rejected as a clean per-record error,
+        not silently accepted."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            dest_root = pathlib.Path(tmp) / "proj"
+            bundle = pathlib.Path(tmp) / "bundle.jsonl"
+            record = {
+                "name": "feedback-x",
+                "description": "d",
+                "metadata": {
+                    "type": "feedback",
+                    "authored_by": "claude_app",
+                    "applies_to": ["claude_app"],
+                },
+                "body": "body\n",
+                "preserved_top_level_lines": [],
+                "preserved_metadata_lines": ["  authored_by: injected"],
+            }
+            bundle.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+            entries = prompt_workflow_memory.import_memories(
+                dest_root, input=bundle, claude_projects_root=claude_root
+            )
+
+            self.assertFalse(entries[0].written)
+            self.assertIn("authored_by", entries[0].error)
+            memory_dir = claude_root / project_slug_for_path(dest_root) / "memory"
+            self.assertFalse((memory_dir / "feedback_x.md").exists())
+
+    def test_rejects_a_preserved_line_with_an_embedded_newline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            dest_root = pathlib.Path(tmp) / "proj"
+            bundle = pathlib.Path(tmp) / "bundle.jsonl"
+            record = {
+                "name": "feedback-x",
+                "description": "d",
+                "metadata": {
+                    "type": "feedback",
+                    "authored_by": "claude_app",
+                    "applies_to": ["claude_app"],
+                },
+                "body": "body\n",
+                "preserved_top_level_lines": ["custom: a\nname: forged"],
+                "preserved_metadata_lines": [],
+            }
+            bundle.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+            entries = prompt_workflow_memory.import_memories(
+                dest_root, input=bundle, claude_projects_root=claude_root
+            )
+
+            self.assertFalse(entries[0].written)
+            self.assertIn("newline", entries[0].error)
+
+    def test_write_overwrite_fails_loudly_on_an_unrepresentable_destination_extra(
+        self,
+    ) -> None:
+        """Regression (found by review on PR #714): a genuinely readable
+        destination with an extra this module can't safely re-nest (a
+        block sequence) must fail the overwrite loudly, not silently
+        drop the key -- the auto-derive's except clause was too broad and
+        also swallowed _UnsupportedPreservedKey, not just a truly
+        malformed/unreadable destination."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            project_root = pathlib.Path(tmp) / "proj"
+            slug = project_slug_for_path(project_root)
+            memory_dir = claude_root / slug / "memory"
+            memory_dir.mkdir(parents=True)
+            (memory_dir / "feedback_x.md").write_text(
+                "---\nname: feedback-x\ndescription: original\nmetadata:\n"
+                "  type: feedback\n  authored_by: claude_app\n  tags:\n"
+                "  - a\n  - b\n---\n\nbody\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaises(prompt_workflow_memory.MemoryValidationError):
+                prompt_workflow_memory.write_memory(
+                    project_root,
+                    "feedback-x",
+                    description="revised",
+                    type_="feedback",
+                    agent="claude_app",
+                    body="revised\n",
+                    claude_projects_root=claude_root,
+                )
+
+    def test_import_preserves_extras_from_a_legacy_bundle_format(self) -> None:
+        """Regression (found by review on PR #714): a bundle written
+        before preserved_*_lines existed carried unknown metadata inside
+        the full `metadata` dict. Without an explicit fallback for a
+        record where the new field is entirely absent (not just empty),
+        those extras would be silently dropped on import."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            dest_root = pathlib.Path(tmp) / "proj"
+            bundle = pathlib.Path(tmp) / "bundle.jsonl"
+            old_record = {
+                "name": "feedback-x",
+                "description": "d",
+                "metadata": {
+                    "type": "feedback",
+                    "authored_by": "claude_app",
+                    "applies_to": ["claude_app"],
+                    "node_type": "memory",
+                },
+                "body": "body\n",
+                "exported_from_slug": "somewhere",
+            }
+            bundle.write_text(json.dumps(old_record) + "\n", encoding="utf-8")
+
+            entries = prompt_workflow_memory.import_memories(
+                dest_root, input=bundle, claude_projects_root=claude_root
+            )
+
+            self.assertTrue(entries[0].written)
+            memory_dir = claude_root / project_slug_for_path(dest_root) / "memory"
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(
+                (memory_dir / "feedback_x.md").read_text(encoding="utf-8")
+            )
+            self.assertEqual(frontmatter["metadata"]["node_type"], "memory")
+
+    def test_export_no_longer_crashes_on_a_timestamp_metadata_value(self) -> None:
+        """Regression: exporting a memory whose extra metadata includes a
+        YAML timestamp (`modified: ...`, parsed by yaml.safe_load into a
+        Python datetime) used to crash `export_memories` outright --
+        json.dumps cannot serialize a datetime -- before this fix ever had
+        a chance to preserve it. This test fails without the fix (a raised
+        TypeError instead of a written bundle)."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            source_root = pathlib.Path(tmp) / "proj"
+            bundle = pathlib.Path(tmp) / "bundle.jsonl"
+            prompt_workflow_memory.write_memory(
+                source_root,
+                "feedback-x",
+                description="d",
+                type_="feedback",
+                agent="claude_app",
+                body="body\n",
+                claude_projects_root=claude_root,
+            )
+            memory_dir = claude_root / project_slug_for_path(source_root) / "memory"
+            path = memory_dir / "feedback_x.md"
+            path.write_text(
+                path.read_text(encoding="utf-8").replace(
+                    "  type: feedback\n",
+                    "  type: feedback\n  node_type: memory\n"
+                    "  modified: 2026-08-19T04:27:39.225Z\n",
+                ),
+                encoding="utf-8",
+            )
+
+            prompt_workflow_memory.export_memories(
+                source_root,
+                output=bundle,
+                names=["feedback-x"],
+                claude_projects_root=claude_root,
+            )
+
+            record = json.loads(bundle.read_text(encoding="utf-8").strip())
+            self.assertIn("  node_type: memory", record["preserved_metadata_lines"])
+            self.assertIn(
+                "  modified: 2026-08-19T04:27:39.225Z",
+                record["preserved_metadata_lines"],
+            )
+
+    def test_import_into_a_fresh_corpus_preserves_source_metadata(self) -> None:
+        """Regression for WI-LRH-MEMORY-WRITE-OVERWRITE-PRESERVE-METADATA:
+        importing a bundled record into a corpus where it does not yet
+        exist (a new file, not an overwrite) must still preserve the
+        source's unknown metadata keys -- the bundle already carries them.
+        This test fails without the fix: pre-fix, _import_records_into_dir
+        only extracted type/authored_by/applies_to from the bundle
+        regardless of new-file vs. overwrite, silently dropping
+        node_type/originSessionId even on a brand-new import."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            source_root = pathlib.Path(tmp) / "proj_a"
+            dest_root = pathlib.Path(tmp) / "proj_b"
+            bundle = pathlib.Path(tmp) / "bundle.jsonl"
+            prompt_workflow_memory.write_memory(
+                source_root,
+                "feedback-x",
+                description="d",
+                type_="feedback",
+                agent="claude_app",
+                body="body\n",
+                claude_projects_root=claude_root,
+            )
+            source_memory_dir = (
+                claude_root / project_slug_for_path(source_root) / "memory"
+            )
+            source_path = source_memory_dir / "feedback_x.md"
+            source_path.write_text(
+                source_path.read_text(encoding="utf-8").replace(
+                    "  type: feedback\n", "  type: feedback\n  node_type: memory\n"
+                ),
+                encoding="utf-8",
+            )
+            prompt_workflow_memory.export_memories(
+                source_root,
+                output=bundle,
+                names=["feedback-x"],
+                claude_projects_root=claude_root,
+            )
+
+            entries = prompt_workflow_memory.import_memories(
+                dest_root, input=bundle, claude_projects_root=claude_root
+            )
+
+            self.assertTrue(entries[0].written)
+            dest_memory_dir = claude_root / project_slug_for_path(dest_root) / "memory"
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(
+                (dest_memory_dir / "feedback_x.md").read_text(encoding="utf-8")
+            )
+            self.assertEqual(frontmatter["metadata"]["node_type"], "memory")
+
+    def test_import_overwrite_reconciles_destination_and_incoming_extras(self) -> None:
+        """Regression: overwriting an existing memory via import must
+        preserve BOTH a destination-only extra key (one the incoming
+        bundle record doesn't carry) and take the incoming bundle's value
+        for any key both sides share."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            source_root = pathlib.Path(tmp) / "proj_a"
+            dest_root = pathlib.Path(tmp) / "proj_b"
+            bundle = pathlib.Path(tmp) / "bundle.jsonl"
+            for root, extra in (
+                (source_root, "  shared: from-source\n"),
+                (dest_root, "  shared: from-dest\n  dest_only: keep-me\n"),
+            ):
+                prompt_workflow_memory.write_memory(
+                    root,
+                    "feedback-x",
+                    description="d",
+                    type_="feedback",
+                    agent="claude_app",
+                    body="body\n",
+                    claude_projects_root=claude_root,
+                )
+                memory_dir = claude_root / project_slug_for_path(root) / "memory"
+                path = memory_dir / "feedback_x.md"
+                path.write_text(
+                    path.read_text(encoding="utf-8").replace(
+                        "  type: feedback\n", "  type: feedback\n" + extra
+                    ),
+                    encoding="utf-8",
+                )
+            prompt_workflow_memory.export_memories(
+                source_root,
+                output=bundle,
+                names=["feedback-x"],
+                claude_projects_root=claude_root,
+            )
+
+            entries = prompt_workflow_memory.import_memories(
+                dest_root, input=bundle, force=True, claude_projects_root=claude_root
+            )
+
+            self.assertTrue(entries[0].written)
+            dest_memory_dir = claude_root / project_slug_for_path(dest_root) / "memory"
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(
+                (dest_memory_dir / "feedback_x.md").read_text(encoding="utf-8")
+            )
+            self.assertEqual(frontmatter["metadata"]["shared"], "from-source")
+            self.assertEqual(frontmatter["metadata"]["dest_only"], "keep-me")
+
     def test_import_writes_through_write_validation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             claude_root = pathlib.Path(tmp) / "claude-projects"
@@ -1447,6 +2400,51 @@ class ImportMemoriesTest(unittest.TestCase):
 
 
 class TransferMemoriesTest(unittest.TestCase):
+    def test_transfer_preserves_unknown_metadata_keys(self) -> None:
+        """Regression for WI-LRH-MEMORY-WRITE-OVERWRITE-PRESERVE-METADATA:
+        `transfer` (a thin export+import wrapper) must preserve unknown
+        metadata keys the same way a direct `import` does, since it
+        shares `_import_records_into_dir`."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            claude_root = pathlib.Path(tmp) / "claude-projects"
+            source_root = pathlib.Path(tmp) / "proj_a"
+            dest_root = pathlib.Path(tmp) / "proj_b"
+            prompt_workflow_memory.write_memory(
+                source_root,
+                "feedback-x",
+                description="d",
+                type_="feedback",
+                agent="claude_app",
+                body="body\n",
+                claude_projects_root=claude_root,
+            )
+            source_memory_dir = (
+                claude_root / project_slug_for_path(source_root) / "memory"
+            )
+            source_path = source_memory_dir / "feedback_x.md"
+            source_path.write_text(
+                source_path.read_text(encoding="utf-8").replace(
+                    "  type: feedback\n",
+                    "  type: feedback\n  originSessionId: abc-123\n",
+                ),
+                encoding="utf-8",
+            )
+
+            entries = prompt_workflow_memory.transfer_memories(
+                from_=source_root,
+                to=dest_root,
+                names=["feedback-x"],
+                claude_projects_root=claude_root,
+            )
+
+            self.assertTrue(entries[0].written)
+            dest_memory_dir = claude_root / project_slug_for_path(dest_root) / "memory"
+            frontmatter, _ = prompt_workflow_memory.read_frontmatter_and_body(
+                (dest_memory_dir / "feedback_x.md").read_text(encoding="utf-8")
+            )
+            self.assertEqual(frontmatter["metadata"]["originSessionId"], "abc-123")
+
     def test_transfer_moves_memories_between_corpora_by_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             claude_root = pathlib.Path(tmp) / "claude-projects"

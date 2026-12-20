@@ -70,13 +70,23 @@ lrh prompt record-execution \
   --work-item <WI-ID or AD_HOC> \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "<work-item path or ad-hoc description>" \
+  --session-transcript pending \
   --project-root .
 ```
 
 This creates a new file at:
 `project/executions/<WI-ID-OR-AD_HOC>/<timestamp>_<SLUG_UPPER_UNDERSCORE>.md`
 
-Immediately edit the generated file to add the three optional fields (below).
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
+The three fields are described below.
 
 ---
 
@@ -111,8 +121,8 @@ autonomous backends.
 
 ## Execution record optional fields
 
-These three fields are defined by `PROP-LRH-EXECUTION-SESSIONS`. Add them
-immediately after running `lrh prompt record-execution`:
+These three fields are defined by `PROP-LRH-EXECUTION-SESSIONS`. The
+`record-execution` flags write them into the frontmatter like this:
 
 ```yaml
 agent: <agent-backend>
@@ -170,8 +180,9 @@ claude-app:<host-uuid-stem>
 Desktop-app Claude Code sessions have **two** identifiers:
 
 - **Host session id** — `local_<uuid>`: the durable app-level key. This is
-  what View > Copy URL yields and what the session-management tools (e.g.
-  `list_sessions`) return.
+  the `sessionId` that the session-management tools (`list_sessions`,
+  `get_session`) return. The desktop app no longer shows it through
+  View > Copy URL.
 - **Child SDK session id** — the UUID stem of the transcript file at
   `~/.claude/projects/<project-slug>/<child-uuid>.jsonl`. On resumed or
   continued sessions this differs from the host id.
@@ -179,7 +190,11 @@ Desktop-app Claude Code sessions have **two** identifiers:
 The canonical stored value is the **host** UUID stem with the `local_`
 prefix stripped: `claude-app:<host-uuid-stem>`. In-session, both ids are
 available as environment variables: `CLAUDE_CODE_HOST_SESSION_ID` (host,
-`local_`-prefixed) and `CLAUDE_CODE_SESSION_ID` (child).
+`local_`-prefixed) and `CLAUDE_CODE_SESSION_ID` (child). Resolve them with
+`/lrh-session-id-claude` rather than reading the variables by hand. It wraps
+`lrh conversation current-claude-session-id`, adds the session's title and
+branch from `get_session`, resolves other sessions via `list_sessions`, and
+reports `pending` instead of guessing when no host id is available.
 
 **Use `pending` when the session ID is not yet known.** Update the field
 before or when the PR lands. Never commit an absolute path (`~/.claude/...`
@@ -219,14 +234,14 @@ lrh prompt record-session-alias \
 
 - `--host-id`: required; the same stem used in `session_transcript`
   (`local_` already stripped).
-- `--child-id`: **omit** when the host id was resolved cross-session — via
-  `list_sessions` by PR number, or a pasted browser URL — rather than
-  directly from `$CLAUDE_CODE_HOST_SESSION_ID` in the current window.
-  Pairing a cross-session host id with the *current* window's
-  `$CLAUDE_CODE_SESSION_ID` would record a false alias: that child id
-  belongs to a different conversation than the one that authored the work.
-  Only pair the two when both were read from the live environment of the
-  session that actually did the work.
+- `--child-id`: **omit** unless `/lrh-session-id-claude` reported the
+  alias as *pairable*, meaning it resolved the current window and the user
+  confirmed that window is the session that did the work. A host id
+  resolved cross-session (via `list_sessions` by PR, branch, or title, or
+  picked from the session list) must not be paired with the *current*
+  window's `$CLAUDE_CODE_SESSION_ID`: that child id belongs to a different
+  conversation than the one that authored the work, so pairing them would
+  record a false alias.
 - `--pr`, `--branch`, `--title`: optional context; each observation is
   additive and idempotent — the same host id's row is updated in place
   (child ids and PRs accumulate; title and branch take the latest value),
@@ -241,13 +256,16 @@ hand-edited.
 
 ### When each caller writes an observation
 
-- **`/lrh-implement` Step 9** — always live, single-session: read both env
-  vars directly and pair them (see that skill's Step 9).
+- **`/lrh-implement` Step 9** — always live, single-session: resolve the
+  current window with `/lrh-session-id-claude` and pair host and child, with
+  `--title` and `--branch` (see that skill's Step 9).
 - **`/lrh-closeout` Step 5** — every record, on every resolution path; only
   the `--child-id` pairing is conditional — include it on Step 3 path 1
   (same window), omit the flag entirely on paths 2/3 (cross-session), since
   the host id and PR are still worth recording either way (see
   `references/closeout-workflow.md`'s "Session identity capture" section).
+  Pass the `--title` that `/lrh-session-id-claude` reported, and the PR's
+  head branch as `--branch`, on every path.
 
 ### `lrh sessions` — archive reconciler, report, and retention hooks
 
@@ -256,7 +274,8 @@ Per `PROP-LRH-SESSION-ARCHIVE-SYNC`, Stage 2
 half of the identity gap (new sessions capture both ids going forward).
 `lrh sessions sync`/`discover`/`link` close the *retroactive* half — a
 durable local archive for transcripts that already exist, plus harvesting
-`/export` zip `metadata.json` for pointers that already dangle. Stage 3 adds
+desktop-app `session-export-*.zip` `metadata.json` for pointers that already
+dangle. Stage 3 adds
 metadata-only `report`; Stage 4 adds closeout-triggered sync and a weekly
 schedule-generation path.
 
@@ -280,20 +299,21 @@ lrh sessions sync \
   can appear in no filename anywhere) are not left incomplete — this
   extends an existing mapping only; raw JSONL alone cannot establish a
   *new* host id (only the export harvest below, or a live session, can).
-- If `--exports-dir` is given, harvests every `session-export-*.zip` in it:
+- Harvests every `session-export-*.zip` in `--exports-dir`:
   reads only the permitted identity fields (`sessionId`, `cliSessionId`,
   `prNumber`, `prs[]`, `branch`, `title`) from `metadata.json` — never the
   transcript body or the bundled `logs/` — persists a sanitized copy to
   `<archive-root>/exports/<host-uuid-stem>/metadata.json`, and upserts the
   resulting host↔child↔PR mapping into `project/sessions/index.jsonl` via
   the same `record_session_observation` primitive `record-session-alias`
-  uses. **No default `--exports-dir` is assumed** — see
-  `project/design/backlog.md`'s "`lrh sessions sync` has no default
-  `/export` zip location" for why.
+  uses.
+  When omitted, `--exports-dir` is
+  `<archive-root>/incoming/<repository name>/`; an empty value skips the
+  harvest. Every zip in the folder is indexed, whichever project it came
+  from.
 - Archive root resolves `--archive-root` > `LRH_SESSION_ARCHIVE_ROOT` env
-  var > `~/.local/share/lrh/session-archive`. None of these resolve the
-  proposal's archive-root-location open question — they are only a
-  configurable starting point.
+  var > `~/.local/share/lrh/session-archive`
+  (`PROP-LRH-SESSION-ARCHIVE-SYNC` Decision 7).
 
 ```bash
 lrh sessions discover [--claude-projects-root <path>] [--project-path <path>] [--project-root .] [--format text|json]

@@ -60,6 +60,37 @@ class TestPrecedenceResolver(unittest.TestCase):
             resolved.consistency_issues,
         )
 
+    def test_non_active_focus_is_no_active_focus_without_runtime_id(self) -> None:
+        self._assert_paused_focus_is_ignored(precedence.RuntimeInvocation())
+
+    def test_non_active_focus_is_no_active_focus_for_mismatched_id(self) -> None:
+        self._assert_paused_focus_is_ignored(
+            precedence.RuntimeInvocation(focus_id="FOCUS-2")
+        )
+
+    def test_non_active_focus_is_no_active_focus_for_matching_id(self) -> None:
+        self._assert_paused_focus_is_ignored(
+            precedence.RuntimeInvocation(focus_id="FOCUS-1")
+        )
+
+    def _assert_paused_focus_is_ignored(
+        self, invocation: precedence.RuntimeInvocation
+    ) -> None:
+        state = precedence.ControlPlaneState(
+            focus={"id": "FOCUS-1", "status": "paused"},
+            work_items=(
+                {"id": "WI-1", "related_focus": ["FOCUS-1"], "owner": "owner-1"},
+                {"id": "WI-2", "related_focus": ["FOCUS-2"], "owner": "owner-2"},
+            ),
+        )
+
+        resolved = precedence.resolve_precedence(state, runtime_invocation=invocation)
+
+        self.assertIsNone(resolved.active_focus)
+        self.assertEqual(
+            [item["id"] for item in resolved.in_scope_work_items], ["WI-1", "WI-2"]
+        )
+
     def test_runtime_invocation_cannot_override_guardrail_block(self) -> None:
         state = precedence.ControlPlaneState(
             focus={"id": "FOCUS-1", "status": "active"},

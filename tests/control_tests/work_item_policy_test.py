@@ -73,7 +73,7 @@ class TestWorkItemPolicy(unittest.TestCase):
         codes = {issue.code for issue in result.errors}
         self.assertIn("WORK_ITEM_RESOLUTION_NON_TERMINAL", codes)
 
-    def test_blocked_requires_active_and_reason(self) -> None:
+    def test_blocked_requires_reason(self) -> None:
         root = self._make_project()
         path = root / "work_items" / "proposed" / "WI-0003.md"
         metadata = {
@@ -86,8 +86,75 @@ class TestWorkItemPolicy(unittest.TestCase):
         result = work_item_policy.validate_work_item_policy(root, path, metadata)
 
         codes = {issue.code for issue in result.errors}
-        self.assertIn("WORK_ITEM_BLOCKED_STATUS_INVALID", codes)
         self.assertIn("WORK_ITEM_BLOCKED_REASON_REQUIRED", codes)
+        self.assertNotIn("WORK_ITEM_BLOCKED_STATUS_INVALID", codes)
+
+    def test_blank_blocked_reason_is_error(self) -> None:
+        root = self._make_project()
+        path = root / "work_items" / "proposed" / "WI-0009.md"
+        metadata = {
+            "id": "WI-0009",
+            "title": "Blocked",
+            "status": "proposed",
+            "blocked": True,
+            "blocked_reason": "   ",
+        }
+
+        result = work_item_policy.validate_work_item_policy(root, path, metadata)
+
+        codes = {issue.code for issue in result.errors}
+        self.assertIn("WORK_ITEM_BLOCKED_REASON_REQUIRED", codes)
+
+    def test_proposed_item_blocked_on_open_decision_is_valid(self) -> None:
+        root = self._make_project()
+        path = root / "work_items" / "proposed" / "WI-0010.md"
+        metadata = {
+            "id": "WI-0010",
+            "title": "Waits on a decision",
+            "status": "proposed",
+            "blocked": True,
+            "blocked_reason": "open decision: which of the nine cases to build first",
+        }
+
+        result = work_item_policy.validate_work_item_policy(root, path, metadata)
+
+        self.assertTrue(result.is_valid, result.errors)
+
+    def test_active_blocked_item_with_reason_is_valid(self) -> None:
+        root = self._make_project()
+        path = root / "work_items" / "active" / "WI-0011.md"
+        metadata = {
+            "id": "WI-0011",
+            "title": "Waits on a PR",
+            "status": "active",
+            "blocked": True,
+            "blocked_reason": "waiting for PR #123 to land",
+        }
+
+        result = work_item_policy.validate_work_item_policy(root, path, metadata)
+
+        self.assertTrue(result.is_valid, result.errors)
+
+    def test_blocked_on_terminal_status_is_error(self) -> None:
+        for status in ("resolved", "abandoned"):
+            with self.subTest(status=status):
+                root = self._make_project()
+                path = root / "work_items" / status / "WI-0012.md"
+                metadata = {
+                    "id": "WI-0012",
+                    "title": "Finished",
+                    "status": status,
+                    "blocked": True,
+                    "blocked_reason": "stale reason",
+                    "resolution": "done",
+                }
+
+                result = work_item_policy.validate_work_item_policy(
+                    root, path, metadata
+                )
+
+                codes = {issue.code for issue in result.errors}
+                self.assertIn("WORK_ITEM_BLOCKED_STATUS_INVALID", codes)
 
     def test_non_null_blocked_reason_is_error_when_not_blocked(self) -> None:
         root = self._make_project()

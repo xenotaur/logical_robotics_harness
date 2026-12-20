@@ -256,13 +256,14 @@ def run_inspect_export_cli(
     *,
     prog: str,
 ) -> int:
-    """Run the Codex export inspector CLI."""
+    """Run the conversation export inspector CLI."""
 
     parser = argparse.ArgumentParser(
         prog=prog,
         description=(
-            "Inspect a private, non-authoritative Codex conversation export "
-            "Markdown artifact without printing transcript content."
+            "Inspect a private, non-authoritative conversation export "
+            "Markdown artifact (Claude, Codex, or Antigravity) without "
+            "printing transcript content."
         ),
     )
     parser.add_argument("export", help="Markdown export artifact to inspect")

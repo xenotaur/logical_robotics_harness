@@ -1,0 +1,30 @@
+[
+  {
+    "session_id": "local_00000000-0000-4000-8000-000000000002",
+    "status": "ok",
+    "last_activity_at": "2026-12-12T22:00:00.500Z",
+    "hard_stops": [
+      {"code": "open_question", "detail": "the last turn asks which stream to plan first", "evidence": null}
+    ],
+    "review_flags": [],
+    "errors": []
+  },
+  {
+    "session_id": "local_00000000-0000-4000-8000-000000000006",
+    "status": "ok",
+    "last_activity_at": "2026-12-12T09:00:00Z",
+    "hard_stops": [],
+    "review_flags": [
+      {"code": "multi_day_prompts", "detail": "user prompts on 2 days: 2026-12-10, 2026-12-11", "evidence": null}
+    ],
+    "errors": []
+  },
+  {
+    "session_id": "local_00000000-0000-4000-8000-000000000009",
+    "status": "ok",
+    "last_activity_at": "2026-12-12T21:30:00+01:00",
+    "hard_stops": [],
+    "review_flags": [],
+    "errors": []
+  }
+]

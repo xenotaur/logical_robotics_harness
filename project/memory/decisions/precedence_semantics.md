@@ -6,6 +6,7 @@ id: DEC-PRECEDENCE-SEMANTICS
 
 Status: accepted  
 Date: 2026-04-22
+Amended: 2026-12-16 (only an `active` focus counts as the focus)
 
 ## Context
 
@@ -48,6 +49,13 @@ Resolution is applied from broad intent to narrow execution context:
   Earlier layers constrain later layers.
 - **Lower layers refine, not override, higher layers.**
   Focus narrows roadmap intent; work items operationalize focus.
+- **Only an active focus is a focus.**
+  A current focus whose status is not `active` (for example `paused`) is treated
+  as no active focus by every consumer that acts on it: the resolver, core state,
+  the dashboard project summary and the focus-scoped snapshot. With no active focus, the focus
+  layer does not narrow scope, so work items are not filtered by focus. This
+  holds even when a runtime `focus_id` matches the loaded focus: runtime input
+  cannot activate a focus that the repository has not.
 - **Guardrails are subtractive constraints.**
   Guardrails can block candidates (for example blocked work items or contributors)
   but do not define positive scope on their own.

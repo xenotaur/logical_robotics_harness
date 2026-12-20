@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 import pathlib
+import tempfile
 import unittest
 
 from lrh import core_state
@@ -18,19 +20,19 @@ class OperationalStatusTest(unittest.TestCase):
         )
         self.assertEqual(
             dashboard.status_label(dashboard.OperationalStatus.NEEDS_ATTENTION),
-            "Needs Attention",
+            "Needs attention",
         )
         self.assertEqual(
             dashboard.status_label(dashboard.OperationalStatus.ACTIVE_WORK),
-            "Active Work",
+            "Active work",
         )
         self.assertEqual(
             dashboard.status_label(dashboard.OperationalStatus.AWAITING_REVIEW),
-            "Awaiting Review",
+            "Awaiting review",
         )
         self.assertEqual(
             dashboard.status_label(dashboard.OperationalStatus.STABLE),
-            "Stable / No Action Needed",
+            "Stable",
         )
         self.assertEqual(
             dashboard.status_label(dashboard.OperationalStatus.BLOCKED),
@@ -125,6 +127,30 @@ class OperationalStatusMapperTest(unittest.TestCase):
 
 
 class MetaDashboardViewTest(unittest.TestCase):
+    def test_every_status_maps_to_exactly_one_band_blocked_first(self) -> None:
+        # The statusboard mapping: triage_lane value -> band, one to one.
+        order = dashboard.OPERATIONAL_LANE_ORDER
+        self.assertEqual(set(order), set(dashboard.OperationalStatus))
+        self.assertEqual(len(order), len(set(order)))
+        self.assertEqual(
+            [dashboard.status_label(status) for status in order],
+            [
+                "Blocked",
+                "Needs attention",
+                "Active work",
+                "Awaiting review",
+                "Stable",
+                "Unknown",
+            ],
+        )
+        projects = [
+            _project(status.value, status) for status in dashboard.OperationalStatus
+        ]
+        view = dashboard.build_meta_dashboard(projects)
+        for lane in view.lanes:
+            with self.subTest(band=lane.status):
+                self.assertEqual([p.status for p in lane.projects], [lane.status])
+
     def test_lane_grouping_is_deterministic_and_stable(self) -> None:
         projects = [
             _project("zeta", dashboard.OperationalStatus.UNKNOWN),
@@ -140,12 +166,13 @@ class MetaDashboardViewTest(unittest.TestCase):
             [lane.status for lane in view.lanes],
             list(dashboard.OPERATIONAL_LANE_ORDER),
         )
-        self.assertEqual(view.lanes[0].label, "Needs Attention")
+        self.assertEqual(view.lanes[0].label, "Blocked")
+        self.assertEqual(view.lanes[1].label, "Needs attention")
         self.assertEqual(
-            [project.name for project in view.lanes[1].projects],
+            [project.name for project in view.lanes[2].projects],
             ["alpha", "beta"],
         )
-        self.assertEqual(view.lanes[1].count, 2)
+        self.assertEqual(view.lanes[2].count, 2)
         self.assertEqual(view.lanes[-1].projects[0].name, "zeta")
 
     def test_project_operational_card_uses_warning_and_workstream_counts(self) -> None:
@@ -342,6 +369,49 @@ class CoreStateAdapterTest(unittest.TestCase):
         summary = dashboard.project_summary_from_core_state(state)
 
         self.assertEqual(summary.status, dashboard.OperationalStatus.ACTIVE_WORK)
+
+    def test_project_summary_counts_active_work_not_linked_to_focus(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            focus_dir = root / "project" / "focus"
+            active_dir = root / "project" / "work_items" / "active"
+            streams_dir = root / "project" / "workstreams" / "proposed"
+            focus_dir.mkdir(parents=True)
+            active_dir.mkdir(parents=True)
+            streams_dir.mkdir(parents=True)
+            # A proposed workstream is not itself an active-work signal.
+            (streams_dir / "WS-A.md").write_text(
+                "---\nid: WS-A\nkind: planning_node\ntitle: Stream\n"
+                "status: proposed\nstage: conceived\n---\n",
+                encoding="utf-8",
+            )
+            (focus_dir / "current_focus.md").write_text(
+                "---\nid: FOCUS-1\ntitle: Current Focus\nstatus: active\n---\n",
+                encoding="utf-8",
+            )
+            (active_dir / "WI-A.md").write_text(
+                "---\nid: WI-A\ntitle: Unlinked\ntype: deliverable\n"
+                "status: active\nblocked: false\nblocked_reason: null\n"
+                "resolution: null\nparent_id: WS-A\n---\n",
+                encoding="utf-8",
+            )
+
+            state = core_state.load_core_project_state(root)
+            summary = dashboard.project_summary_from_core_state(state)
+
+        self.assertEqual(summary.active_work_count, 1)
+        self.assertEqual(summary.status, dashboard.OperationalStatus.ACTIVE_WORK)
+
+    def test_project_summary_labels_a_non_active_focus(self) -> None:
+        active = dashboard.project_summary_from_core_state(
+            _core_state(current_focus=_focus())
+        )
+        paused = dashboard.project_summary_from_core_state(
+            _core_state(current_focus=dataclasses.replace(_focus(), status="paused"))
+        )
+
+        self.assertEqual(active.current_focus, "Current Focus")
+        self.assertEqual(paused.current_focus, "Current Focus (paused)")
 
     def test_project_summary_counts_blockers_before_active_work(self) -> None:
         blocked_item = _work_item(

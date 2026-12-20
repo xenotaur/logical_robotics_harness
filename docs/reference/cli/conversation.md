@@ -58,7 +58,7 @@ lrh conversation current-codex-thread-id --format json
 
 Reports the current Codex task/thread id and the matching LRH execution-record
 pointer without exporting, reading, or printing transcript content. This is the
-metadata-only resolver used by `/lrh-codex-session`, `/lrh-codex-export`,
+metadata-only resolver used by `/lrh-session-id-codex`, `/lrh-export-codex`,
 `export-codex-thread`, and `archive-codex-thread`.
 
 The session pointer form is:
@@ -100,7 +100,12 @@ path, and LRH does not inspect undocumented Codex app storage internals.
 The command is local and private-by-default:
 
 - it writes one Markdown file at `--out`;
-- it rejects source/output path collisions even when `--force` is supplied;
+- it rejects source/output path collisions even when `--force` is supplied,
+  including a link to the source created between the path check and the write
+  (the output's identity is re-checked on the opened file, against the file
+  that was read, before it is truncated);
+- a newly created output file has user-only (`0600`) permissions; an existing
+  output file being overwritten keeps its current permissions;
 - it does not import the transcript into a ledger, database, project control
   directory, or private state store;
 - generated frontmatter defaults to `privacy: private` and
@@ -214,7 +219,7 @@ lrh conversation archive-codex-thread --thread-id THREAD_ID --scratch
 Exports a Codex thread through the same app-server adapter as
 `export-codex-thread`, but chooses the output paths automatically and writes an
 `attempt.json` marker for every attempt. This is the durable default used by
-`/lrh-codex-export`.
+`/lrh-export-codex`.
 
 The archive root resolves in this order:
 
@@ -293,7 +298,7 @@ lrh conversation inspect-export EXPORT.md --format text
 lrh conversation inspect-export EXPORT.md --source INPUT.txt --format json
 ```
 
-Inspects a local Codex Markdown export artifact with
+Inspects a local Claude, Codex, or Antigravity Markdown export artifact with
 `ConversationExportManifest` frontmatter. The command validates manifest shape,
 reports privacy/authority/sensitivity metadata, recomputes transcript body
 statistics, and optionally verifies the recorded source SHA-256 against an
@@ -454,7 +459,10 @@ The command is local and private-by-default:
   the write completes, on a best-effort basis (a platform or filesystem
   that doesn't support `chmod` does not fail the export);
 - passing the transcript itself (or a symlink, hardlink, or path alias of it)
-  as `--out` is rejected, even with `--force`;
+  as `--out` is rejected, even with `--force`, including a link to the
+  transcript created between the path check and the write (the output's
+  identity is re-checked on the opened file, against the file that was read,
+  before it is truncated);
 - sensitivity scanning is heuristic and does not certify that output is safe
   to publish.
 
@@ -510,10 +518,115 @@ On success it prints a concise deterministic summary with the output path,
 source ID, source SHA-256, privacy, sensitivity status, and warning count.
 Potential sensitive findings are also reported as warnings on stderr.
 
+## `lrh conversation current-antigravity-conversation-id`
+
+```bash
+lrh conversation current-antigravity-conversation-id
+lrh conversation current-antigravity-conversation-id --field session-transcript
+lrh conversation current-antigravity-conversation-id --format json
+lrh conversation current-antigravity-conversation-id --latest
+lrh conversation current-antigravity-conversation-id --conversation-id CONVERSATION_ID
+```
+
+Reports the current Antigravity conversation ID and the matching LRH execution-record
+pointer without exporting, reading, or printing transcript content. This is the
+metadata-only resolver used by `/lrh-session-id-antigravity`.
+
+The session pointer form is:
+
+```yaml
+session_transcript: antigravity-app:<conversation-id>
+```
+
+This value is an Antigravity conversation UUID. It is not an export attempt ID,
+archive directory, transcript Markdown path, or timestamp.
+
+### Options
+
+- `--conversation-id ID` — explicit Antigravity conversation ID (UUID) to report.
+- `--latest` — discover the most recently modified transcript file under
+  `<app-data-dir>/brain/*/.system_generated/logs/` and report its parent
+  conversation ID. Emits a warning to stderr indicating filesystem recency fallback.
+- `--app-data-dir APP_DATA_DIR` — path to Antigravity's application data directory
+  (default: `$ANTIGRAVITY_APP_DATA_DIR` or `~/.gemini/antigravity`).
+- `--format text|json` — output format. Text is the default.
+- `--field all|conversation-id|session-transcript|transcript-path` — single-field text
+  output for scripts and closeout records.
+
+### Exit behavior
+
+The command returns `0` on success and `2` when the conversation ID cannot be resolved
+(`ANTIGRAVITY_CONVERSATION_ID` is unset and neither `--conversation-id` nor `--latest`
+was supplied, or when the ID is not a valid 36-character UUID). Terminal output is
+metadata-only and does not include transcript body text.
+
+## `lrh conversation current-claude-session-id`
+
+```bash
+lrh conversation current-claude-session-id
+lrh conversation current-claude-session-id --field transcript-path
+lrh conversation current-claude-session-id --format json
+```
+
+Reports the current Claude Code session's id, host pointer, and resolved
+transcript path without exporting, reading, or printing transcript content.
+This is the metadata-only resolver `export-claude-session --current` uses
+internally, and the one callers should use to learn the current session's
+transcript path instead of re-deriving the glob rule in prose. The
+`/lrh-session-id-claude` skill wraps it for agent workflows: it adds the
+session's title and branch, resolves other sessions through the desktop
+app's `list_sessions`, and is what `/lrh-closeout`, `/lrh-land`, and
+`/lrh-implement` use to resolve Claude session pointers.
+
+It reads `CLAUDE_CODE_SESSION_ID` (required) and, if set,
+`CLAUDE_CODE_HOST_SESSION_ID` (its `local_` prefix stripped) to derive the
+session pointer:
+
+```yaml
+session_transcript: claude-app:<host-uuid-stem>
+```
+
+`CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_HOST_SESSION_ID` are set by the
+Claude Code desktop app in every session window observed so far; their
+availability under a plain CLI invocation, an IDE integration, or a headless
+run has not been verified, and this command fails clearly rather than
+guessing when either the session id is unset or the transcript cannot be
+found.
+
+The transcript path is resolved the same way `export-claude-session
+--session-id` finds it: by globbing `<app-data-dir>/projects/*/<session-id>.jsonl`
+(honouring `CLAUDE_CONFIG_DIR`/`--app-data-dir`, with `CLAUDE_CONFIG_DIR`
+read from the same isolated environment as the session id when the caller
+supplies one). Matches are filtered to actual files, so a directory that
+happens to be named `<session-id>.jsonl` is never mistaken for a transcript.
+Zero or more than one file match is an error, not a silent guess. An unset
+or empty `CLAUDE_CODE_HOST_SESSION_ID` does not fail the command — the
+session id and transcript path can still be resolved on their own — it only
+leaves `session_transcript` (and the text output's `Session transcript:`
+line) reported as `unknown`.
+
+### Options
+
+- `--app-data-dir APP_DATA_DIR` — path to Claude Code's application data
+  directory (default: `$CLAUDE_CONFIG_DIR`, or `~/.claude` if unset).
+- `--format text|json` — output format. Text is the default.
+- `--field all|session-id|session-transcript|transcript-path` — single-field
+  text output for scripts and closeout records.
+
+### Exit behavior
+
+The command returns `0` on success and `2` when the session cannot be
+resolved: `CLAUDE_CODE_SESSION_ID` unset, empty, or containing whitespace;
+an embedded path separator; a transcript glob that matches zero or more
+than one file; or an app-data directory naming an unresolvable named-user
+home (e.g. `~missing-user/.claude`). It never falls back to
+`--latest`-style discovery.
+
 ## `lrh conversation export-claude-session`
 
 ```bash
 lrh conversation export-claude-session --latest
+lrh conversation export-claude-session --current
 lrh conversation export-claude-session --transcript-path PATH --out OUTPUT.md
 lrh conversation export-claude-session --session-id SESSION_ID
 ```
@@ -539,7 +652,10 @@ The command is local and private-by-default:
   frontmatter;
 - the output file is created with user-only (`0600`) permissions from the
   first write, not chmod-ed afterward;
-- passing the transcript itself as `--out` is rejected, even with `--force`;
+- passing the transcript itself as `--out` is rejected, even with `--force`,
+  including a link to the transcript created between the path check and the
+  write (the output's identity is re-checked on the opened file, against the file
+  that was read, before it is truncated);
 - sensitivity scanning is heuristic and does not certify that output is safe
   to publish.
 
@@ -554,13 +670,32 @@ Exactly one of the following is required:
   error requiring `--transcript-path` to disambiguate, not a silent
   first-match pick; the session id itself must not contain a path separator
   or glob metacharacter (both are rejected/escaped before matching).
+- `--current` — export the current Claude Code session, resolved the same
+  way `current-claude-session-id` resolves it (from `CLAUDE_CODE_SESSION_ID`).
+  Unlike `--latest`, this never falls back to any other discovery mode: if
+  the current session cannot be resolved, the command fails with the same
+  clear error `current-claude-session-id` would report, rather than
+  exporting a different session.
 - `--latest` — discover the most recently modified transcript file under
-  `<app-data-dir>/projects/*/*.jsonl`.
+  `<app-data-dir>/projects/<current-project>/*.jsonl`, scoped by default to
+  the invoking working directory's own Claude project (see
+  `--all-projects`). The working directory used for scoping is the shell's
+  logical `$PWD` when it names the same directory as the physical working
+  directory, else the OS-resolved physical path — this matters for a
+  symlinked checkout (for example, macOS's `/tmp`), where Claude Code's own
+  project-bucket naming preserves the literal, unresolved path. Ties (equal
+  modification times) are resolved silently, by whichever match `sort()`
+  happens to order first — not documented further.
 
 ### Options
 
 - `--app-data-dir APP_DATA_DIR` — path to Claude Code's application data
   directory (default: `$CLAUDE_CONFIG_DIR`, or `~/.claude` if unset).
+- `--all-projects` — with `--latest`, search
+  `<app-data-dir>/projects/*/*.jsonl` across every Claude project instead of
+  scoping to the invoking working directory's own project. Restores the
+  whole-projects behaviour `--latest` had before project scoping. Rejected
+  (exit `2`) when passed without `--latest`, since it has no effect there.
 - `--out OUTPUT.md` — Markdown export output path (default: durable session
   archive, under `<archive_root>/claude/exports/<YYYY>/<MM>/<session-id>.md`).
 - `--archive-root PATH` — optional private session archive root override.
@@ -581,10 +716,13 @@ Exactly one of the following is required:
 ### Exit behavior
 
 The command returns nonzero for missing, non-file, or non-UTF-8 transcript
-inputs; an invalid or ambiguous `--session-id`; existing outputs when
+inputs; an invalid or ambiguous `--session-id`; a `--current` session that
+cannot be resolved (never falls back to `--latest`); existing outputs when
 `--force` is not supplied; source/output path collisions (even with
 `--force`); and output write failures.
 
-On success it prints a concise deterministic summary with the output path,
-source ID, source SHA-256, privacy, sensitivity status, and warning count.
-Potential sensitive findings are also reported as warnings on stderr.
+On success it prints a concise deterministic summary: the output path, a
+`Source transcript:` line with the resolved transcript path (so callers can
+read it instead of re-deriving the discovery rule themselves), source ID,
+source SHA-256, privacy, sensitivity status, and warning count. Potential
+sensitive findings are also reported as warnings on stderr.

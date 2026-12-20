@@ -83,6 +83,20 @@ cannot override higher layers or re-add candidates excluded by guardrails.
 If runtime input conflicts with current focus, LRH should treat that as a consistency issue rather
 than silently pretending the loaded focus changed.
 
+## A paused focus means no active focus
+
+Only a current focus with `status: active` narrows anything. With any other
+status, such as `paused`, LRH behaves as if there is no active focus: the
+resolver does not filter work items by focus (even if a run names that focus;
+guardrails and runtime work-item narrowing still apply),
+`lrh snapshot current_focus` includes all work items and says so, and no work
+item counts as focus-related. `lrh serve` still shows the focus, with its
+status.
+
+Use this when a focus has gone stale and the next one is not ready: set
+`status: paused` in `project/focus/current_focus.md`. The file itself is still
+required.
+
 ## Memory is informative, not authoritative
 
 The `project/memory/` tree records decisions, lessons, questions, and other context. Memory can be

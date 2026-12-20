@@ -1,0 +1,52 @@
+[
+  {
+    "session_id": "local_00000000-0000-4000-8000-000000000001",
+    "folder": "/work/alpha/.claude/worktrees/cli-parser",
+    "branch": "feat/cli-parser",
+    "folder_status": "ok",
+    "repository": {"name": "example-org/alpha", "source": "origin"},
+    "pr": {
+      "status": "matched",
+      "source": "head_branch",
+      "number": 12,
+      "url": "https://github.com/example-org/alpha/pull/12",
+      "state": "OPEN",
+      "head_oid": "1111111111111111111111111111111111111111"
+    },
+    "records": {
+      "status": "ok",
+      "ref": "origin/main",
+      "items": [
+        {"path": "project/executions/WI-EXAMPLE-CLI/2026_12_12_10_00_00_WI_EXAMPLE_CLI.md", "status": "in_progress"},
+        {"path": "project/executions/WI-EXAMPLE-EXTRA/2026_12_12_11_00_00_WI_EXAMPLE_EXTRA.md", "status": "in_progress"},
+        {"path": "project/executions/AD_HOC/2026_12_12_12_00_00_WI_EXAMPLE_CLI_SELFREVIEW.md", "status": "in_progress"}
+      ]
+    },
+    "errors": []
+  },
+  {
+    "session_id": "local_00000000-0000-4000-8000-000000000002",
+    "folder": "/work/alpha",
+    "branch": "main",
+    "folder_status": "ok",
+    "repository": {"name": "example-org/alpha", "source": "origin"},
+    "pr": {"status": "no_pr"},
+    "errors": []
+  },
+  {
+    "session_id": "local_00000000-0000-4000-8000-000000000003",
+    "branch": "docs/typo",
+    "folder_status": "ok",
+    "repository": {"name": "example-org/alpha", "source": "origin"},
+    "pr": {
+      "status": "matched",
+      "source": "head_branch",
+      "number": 15,
+      "url": "https://github.com/example-org/alpha/pull/15",
+      "state": "MERGED",
+      "head_oid": "2222222222222222222222222222222222222222"
+    },
+    "records": {"status": "ok", "ref": "origin/main", "items": []},
+    "errors": []
+  }
+]

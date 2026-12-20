@@ -135,8 +135,8 @@ def configure_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser
         "--force",
         action="store_true",
         help=(
-            "For review_response, emit the full prompt even when no "
-            "unresolved review threads are found."
+            "For review_response, emit the full prompt even when there are "
+            "no unresolved review threads or top-level PR comments."
         ),
     )
     parser.add_argument(
@@ -708,8 +708,8 @@ def build_codex_prompt_from_work_item_parser(
         "--force",
         action="store_true",
         help=(
-            "For review_response, emit the full prompt even when no "
-            "unresolved review threads are found."
+            "For review_response, emit the full prompt even when there are "
+            "no unresolved review threads or top-level PR comments."
         ),
     )
     parser.add_argument(

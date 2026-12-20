@@ -627,6 +627,96 @@ class TestInstallSkills(unittest.TestCase):
         self.assertIn("installed artifact is a symlink", diff_text)
         self.assertNotIn("do not read this manifest target", diff_text)
 
+    def _make_source_with_hidden_dir(self) -> Path:
+        source_dir = self._make_skills_dir()
+        skill_dir = source_dir / "sample-skill"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text(
+            "---\nname: sample-skill\ndescription: Sample skill.\n---\n\n# S\n"
+        )
+        (source_dir / ".git" / "objects").mkdir(parents=True)
+        (source_dir / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        return source_dir
+
+    def test_hidden_source_directory_is_not_installed(self) -> None:
+        source_dir = self._make_source_with_hidden_dir()
+        skills_dir = self._make_skills_dir()
+
+        report = installer.install_skills(skills_dir=skills_dir, source=source_dir)
+
+        self.assertEqual([r.name for r in report.results], ["sample-skill"])
+        self.assertFalse((skills_dir / ".git").exists())
+
+    def test_hidden_source_directory_is_not_reported_by_status(self) -> None:
+        source_dir = self._make_source_with_hidden_dir()
+
+        report = installer.inspect_skills(
+            skills_dir=self._make_skills_dir(), source=source_dir
+        )
+
+        self.assertEqual([r.name for r in report.results], ["sample-skill"])
+
+    def test_hidden_symlink_in_source_still_raises(self) -> None:
+        source_dir = self._make_source_with_hidden_dir()
+        elsewhere = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, elsewhere, True)
+        (source_dir / ".hidden-link").symlink_to(elsewhere)
+
+        with self.assertRaises(installer.SkillSourceError):
+            installer.install_skills(
+                skills_dir=self._make_skills_dir(), source=source_dir
+            )
+
+    def _make_dangling_skill_root(self) -> tuple[Path, str, Path]:
+        """Install skills, then replace one skill dir with a dangling symlink."""
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(skills_dir=skills_dir)
+        skill_name = installer._skill_names()[0]
+        skill_dir = skills_dir / skill_name
+
+        gone_dir = Path(tempfile.mkdtemp())
+        shutil.rmtree(gone_dir)
+        shutil.rmtree(skill_dir)
+        skill_dir.symlink_to(gone_dir, target_is_directory=True)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertFalse(skill_dir.exists())
+        return skills_dir, skill_name, gone_dir
+
+    def test_dangling_symlinked_skill_root_detected_as_user_modified(self) -> None:
+        skills_dir, skill_name, gone_dir = self._make_dangling_skill_root()
+        skill_dir = skills_dir / skill_name
+
+        report = installer.install_skills(skills_dir=skills_dir)
+
+        result = next(r for r in report.results if r.name == skill_name)
+        self.assertEqual(result.status, installer.SkillStatus.USER_MODIFIED)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertEqual(skill_dir.readlink(), gone_dir)
+
+    def test_dangling_symlinked_skill_root_forced_dry_run_leaves_link(self) -> None:
+        skills_dir, skill_name, gone_dir = self._make_dangling_skill_root()
+        skill_dir = skills_dir / skill_name
+
+        report = installer.install_skills(
+            skills_dir=skills_dir, dry_run=True, force=True
+        )
+
+        result = next(r for r in report.results if r.name == skill_name)
+        self.assertEqual(result.status, installer.SkillStatus.FORCED)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertEqual(skill_dir.readlink(), gone_dir)
+
+    def test_dangling_symlinked_skill_root_replaced_with_force(self) -> None:
+        skills_dir, skill_name, _ = self._make_dangling_skill_root()
+        skill_dir = skills_dir / skill_name
+
+        report = installer.install_skills(skills_dir=skills_dir, force=True)
+
+        result = next(r for r in report.results if r.name == skill_name)
+        self.assertEqual(result.status, installer.SkillStatus.FORCED)
+        self.assertFalse(skill_dir.is_symlink())
+        self.assertTrue((skill_dir / "SKILL.md").is_file())
+
 
 class TestResolveInstallTargets(unittest.TestCase):
     def test_claude_user_target(self) -> None:
@@ -1335,6 +1425,28 @@ class TestDiffSkill(unittest.TestCase):
         self.assertIn("installed skill directory is a symlink", diff_text)
         self.assertNotIn("secret-root-contents", diff_text)
 
+    def _make_dangling_skill_root(self) -> tuple[Path, str, Path]:
+        """Install skills, then replace one skill dir with a dangling symlink."""
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(skills_dir=skills_dir)
+        skill_name = installer._skill_names()[0]
+        skill_dir = skills_dir / skill_name
+
+        gone_dir = Path(tempfile.mkdtemp())
+        shutil.rmtree(gone_dir)
+        shutil.rmtree(skill_dir)
+        skill_dir.symlink_to(gone_dir, target_is_directory=True)
+        self.assertTrue(skill_dir.is_symlink())
+        self.assertFalse(skill_dir.exists())
+        return skills_dir, skill_name, gone_dir
+
+    def test_diff_dangling_symlinked_skill_root_reports_symlink(self) -> None:
+        skills_dir, skill_name, _ = self._make_dangling_skill_root()
+
+        diff_text = installer.diff_skill(skill_name, skills_dir)
+
+        self.assertIn("installed skill directory is a symlink", diff_text)
+
 
 class TestFormatReport(unittest.TestCase):
     def _make_report(
@@ -1533,6 +1645,21 @@ class TestInspectSkills(unittest.TestCase):
         )
         self.assertTrue(installer.inspection_report_has_failures(report))
 
+    def test_inspect_reports_dangling_symlinked_target_copy_modified(self) -> None:
+        source_dir = self._make_source()
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(skills_dir=skills_dir, source=source_dir)
+        shutil.rmtree(skills_dir / "sample-skill")
+        gone_dir = self._make_skills_dir()
+        (skills_dir / "sample-skill").symlink_to(gone_dir, target_is_directory=True)
+
+        report = installer.inspect_skills(skills_dir=skills_dir, source=source_dir)
+
+        self.assertEqual(
+            report.results[0].status, installer.SkillInspectionStatus.MODIFIED
+        )
+        self.assertTrue(installer.inspection_report_has_failures(report))
+
     def test_inspect_reports_symlinked_source_entry_error(self) -> None:
         source_dir = self._make_skills_dir()
         source_dir.mkdir(parents=True)
@@ -1589,6 +1716,162 @@ class TestInspectSkills(unittest.TestCase):
 
         self.assertEqual(report.results[0].issues[0].code, "invalid_codex_metadata")
         self.assertTrue(installer.inspection_report_has_failures(report))
+
+    _MANUAL_ONLY_SKILL_MD = "\n".join(
+        [
+            "---",
+            "name: sample-skill",
+            "description: Sample skill.",
+            "disable-model-invocation: true",
+            "---",
+            "",
+            "# Sample Skill",
+            "",
+        ]
+    )
+
+    # Falsy top levels the Codex loader's `or {}` reads as empty metadata,
+    # while `lrh skills export --target chatgpt` rejects them.
+    _FALSY_NON_MAPPING_OPENAI_YAML = (
+        "[]\n",
+        "false\n",
+        "0\n",
+        '""\n',
+        "0.0\n",
+        "no\n",
+        "off\n",
+    )
+
+    # Files that parse as `None` and so declare no metadata.
+    _NO_METADATA_OPENAI_YAML = (
+        "",
+        "null\n",
+        "~\n",
+        "   \n",
+        "# comment only\n",
+        "---\n",
+    )
+
+    def _codex_policy_issues(
+        self, openai_yaml: str, skill_md: str = "sample skill\n"
+    ) -> list[installer.SkillCheckIssue]:
+        source_dir = self._make_source(skill_md)
+        skill_dir = source_dir / "sample-skill"
+        (skill_dir / "agents").mkdir()
+        (skill_dir / "agents" / "openai.yaml").write_text(openai_yaml)
+        skills_dir = self._make_skills_dir()
+        report = installer.inspect_skills(
+            skills_dir=skills_dir, source=source_dir, target=installer.SkillTarget.CODEX
+        )
+        return list(report.results[0].issues)
+
+    def test_inspect_reports_null_codex_policy(self) -> None:
+        for openai_yaml in (
+            "policy:\n",
+            "policy: ~\n",
+            "policy:\n  # allow_implicit_invocation: false\n",
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                issues = self._codex_policy_issues(openai_yaml)
+                self.assertEqual(
+                    [issue.code for issue in issues], ["invalid_codex_metadata"]
+                )
+                self.assertIn("must be a mapping", issues[0].message)
+                self.assertIn("remove the key", issues[0].message)
+
+    def test_inspect_reports_non_boolean_allow_implicit_invocation(self) -> None:
+        for openai_yaml in (
+            "policy:\n  allow_implicit_invocation:\n",
+            'policy:\n  allow_implicit_invocation: "false"\n',
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                issues = self._codex_policy_issues(openai_yaml)
+                self.assertEqual(
+                    [issue.code for issue in issues], ["invalid_codex_metadata"]
+                )
+                self.assertIn("must be true or false", issues[0].message)
+
+    def test_inspect_accepts_valid_codex_policy(self) -> None:
+        for openai_yaml in (
+            "",
+            "interface:\n  display_name: Sample\n",
+            "policy: {}\n",
+            "policy:\n  allow_implicit_invocation: false\n",
+            "policy:\n  allow_implicit_invocation: true\n",
+        ):
+            with self.subTest(openai_yaml=openai_yaml):
+                self.assertEqual(self._codex_policy_issues(openai_yaml), [])
+
+    def test_inspect_reports_falsy_non_mapping_openai_yaml(self) -> None:
+        for skill_md in ("sample skill\n", self._MANUAL_ONLY_SKILL_MD):
+            for openai_yaml in self._FALSY_NON_MAPPING_OPENAI_YAML:
+                with self.subTest(skill_md=skill_md, openai_yaml=openai_yaml):
+                    issues = self._codex_policy_issues(openai_yaml, skill_md)
+                    self.assertEqual(
+                        [issue.code for issue in issues], ["invalid_codex_metadata"]
+                    )
+                    self.assertIn("must be a mapping", issues[0].message)
+
+    def test_inspect_accepts_no_metadata_openai_yaml(self) -> None:
+        for skill_md in ("sample skill\n", self._MANUAL_ONLY_SKILL_MD):
+            for openai_yaml in self._NO_METADATA_OPENAI_YAML:
+                with self.subTest(skill_md=skill_md, openai_yaml=openai_yaml):
+                    self.assertEqual(
+                        self._codex_policy_issues(openai_yaml, skill_md), []
+                    )
+
+    def test_inspect_reports_truthy_non_mapping_openai_yaml_once(self) -> None:
+        issues = self._codex_policy_issues("- x\n")
+        self.assertEqual([issue.code for issue in issues], ["invalid_codex_metadata"])
+
+        # With disable-model-invocation: true, rendering fails first.
+        issues = self._codex_policy_issues("- x\n", self._MANUAL_ONLY_SKILL_MD)
+        self.assertEqual([issue.code for issue in issues], ["source_error"])
+
+    def test_inspect_reports_unreadable_openai_yaml_once(self) -> None:
+        for label, content in (
+            ("bad utf-8", b"\xff\xfe"),
+            ("yaml syntax error", b"policy: [\n"),
+        ):
+            with self.subTest(label=label):
+                source_dir = self._make_source()
+                agents_dir = source_dir / "sample-skill" / "agents"
+                agents_dir.mkdir()
+                (agents_dir / "openai.yaml").write_bytes(content)
+                report = installer.inspect_skills(
+                    skills_dir=self._make_skills_dir(),
+                    source=source_dir,
+                    target=installer.SkillTarget.CODEX,
+                )
+                self.assertEqual(
+                    [issue.code for issue in report.results[0].issues],
+                    ["invalid_codex_metadata"],
+                )
+
+    def test_codex_install_unchanged_for_falsy_openai_yaml(self) -> None:
+        for openai_yaml in self._FALSY_NON_MAPPING_OPENAI_YAML:
+            for skill_md, expected in (
+                ("sample skill\n", openai_yaml),
+                (
+                    self._MANUAL_ONLY_SKILL_MD,
+                    "policy:\n  allow_implicit_invocation: false\n",
+                ),
+            ):
+                with self.subTest(skill_md=skill_md, openai_yaml=openai_yaml):
+                    source_dir = self._make_source(skill_md)
+                    agents_dir = source_dir / "sample-skill" / "agents"
+                    agents_dir.mkdir()
+                    (agents_dir / "openai.yaml").write_text(openai_yaml)
+                    skills_dir = self._make_skills_dir()
+
+                    installer.install_skills(
+                        skills_dir=skills_dir,
+                        source=source_dir,
+                        target=installer.SkillTarget.CODEX,
+                    )
+
+                    installed = skills_dir / "sample-skill" / "agents" / "openai.yaml"
+                    self.assertEqual(installed.read_text(), expected)
 
     def test_inspect_reports_non_mapping_skill_frontmatter_source_error(self) -> None:
         source_dir = self._make_source(

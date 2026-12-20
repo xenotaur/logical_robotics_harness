@@ -22,4 +22,7 @@ Add content here when the content defines a stable contract that LRH code, users
 
 ## Currently relevant docs
 
-No schema reference pages have been migrated yet. Future PRs should add pages only as the corresponding behavior is stable enough to maintain as reference.
+- [Agent Skills Config](agent-skills-config.md): `project/agent_skills.yaml`, the repository defaults for `lrh skills install`.
+- [Steward Snapshot](steward-snapshot.md): steward snapshot schema v1, the JSON the work dashboard is rendered from, and the `threads.yaml` thread map, and the session-facts input and thread-resolution rules; checked by `lrh steward snapshot validate` and `lrh steward threads validate`, applied by `lrh steward threads resolve`, and assembled from the session list, evidence, scan, inbox and judgments by `lrh steward snapshot build`.
+
+Future PRs should add pages only as the corresponding behavior is stable enough to maintain as reference.

@@ -16,6 +16,16 @@ import sys
 
 from lrh import prompt_workflow_memory, prompt_workflow_sessions
 
+# Shared by ``import --force`` and ``transfer --force``: both go through the same
+# overwrite guard, so their help text must not drift apart.
+_FORCE_OVERWRITE_HELP = (
+    "required to overwrite an existing destination memory whose content "
+    "differs -- same-agent, legacy (no authored_by), or a differing "
+    "authored_by; the prior content is snapshotted first except for the "
+    "differing-authored_by case; an incoming record already identical to the "
+    "destination needs no --force and no snapshot"
+)
+
 
 def run_memory_cli(argv: list[str], *, prog: str = "lrh memory") -> int:
     parser = argparse.ArgumentParser(prog=prog, description="Memory corpus commands.")
@@ -163,12 +173,7 @@ def run_memory_cli(argv: list[str], *, prog: str = "lrh memory") -> int:
     import_parser.add_argument(
         "--force",
         action="store_true",
-        help=(
-            "required to overwrite any existing destination memory -- "
-            "same-agent, legacy (no authored_by), or a differing "
-            "authored_by; the prior content is snapshotted first except "
-            "for the differing-authored_by case"
-        ),
+        help=_FORCE_OVERWRITE_HELP,
     )
     import_parser.add_argument(
         "--dry-run", action="store_true", help="report what would be written"
@@ -206,12 +211,7 @@ def run_memory_cli(argv: list[str], *, prog: str = "lrh memory") -> int:
     transfer_parser.add_argument(
         "--force",
         action="store_true",
-        help=(
-            "required to overwrite any existing destination memory -- "
-            "same-agent, legacy (no authored_by), or a differing "
-            "authored_by; the prior content is snapshotted first except "
-            "for the differing-authored_by case"
-        ),
+        help=_FORCE_OVERWRITE_HELP,
     )
     transfer_parser.add_argument(
         "--dry-run", action="store_true", help="report what would be transferred"
@@ -390,6 +390,7 @@ def _run_validate(args: argparse.Namespace) -> int:
                     "unindexed": list(report.unindexed),
                     "legacy": list(report.legacy),
                     "conforming": list(report.conforming),
+                    "name_mismatch": list(report.name_mismatch),
                 },
                 indent=2,
             )
@@ -399,7 +400,8 @@ def _run_validate(args: argparse.Namespace) -> int:
         f"conforming: {len(report.conforming)}  "
         f"legacy: {len(report.legacy)}  "
         f"unindexed: {len(report.unindexed)}  "
-        f"malformed: {len(report.malformed)}"
+        f"malformed: {len(report.malformed)}  "
+        f"name_mismatch: {len(report.name_mismatch)}"
     )
     if report.unindexed:
         print(
@@ -414,6 +416,14 @@ def _run_validate(args: argparse.Namespace) -> int:
     if report.malformed:
         print("malformed (missing name/description/metadata.type):")
         for name in report.malformed:
+            print(f"  {name}")
+    if report.name_mismatch:
+        print(
+            "name_mismatch (name: field does not map back to this file's own "
+            "filename -- repair on it would write a second, differently-named "
+            "file; fix the name: field directly instead):"
+        )
+        for name in report.name_mismatch:
             print(f"  {name}")
     return 0
 

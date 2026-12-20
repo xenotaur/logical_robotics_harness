@@ -27,7 +27,7 @@ PR review (Codex, Copilot, human)   ← reviewers post comments
 /lrh-confirm-fixes <pr-url>         ← fresh-eyes verification against the
     │  current diff (never against this skill's report); resolves threads
     │  the diff plainly satisfies; surfaces exceptions; ends at a
-    │  merge-readiness verdict + gh pr merge one-liner
+    │  merge-readiness verdict + lrh vcs merge one-liner
     │
     ▼
 Merge PR (human, or agent given         ← update records to landed, resolve WI
@@ -122,7 +122,8 @@ around the block.
 ### No open comments
 
 `lrh request review_response` outputs `Nothing to resolve: no unresolved
-review threads found for <repo>#<N>` when there are no open comments. The
+review threads or top-level PR comments found for <repo>#<N>` when there are
+no unresolved review threads and no top-level PR comments worth triaging. The
 skill detects this at Step 2 and exits cleanly without touching any files or
 minting a prompt ID.
 

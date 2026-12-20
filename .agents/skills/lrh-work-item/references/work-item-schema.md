@@ -24,7 +24,7 @@ work item.
 
 | Field | Type | Constraints |
 |---|---|---|
-| `blocked` | boolean | `true` or `false`; `true` only valid when `status: active` |
+| `blocked` | boolean | `true` or `false`; `true` valid only when `status` is `proposed` or `active` |
 | `blocked_reason` | string or null | `null` unless `blocked: true` |
 | `resolution` | string or null | `null` unless status is terminal (`resolved` or `abandoned`) |
 
@@ -121,7 +121,9 @@ Common values for `required_evidence`:
 
 ## Blocking rules
 
-Blocking is only valid for `active` work items:
+Blocking is valid for `proposed` and `active` work items, never for `resolved`
+or `abandoned` ones. `blocked: true` always needs a non-empty `blocked_reason`
+naming what the item waits for:
 
 ```yaml
 status: active
@@ -129,12 +131,51 @@ blocked: true
 blocked_reason: "Waiting for WI-SKILLS-LRH-SETUP to land"
 ```
 
-For all `proposed` items, the canonical unblocked state is:
+A `proposed` item that must not be started yet (an open decision, a
+prerequisite that is not a work item) is blocked the same way, and
+`lrh work-items readiness` then reports it not prompt-ready with the reason:
+
+```yaml
+status: proposed
+blocked: true
+blocked_reason: "Open decision: which of the nine cases to build first"
+```
+
+The canonical unblocked state, and the default for a new item, is:
 
 ```yaml
 blocked: false
 blocked_reason: null
 ```
+
+### Several blockers, and clearing them
+
+A work item can wait on more than one thing. `blocked_reason` lists each
+open blocker as its own clause, separated by `; `, each naming its kind. A
+clause must not itself contain `; ` (reword it), so that removing one
+clause is unambiguous:
+
+```yaml
+blocked: true
+blocked_reason: "Open decision: where the private test cases live; Open decision: which case to build first"
+```
+
+Every skill that writes the flag (`/lrh-work-item` when filing,
+`/lrh-closeout` and `/lrh-land`'s inlined closeout when recording a
+decision) follows the same rules:
+
+- **Adding a blocker:** append a new clause; never replace the existing
+  reason. If the item was unblocked, set `blocked: true` and make the clause
+  the whole reason.
+- **Settling a blocker:** remove only that clause.
+- **Clearing:** set `blocked: false` and `blocked_reason: null` only when
+  the last clause is removed. Never clear the flag while any clause
+  remains, even if the settled one was the first listed.
+- **Who edits:** the change that records the decision as settled makes the
+  edit, in the same commit: `/lrh-closeout` when its closeout records the
+  decision as settled, otherwise the PR or commit that records it.
+- Quote the value (it contains `: `), as for any free-text frontmatter
+  scalar.
 
 ---
 

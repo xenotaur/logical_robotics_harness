@@ -28,14 +28,21 @@ shown to the user before any files are written.
 
 ## Inputs
 
-The user provides a slug as the argument:
+The proposal slug is an optional argument:
 
 ```
 /lrh-proposal lrh-doc-skills
+/lrh-proposal
 ```
 
-The slug becomes the proposal-set directory name and informs the `id:` field.
-If not provided, ask for one before proceeding. Use lowercase-kebab-case.
+The slug becomes the proposal-set directory name and informs the `id:`
+field. Use lowercase-kebab-case.
+
+- **Slug provided:** use it exactly as given. Never replace it with one of
+  your own. Step 1 checks it.
+- **Slug omitted:** do not ask for one before starting. Skip Step 1, run the
+  Step 2 interview and the Step 3 research, and propose a slug yourself at the
+  end of Step 3.
 
 ---
 
@@ -67,27 +74,64 @@ Load these before running any step:
 ---
 
 ## Execution Steps
+### Restricted network recovery
+
+For local-only work—file reads and edits, local Git inspection, parsing,
+formatting, linting, tests, and `lrh validate`—use normal execution. For
+commands contacting GitHub or a remote Git server, use this bounded procedure:
+
+1. Confirm the absolute project root with `git rev-parse --show-toplevel` and
+   `pwd`, and preserve the short, redacted error category.
+2. For a read-only or otherwise idempotent remote command that failed because
+   of DNS, HTTPS, or sandbox networking, request approved network execution
+   and retry that exact command once.
+3. For a mutating remote command, do not blindly retry: first reconcile remote
+   state to determine whether the request was accepted (for example, check
+   whether the PR or ref already exists). Retry only when the evidence shows
+   that no mutation was accepted; otherwise report the resulting state.
+4. If approval is unavailable, reconciliation is inconclusive, or the bounded
+   retry fails, report a blocker rather than looping, broadening the command,
+   or silently substituting `--no-remote`.
+
+Do not refresh, replace, expose, or reauthorize credentials for DNS,
+connection, or sandbox-policy failures. Diagnose authentication separately
+only after the execution path can reach GitHub. The canonical maintainer
+procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
+section is self-contained for installed client skills.
+
 
 Work through these steps in order. Do not skip the confirmation gate (Step 5).
 
 ### 1. Check for existing proposal
 
-Search for a file matching the slug under `project/design/proposals/`:
+Skip this step when no slug was provided; Step 3 runs the same check on the
+slug you propose.
+
+Check that the requested slug is free, in every status bucket of this checkout
+on `origin`'s default branch and in every open PR (including forks):
 
 ```bash
-find project/design/proposals/ -name "00_proposal.md" -path "*<slug>*"
+lrh proposals check-id <slug> --project-root .
 ```
 
-Also check for an `id:` conflict in existing proposals:
+Interpret the exit code:
+- **`0` — free:** continue.
+- **`1` — taken:** each match line names a file and `source=local`,
+  `source=origin` or `source=PR#<N>`. Report the file path and its `status` and
+  `implementation_status`
+  (read the file from `origin` or from the PR when it is not in this checkout).
+  Ask whether to overwrite, extend, or abort. Do not silently overwrite existing
+  work. For an `origin` match, update this checkout before overwriting or
+  extending. For a `PR#<N>` match, overwriting or extending means working on
+  that PR's branch: do not write a second copy from main.
+- **`2` — invalid slug:** report it and ask for a corrected one. If the error
+  says `invalid choice`, see below instead.
+- **`3` — the check could not be completed:** stop and report. This is not the
+  same as "free".
 
-```bash
-grep -r "^id: " project/design/proposals/ | grep -i "<slug>"
-```
-
-If found:
-- Report the file path and its current `status` and `implementation_status`.
-- Ask whether to overwrite, extend, or abort.
-- Do not silently overwrite existing work.
+If `lrh` rejects the command as an `invalid choice`, the installed CLI is older
+than this skill: stop and report that. Do not substitute a local file search,
+which cannot see open PRs.
 
 ### 2. Interview
 
@@ -132,6 +176,25 @@ Before proposing, read:
   project.
 - The related workstream file (if identified) — to understand the broader
   delivery context.
+
+**Propose the slug (only when none was provided).** From the interview answers
+and the research, write a short, descriptive lowercase-kebab-case slug that
+follows the naming of the similar proposals you just read. Then run the Step 1
+command on it:
+
+- **`0`:** use it.
+- **`1`:** tell the user which existing proposal or open PR already uses it. That
+  can mean the work already exists, so check for duplication before going on;
+  if it is genuinely different work, choose another slug and check again.
+- **`2`:** your candidate is malformed; correct it and check again (unless the
+  error says `invalid choice`, which means the CLI is too old: stop, as in
+  Step 1).
+- **`3`:** stop and report.
+
+Show the proposed slug with the draft. The user confirms or changes it at Step 5;
+if they change it, run the same check on the new value and repeat Step 4. If
+the new value is taken, report it and ask, as in Step 1; do not substitute
+another slug for one the user chose.
 
 Then propose the complete proposal: frontmatter (all fields) and body
 (all required sections with content). Show it to the user before writing.
@@ -197,7 +260,7 @@ lrh prompt label --slug <slug>
 lrh prompt check-execution --prompt-id "<id>" --project-root .
 ```
 
-`<PROP-ID>` (the `id:` value decided in Step 2, `PROP-<SLUG-UPPER>`) is not
+`<PROP-ID>` (the `id:` value, `PROP-<SLUG-UPPER>`) is not
 passed to `--work-item` here — this record documents the proposal's
 *creation*, so it stays in the `AD_HOC` bucket (the `lrh prompt label`
 default). See `references/execution-record.md`.
@@ -215,6 +278,9 @@ Wait for explicit confirmation before writing any files.
 If the user redirects or declines, adjust the proposal and show it again.
 Do not skip this gate — it prevents incorrectly-scoped proposals from
 being committed to the control plane.
+
+**Valid replies** (Step 5 gate; shown per Gate presentation below):
+"Write it" · "Revise" · "Stop".
 
 ### 6. Create branch from main
 
@@ -264,16 +330,16 @@ xenotaur/feat/lrh-doc-skills
 
 ### 7. Write files
 
-Re-check that the proposal directory does not already exist on the freshly
-pulled main — the Step 1 check may be stale if main advanced since the
-session started:
+Run the check again before writing. The earlier result may be stale if main
+advanced or a PR was opened since:
 
 ```bash
-find project/design/proposals/ -name "00_proposal.md" -path "*<slug>*"
+lrh proposals check-id <slug> --project-root .
 ```
 
-If found, stop and report — ask the user to overwrite, extend, or abort
-before proceeding.
+On exit `1`, stop and report — ask the user to overwrite, extend, or abort
+before proceeding, unless every match is a file they already chose to overwrite
+or extend in Step 1. On exit `2` or `3`, stop and report.
 
 Create the directory and file:
 
@@ -284,6 +350,16 @@ project/design/proposals/proposed/<slug>/00_proposal.md
 Set `status: proposed`, `implementation_status: not_started`.
 The `project/design/proposals/proposed/` directory already exists; do not
 recreate it. Create only the `<slug>/` subdirectory and `00_proposal.md`.
+
+**Always quote free-text frontmatter scalar values.** Never write bare
+prose directly after `key:` or `- ` — an unquoted colon collapses a list
+item into a one-entry mapping, an unquoted ` #` truncates everything after
+it as a comment, a leading reserved character (backtick, `@`, `%`, ...)
+is a hard syntax error, and text that reads as a bool/null/number/date
+silently loses its string type. Wrap the value in quotes instead. `lrh
+validate`'s `FRONTMATTER_LINT_UNSAFE_SCALAR` warning catches this after
+the fact (`WI-FRONTMATTER-MIGRATION-LINT-GUARD`), but writing it quoted
+the first time avoids the warning entirely.
 
 ### 8. Validate
 
@@ -318,6 +394,9 @@ lrh prompt record-execution \
   --work-item AD_HOC \
   --slug <slug> \
   --status in_progress \
+  --agent "<agent-backend>" \
+  --instruction-source "project/design/proposals/proposed/<slug>/00_proposal.md" \
+  --session-transcript pending \
   --project-root .
 ```
 
@@ -329,14 +408,14 @@ command above so the new record links back to it, per `PROMPTS.md:136`.
 Use `AD_HOC`, not `<PROP-ID>` — see the note in Step 4. This creates the
 record under `project/executions/AD_HOC/`, not `project/executions/<PROP-ID>/`.
 
-Immediately edit the generated file to populate the three optional fields
-(see `references/execution-record.md`):
-
-```yaml
-agent: <agent-backend>
-instruction_source: project/design/proposals/proposed/<slug>/00_proposal.md
-session_transcript: pending
-```
+Pass the three fields as flags, so the record is complete when it is written.
+`--agent` is the execution backend (`claude_app`, `codex_app`, `codex_cloud`,
+`antigravity_app`, `manual`, or another named backend). For
+`--session-transcript`, pass the backend's `<backend>:<id>` pointer when you
+already have it, `pending` when a session exists but its id is not yet known,
+or `none` when the backend produced no retrievable transcript. Never pass an
+absolute path.
+See `references/execution-record.md` for field descriptions.
 
 Then replace the generated `TODO` placeholders in `# Summary`, `# Result`,
 `# Validation`, and `# Follow-up` with real content grounded in what this
@@ -388,6 +467,58 @@ Do not automatically invoke any skill — offer and wait for the user to confirm
   `/lrh-closeout <pr-url>` to land this skill's execution record — and any
   additional `_REVIEW`/`_CONFIRM` records the review rounds created — and to
   update the record's status to `landed`.
+
+**Open prerequisites first** (`WI-SKILLS-LRH-NEXT-STEP-REPORTING`;
+canonical text: `_shared/lifecycle-chain.md` § Closing question: open
+prerequisites first). Before you set any closing question (the Claude
+desktop next-step box, an `AskUserQuestion` card, or a question in your
+closing text), list what each work item, proposal or workstream you would
+name as next still needs:
+
+- a PR that files or reopens it and has not merged;
+- `blocked: true` on it, or a decision this report names as still open;
+- a `depends_on` entry that is not yet `resolved`.
+
+Decide this before setting the question: the desktop box is set before the
+closing text, so a question chosen first cannot see an open item the text
+names later. While anything is open, the question asks about the open item
+the user must act on first: land that PR, make that decision, or, for an
+unresolved `depends_on`, that dependency's own next step, checked the same
+way. `/lrh-execute` or `/lrh-implement` for the item appears only as "After
+that (not actionable yet)": never as the question, a button, a headline, or
+a standalone code block. Only when nothing is open may the question offer
+the work itself.
+
+The PR this skill just opened is itself open: until it merges, the closing
+question asks about landing it, and implementing any work item it plans
+appears only as "After that (not actionable yet)". The follow-on offers
+above create planning artifacts, not implementation: they may stay in the
+report text, but they do not replace that closing question.
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 

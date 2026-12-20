@@ -32,6 +32,14 @@ re-implementing their CLI-over-config-over-default precedence logic;
 this skill presents that state and elicits confirmed changes to the 3
 editable fields.
 
+The installed CLI and its structured `--format json` output are the
+operational authority in every repository. LRH's schema documentation under
+`docs/reference/` is an optional maintainer reference and may be absent from
+an independent client repository. Do not block a status read or configuration
+change because that client-relative path is missing; use
+`lrh agent-skills status --help` and the command's actual output to check the
+installed capability and version instead.
+
 This is architecture Option C from `WI-SKILLS-LRH-CONFIG-GATES`
 (`chain_defaults_status.py` / `lrh chain-defaults status` /
 `/lrh-config-gates`), applied here to a different, already-built config
@@ -78,10 +86,12 @@ Before asking anything, show one table covering the entire status read:
   didn't set this key).
 - **Read-only field** (`install_overwrite`): its raw configured value, or
   `null`/`None` meaning "not set." Label this explicitly as read-only and
-  explain why: `docs/reference/schemas/agent-skills-config.md` documents
-  no conventional default for this field (unlike the other three), and
-  `installer.py`'s data model doesn't expose a resolved value for it --
-  only its raw configured value is ever shown, never an effective value.
+  explain why the installed CLI exposes no conventional default for this
+  field (unlike the other three), and `installer.py`'s data model doesn't
+  expose a resolved value for it -- only its raw configured value is ever
+  shown, never an effective value. If an LRH maintainer schema reference is
+  available, it may provide additional explanation, but its absence in an
+  independent client repository must not block the status read.
   Never present this as something the user can change here.
 
 This presentation itself is not a question -- it is shown in full before
@@ -95,8 +105,8 @@ Ask the user whether they want to change any of the 3 editable fields
 (`sources`, `targets`, `scope`). If not, stop -- there is nothing else
 this skill does.
 
-If yes, collect the desired new value(s). Valid values (per
-`docs/reference/schemas/agent-skills-config.md`):
+If yes, collect the desired new value(s). Valid values (also documented in
+the optional LRH schema reference) are:
 
 - `sources`: exactly one of `lrh-package`, `current-repo`, or a
   filesystem path
@@ -120,8 +130,10 @@ never a bare relative path** -- `<project-root>` may differ from the
 current directory. If the file does not yet exist, create it fresh with
 `schema_version: 1` plus only the confirmed fields -- do not invent
 values for fields the user didn't confirm; an omitted field falls back
-to its conventional default, which is the correct behavior per
-`docs/reference/schemas/agent-skills-config.md`'s own precedence rules.
+to its conventional default, which is the behavior reported by the
+installed CLI's resolved status output. Consult the optional LRH schema
+reference when working in the LRH checkout, but do not require it in a
+client repository.
 If it already exists, edit only the confirmed keys, leaving everything
 else (including any `install.overwrite` value already present)
 untouched. Then:
@@ -149,6 +161,9 @@ lrh agent-skills status --project-root <project-root> --format json
 If this raises an error, the edit was malformed -- fix it and re-run
 both checks before proceeding to Step 4's commit. If it succeeds, confirm
 the printed effective values match what was just confirmed in Step 3.
+
+**Valid replies** (Step 3 gate; shown per Gate presentation below):
+"Apply change" · "Keep as is".
 
 ### Step 4 — Commit and push
 
@@ -196,6 +211,9 @@ git -C <project-root> checkout <original-branch>
 State the exact commit(s) about to be pushed and wait for explicit
 confirmation before the push, whichever path applies.
 
+**Valid replies** (Step 4 push gate; shown per Gate presentation below):
+"Push it" · "Not now".
+
 ### Step 5 — Report
 
 Report to the user:
@@ -204,6 +222,31 @@ Report to the user:
 - Which fields changed, if any, and whether `project/agent_skills.yaml`
   was created fresh or edited.
 - The commit(s) pushed, if any.
+
+---
+
+## Gate presentation
+
+**Gate presentation** (`WI-GATE-CONFIRM-RENDERING`; canonical text:
+`_shared/gate-presentation.md`). Show each gate in this skill the same way:
+
+- Put the ask at the end of your final top-level message for the turn, after
+  the material it asks about. Never leave it inside intermediate tool output,
+  a collapsible log or a progress note, and end the turn there.
+- Offer the gate's declared valid replies as a structured choice when the
+  environment provides one, with the recommended reply first. In the Claude
+  desktop app this is the closing next-step box: its question is the gate's
+  ask and its buttons are the first replies, as many as the box allows; name
+  any others in the closing text. Elsewhere use the environment's own choice
+  prompt (for example `AskUserQuestion`), or list the replies in the closing
+  text when there is none.
+- Always leave a way to stop and ask for guidance: a declared "Stop" or "Not
+  now" reply, or the free-text answer the choice allows.
+- A reply outside the list is still a reply. Read it under the gate's own
+  rules; do not force it into the nearest listed option.
+
+The declared replies change how the ask is shown, not what it covers or who
+may answer it.
 
 ---
 

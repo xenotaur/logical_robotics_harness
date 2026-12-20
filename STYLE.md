@@ -326,6 +326,23 @@ Avoid flattening package-specific tests into names such as
 `meta_workspace_test.py` or `control_loader_test.py` at the root of `tests/`.
 Prefer a package-specific test directory instead.
 
+When a single source module hosts multiple distinct features that each warrant
+their own test file, put the per-feature tests in a `<module>_tests/`
+subdirectory named after the module:
+
+```text
+tests/<package>_tests/<module>_tests/<feature>_test.py
+```
+
+For example, `src/lrh/cli/main.py` registers many subcommands, so the tests for
+`lrh survey` live in `tests/cli_tests/main_tests/survey_test.py`.
+
+- Keep `tests/<package>_tests/<module>_test.py` for tests of the module as a
+  whole, such as `tests/cli_tests/main_test.py` for top-level CLI wiring.
+- The `<module>_tests/` directory must contain an `__init__.py` so that
+  `unittest` discovery finds its tests.
+- Modules without multiple distinct features keep the single mirrored test file.
+
 Exceptions are allowed for tests whose scope is intentionally broader than one
 module, but their names should say so clearly. Use suffixes such as
 `_integration_test.py` or `_smoke_test.py` for integration flows and smoke
@@ -353,6 +370,34 @@ LRH prefers predictable, automatable tests that can be run from the command line
   - Seed randomness
   - Avoid time-dependent behavior
   - Ensure stable ordering
+
+### Output Hygiene
+
+Printing is fine — especially deliberate debugging output a contributor
+left in on purpose. What is not fine is a test silently leaking someone
+*else's* output: a test that invokes CLI or library code in-process (per
+the "prefer real in-process objects" principle above) inherits whatever
+that code prints, and that output otherwise pollutes every `scripts/test`
+run.
+
+- When a test invokes CLI/library code in-process and its output isn't
+  otherwise needed, suppress or capture it locally with
+  `tests.testing_support.suppress_output()` (discard) or
+  `tests.testing_support.capture_output()` (capture, for asserting on the
+  output).
+- When a test spawns a real subprocess (`subprocess.run`/`.check_call`/
+  `.call`), a bare `suppress_output()`/`capture_output()` is not enough —
+  those only redirect Python's own `sys.stdout`/`sys.stderr` objects, and
+  a child process writes to the file descriptors it inherited from the
+  parent, bypassing those objects entirely. Use
+  `subprocess.run(..., capture_output=True)`, or wrap the call in
+  `tests.testing_support.suppress_output(suppress_file_descriptors=True)`.
+- Apply suppression at the call site, per test — never globally.
+  `scripts/test` itself must never gain a mechanism that suppresses output
+  for every test; that would hide the exact printf-debugging use case this
+  section preserves.
+- This does not apply to genuine failure output, tracebacks, or
+  `unittest`'s own dot/F/E reporting — never suppress those.
 
 ### Running Tests
 

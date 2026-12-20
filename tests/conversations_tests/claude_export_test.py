@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
+import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from lrh.conversations import claude_export, export_inspector, export_manifest
+from tests import testing_support
 
 
 def _write_jsonl(path: Path, records: list[dict]) -> None:
@@ -251,6 +252,109 @@ class TestClaudeExport(unittest.TestCase):
             self.assertIn("README.md", res.markdown)
             self.assertEqual(res.manifest.transcript_statistics.turn_count, 0)
 
+    def test_tool_result_only_user_record_does_not_render_as_user_section(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess.jsonl"
+            _write_jsonl(
+                source_file,
+                [
+                    _user_record("List the files."),
+                    {
+                        "type": "assistant",
+                        "message": {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "tool_use",
+                                    "id": "toolu_1",
+                                    "name": "Bash",
+                                    "input": {"command": "ls"},
+                                }
+                            ],
+                        },
+                    },
+                    _tool_result_user_record("toolu_1", "README.md\n"),
+                ],
+            )
+
+            res = claude_export.convert_claude_session(source_file)
+
+            # The genuine human turn still renders under "## User" ...
+            self.assertIn("## User", res.markdown)
+            self.assertIn("List the files.", res.markdown)
+            # ... but the tool_result-delivery turn does not: only one
+            # "## User" section exists (the genuine one), even though two
+            # type=="user" steps are present in the transcript.
+            self.assertEqual(res.markdown.count("## User"), 1)
+            self.assertIn("### Tool Result", res.markdown)
+            self.assertIn("README.md", res.markdown)
+
+    def test_mixed_tool_result_and_text_list_still_renders_as_user_section(
+        self,
+    ) -> None:
+        # A user record whose content list mixes a tool_result block with a
+        # non-tool_result block (e.g. pasted text alongside a tool result)
+        # is a genuine human turn per _is_genuine_human_turn's any() logic
+        # -- it must still render under "## User", not be misrouted to
+        # _render_tool_result_turn just because a tool_result is present.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess.jsonl"
+            _write_jsonl(
+                source_file,
+                [
+                    {
+                        "type": "user",
+                        "message": {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "tool_result",
+                                    "tool_use_id": "toolu_1",
+                                    "content": "README.md\n",
+                                    "is_error": False,
+                                },
+                                {"type": "text", "text": "Also, please retry."},
+                            ],
+                        },
+                    },
+                ],
+            )
+
+            res = claude_export.convert_claude_session(source_file)
+
+            self.assertIn("## User", res.markdown)
+            self.assertIn("Also, please retry.", res.markdown)
+            self.assertIn("### Tool Result", res.markdown)
+            self.assertEqual(res.manifest.transcript_statistics.turn_count, 1)
+
+    def test_empty_content_and_missing_message_user_records_render_nothing(
+        self,
+    ) -> None:
+        # Neither an empty-list-content user record nor one with no
+        # "message" key at all should crash or produce a stray heading --
+        # both the genuine-turn and tool-result-turn render paths return []
+        # for these inputs.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess.jsonl"
+            _write_jsonl(
+                source_file,
+                [
+                    {"type": "user", "message": {"role": "user", "content": []}},
+                    {"type": "user"},
+                    _user_record("Real message."),
+                ],
+            )
+
+            res = claude_export.convert_claude_session(source_file)
+
+            self.assertEqual(res.markdown.count("## User"), 1)
+            self.assertIn("Real message.", res.markdown)
+
     def test_turn_count_excludes_tool_result_only_user_records(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             tmp_path = Path(temp_dir)
@@ -342,6 +446,56 @@ class TestClaudeExport(unittest.TestCase):
             self.assertIn("Subagent transcript: agent-abc", res.markdown)
             self.assertIn("sub task detail", res.markdown)
 
+    def test_tool_result_distinction_applies_to_inlined_subagent_transcript(
+        self,
+    ) -> None:
+        # The genuine-human-vs-tool-result distinction is implemented once,
+        # inside _render_claude_transcript's shared loop -- this proves the
+        # recursive subagent-inlining call site (which invokes that same
+        # function) inherits it automatically, rather than assuming so.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess-parent.jsonl"
+            _write_jsonl(source_file, [_user_record("dispatch a subagent")])
+
+            subagents_dir = tmp_path / "sess-parent" / "subagents"
+            subagents_dir.mkdir(parents=True)
+            sub_jsonl = subagents_dir / "agent-abc.jsonl"
+            _write_jsonl(
+                sub_jsonl,
+                [
+                    _user_record("sub task detail"),
+                    {
+                        "type": "assistant",
+                        "message": {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "tool_use",
+                                    "id": "toolu_sub",
+                                    "name": "Bash",
+                                    "input": {"command": "ls"},
+                                }
+                            ],
+                        },
+                    },
+                    _tool_result_user_record("toolu_sub", "sub-result.txt\n"),
+                ],
+            )
+
+            res = claude_export.convert_claude_session(
+                source_file, include_subagents=True
+            )
+
+            self.assertIn("Subagent transcript: agent-abc", res.markdown)
+            self.assertIn("sub task detail", res.markdown)
+            self.assertIn("### Tool Result", res.markdown)
+            self.assertIn("sub-result.txt", res.markdown)
+            # Two genuine human turns total (parent's dispatch + subagent's
+            # own "sub task detail"); the subagent's tool_result-delivery
+            # step contributes no additional "## User" section.
+            self.assertEqual(res.markdown.count("## User"), 2)
+
     def test_resolve_transcript_path_by_session_id(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             tmp_path = Path(temp_dir)
@@ -376,7 +530,9 @@ class TestClaudeExport(unittest.TestCase):
                     latest=False,
                 )
 
-    def test_resolve_transcript_path_latest(self) -> None:
+    def test_resolve_transcript_path_latest_all_projects(self) -> None:
+        # --all-projects restores the pre-scoping "newest across every
+        # project" behaviour this test originally exercised.
         with tempfile.TemporaryDirectory() as temp_dir:
             tmp_path = Path(temp_dir)
             project_dir = tmp_path / "projects" / "proj"
@@ -397,8 +553,247 @@ class TestClaudeExport(unittest.TestCase):
                 session_id=None,
                 app_data_dir=tmp_path,
                 latest=True,
+                all_projects=True,
             )
             self.assertEqual(resolved, newer)
+
+    def test_resolve_transcript_path_latest_scoped_to_cwd_by_default(self) -> None:
+        # A bare --latest is scoped to the working directory's own project,
+        # even when another project's file is newer.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            import os
+            import time
+
+            tmp_path = Path(temp_dir)
+            cwd = "/Users/example/current-project"
+            from lrh import prompt_workflow_sessions
+
+            current_project_dir = (
+                tmp_path
+                / "projects"
+                / prompt_workflow_sessions.project_slug_for_path(cwd)
+            )
+            other_project_dir = tmp_path / "projects" / "other-project"
+            current_project_dir.mkdir(parents=True)
+            other_project_dir.mkdir(parents=True)
+
+            current_older = current_project_dir / "mine.jsonl"
+            other_newer = other_project_dir / "not-mine.jsonl"
+            current_older.write_text("{}\n", encoding="utf-8")
+            other_newer.write_text("{}\n", encoding="utf-8")
+            now = time.time()
+            os.utime(current_older, (now - 100, now - 100))
+            os.utime(other_newer, (now, now))
+
+            resolved = claude_export._resolve_transcript_path(
+                transcript_path=None,
+                session_id=None,
+                app_data_dir=tmp_path,
+                latest=True,
+                cwd=cwd,
+            )
+            self.assertEqual(resolved, current_older)
+
+    def test_resolve_transcript_path_latest_all_projects_overrides_scoping(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            import os
+            import time
+
+            tmp_path = Path(temp_dir)
+            cwd = "/Users/example/current-project"
+            from lrh import prompt_workflow_sessions
+
+            current_project_dir = (
+                tmp_path
+                / "projects"
+                / prompt_workflow_sessions.project_slug_for_path(cwd)
+            )
+            other_project_dir = tmp_path / "projects" / "other-project"
+            current_project_dir.mkdir(parents=True)
+            other_project_dir.mkdir(parents=True)
+
+            current_older = current_project_dir / "mine.jsonl"
+            other_newer = other_project_dir / "not-mine.jsonl"
+            current_older.write_text("{}\n", encoding="utf-8")
+            other_newer.write_text("{}\n", encoding="utf-8")
+            now = time.time()
+            os.utime(current_older, (now - 100, now - 100))
+            os.utime(other_newer, (now, now))
+
+            resolved = claude_export._resolve_transcript_path(
+                transcript_path=None,
+                session_id=None,
+                app_data_dir=tmp_path,
+                latest=True,
+                all_projects=True,
+                cwd=cwd,
+            )
+            self.assertEqual(resolved, other_newer)
+
+    def test_resolve_transcript_path_current_resolves_session(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            project_dir = tmp_path / "projects" / "proj"
+            project_dir.mkdir(parents=True)
+            transcript = project_dir / "sess-cur.jsonl"
+            transcript.write_text("{}\n", encoding="utf-8")
+
+            with unittest.mock.patch.dict(
+                "os.environ", {"CLAUDE_CODE_SESSION_ID": "sess-cur"}, clear=True
+            ):
+                resolved = claude_export._resolve_transcript_path(
+                    transcript_path=None,
+                    session_id=None,
+                    app_data_dir=tmp_path,
+                    latest=False,
+                    current=True,
+                )
+            self.assertEqual(resolved, transcript)
+
+    def test_resolve_transcript_path_current_never_falls_back_to_latest(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            project_dir = tmp_path / "projects" / "proj"
+            project_dir.mkdir(parents=True)
+            # A file --latest would happily pick if current-session
+            # resolution were allowed to fall back to it.
+            (project_dir / "someone-elses-session.jsonl").write_text(
+                "{}\n", encoding="utf-8"
+            )
+
+            with unittest.mock.patch.dict("os.environ", {}, clear=True):
+                with self.assertRaisesRegex(
+                    claude_export.ClaudeExportError,
+                    "CLAUDE_CODE_SESSION_ID is not set",
+                ):
+                    claude_export._resolve_transcript_path(
+                        transcript_path=None,
+                        session_id=None,
+                        app_data_dir=tmp_path,
+                        latest=True,
+                        current=True,
+                    )
+
+    def test_cli_current_is_mutually_exclusive_with_other_discovery_flags(
+        self,
+    ) -> None:
+        with self.assertRaises(SystemExit) as cm:
+            with testing_support.capture_output() as captured:
+                claude_export.run_convert_claude_session_cli(
+                    [
+                        "--current",
+                        "--latest",
+                        "--out",
+                        "/tmp/o.md",
+                    ]
+                )
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("not allowed with argument", captured.stderr.getvalue())
+
+    def test_cli_all_projects_without_latest_is_rejected(self) -> None:
+        with self.assertRaises(SystemExit) as cm:
+            with testing_support.capture_output() as captured:
+                claude_export.run_convert_claude_session_cli(
+                    [
+                        "--current",
+                        "--all-projects",
+                        "--out",
+                        "/tmp/o.md",
+                    ]
+                )
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn(
+            "--all-projects only applies with --latest", captured.stderr.getvalue()
+        )
+
+    def test_cli_current_exports_the_right_file_and_prints_source_transcript(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            project_dir = tmp_path / "projects" / "proj"
+            project_dir.mkdir(parents=True)
+            transcript = project_dir / "sess-cur.jsonl"
+            _write_jsonl(transcript, [_user_record("current session content")])
+            out_file = tmp_path / "out.md"
+
+            with unittest.mock.patch.dict(
+                "os.environ", {"CLAUDE_CODE_SESSION_ID": "sess-cur"}, clear=True
+            ):
+                with testing_support.capture_output(capture_stderr=False) as captured:
+                    code = claude_export.run_convert_claude_session_cli(
+                        [
+                            "--current",
+                            "--app-data-dir",
+                            str(tmp_path),
+                            "--out",
+                            str(out_file),
+                        ]
+                    )
+
+            self.assertEqual(code, 0)
+            self.assertTrue(out_file.exists())
+            stdout = captured.stdout.getvalue()
+            self.assertIn(f"Source transcript: {transcript}", stdout)
+            self.assertIn(
+                "current session content", out_file.read_text(encoding="utf-8")
+            )
+
+    def test_cli_source_transcript_line_present_for_transcript_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess.jsonl"
+            _write_jsonl(source_file, [_user_record("hello")])
+            out_file = tmp_path / "out.md"
+
+            with testing_support.capture_output(capture_stderr=False) as captured:
+                code = claude_export.run_convert_claude_session_cli(
+                    [
+                        "--transcript-path",
+                        str(source_file),
+                        "--out",
+                        str(out_file),
+                    ]
+                )
+
+            self.assertEqual(code, 0)
+            self.assertIn(
+                f"Source transcript: {source_file}", captured.stdout.getvalue()
+            )
+
+    def test_logical_cwd_prefers_pwd_when_it_validates(self) -> None:
+        # $PWD can preserve a symlink component os.getcwd() resolves away
+        # (e.g. macOS's /tmp -> /private/tmp); use it when it names the
+        # same directory as the physical cwd.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                unittest.mock.patch("os.getcwd", return_value=temp_dir),
+                unittest.mock.patch.dict("os.environ", {"PWD": temp_dir}, clear=False),
+            ):
+                self.assertEqual(claude_export._logical_cwd(), temp_dir)
+
+    def test_logical_cwd_ignores_stale_or_unrelated_pwd(self) -> None:
+        with tempfile.TemporaryDirectory() as real_dir:
+            with tempfile.TemporaryDirectory() as unrelated_dir:
+                with (
+                    unittest.mock.patch("os.getcwd", return_value=real_dir),
+                    unittest.mock.patch.dict(
+                        "os.environ", {"PWD": unrelated_dir}, clear=False
+                    ),
+                ):
+                    self.assertEqual(claude_export._logical_cwd(), real_dir)
+
+    def test_logical_cwd_falls_back_to_physical_when_pwd_unset(self) -> None:
+        with tempfile.TemporaryDirectory() as real_dir:
+            with (
+                unittest.mock.patch("os.getcwd", return_value=real_dir),
+                unittest.mock.patch.dict("os.environ", {}, clear=True),
+            ):
+                self.assertEqual(claude_export._logical_cwd(), real_dir)
 
     def test_resolve_claude_archive_root_worktree_rejection(self) -> None:
         git_root = claude_export._current_git_worktree_root()
@@ -596,32 +991,29 @@ class TestClaudeExport(unittest.TestCase):
 
 class TestClaudeExportCli(unittest.TestCase):
     def test_cli_help(self) -> None:
-        stdout_buf = io.StringIO()
-        with contextlib.redirect_stdout(stdout_buf):
+        with testing_support.capture_output(capture_stderr=False) as captured:
             with self.assertRaises(SystemExit) as cm:
                 claude_export.run_convert_claude_session_cli(["--help"])
         self.assertEqual(cm.exception.code, 0)
-        stdout = stdout_buf.getvalue()
+        stdout = captured.stdout.getvalue()
         self.assertIn("--transcript-path", stdout)
         self.assertIn("--session-id", stdout)
         self.assertIn("--latest", stdout)
         self.assertIn("--include-subagents", stdout)
 
     def test_cli_missing_required_args(self) -> None:
-        stderr_buf = io.StringIO()
-        with contextlib.redirect_stderr(stderr_buf):
+        with testing_support.capture_output() as captured:
             with self.assertRaises(SystemExit) as cm:
                 claude_export.run_convert_claude_session_cli(["--out", "/tmp/out.md"])
         self.assertEqual(cm.exception.code, 2)
         self.assertIn(
-            "one of the arguments --transcript-path --session-id --latest "
-            "is required",
-            stderr_buf.getvalue(),
+            "one of the arguments --transcript-path --session-id --current "
+            "--latest is required",
+            captured.stderr.getvalue(),
         )
 
     def test_cli_mutually_exclusive_args(self) -> None:
-        stderr_buf = io.StringIO()
-        with contextlib.redirect_stderr(stderr_buf):
+        with testing_support.capture_output() as captured:
             with self.assertRaises(SystemExit) as cm:
                 claude_export.run_convert_claude_session_cli(
                     [
@@ -633,7 +1025,7 @@ class TestClaudeExportCli(unittest.TestCase):
                     ]
                 )
         self.assertEqual(cm.exception.code, 2)
-        self.assertIn("not allowed with argument", stderr_buf.getvalue())
+        self.assertIn("not allowed with argument", captured.stderr.getvalue())
 
     def test_cli_with_transcript_path(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -642,8 +1034,7 @@ class TestClaudeExportCli(unittest.TestCase):
             _write_jsonl(source_file, [_user_record("hello from cli")])
             out_file = tmp_path / "cli_export.md"
 
-            stdout_buf = io.StringIO()
-            with contextlib.redirect_stdout(stdout_buf):
+            with testing_support.capture_output(capture_stderr=False) as captured:
                 code = claude_export.run_convert_claude_session_cli(
                     [
                         "--transcript-path",
@@ -657,7 +1048,7 @@ class TestClaudeExportCli(unittest.TestCase):
 
             self.assertEqual(code, 0)
             self.assertTrue(out_file.exists())
-            stdout = stdout_buf.getvalue()
+            stdout = captured.stdout.getvalue()
             self.assertIn("Exported Claude Code session transcript", stdout)
             self.assertIn("Source ID: cli_sess_1", stdout)
             self.assertIn("Source SHA-256:", stdout)
@@ -671,8 +1062,7 @@ class TestClaudeExportCli(unittest.TestCase):
                 project_dir.mkdir(parents=True)
                 _write_jsonl(project_dir / "sess-dup.jsonl", [_user_record("hi")])
 
-            stderr_buf = io.StringIO()
-            with contextlib.redirect_stderr(stderr_buf):
+            with testing_support.capture_output() as captured:
                 code = claude_export.run_convert_claude_session_cli(
                     [
                         "--session-id",
@@ -684,7 +1074,7 @@ class TestClaudeExportCli(unittest.TestCase):
                     ]
                 )
             self.assertEqual(code, 1)
-            self.assertIn("multiple transcript files found", stderr_buf.getvalue())
+            self.assertIn("multiple transcript files found", captured.stderr.getvalue())
 
     def test_cli_durable_default_out(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -696,8 +1086,7 @@ class TestClaudeExportCli(unittest.TestCase):
             transcript_path = project_dir / "sess-123.jsonl"
             _write_jsonl(transcript_path, [_user_record("hello")])
 
-            stdout_buf = io.StringIO()
-            with contextlib.redirect_stdout(stdout_buf):
+            with testing_support.suppress_output():
                 exit_code = claude_export.run_convert_claude_session_cli(
                     [
                         "--transcript-path",
@@ -724,8 +1113,7 @@ class TestClaudeExportCli(unittest.TestCase):
             source_file = tmp_path / "sess.jsonl"
             _write_jsonl(source_file, [_user_record("hi")])
 
-            stderr_buf = io.StringIO()
-            with contextlib.redirect_stderr(stderr_buf):
+            with testing_support.capture_output() as captured:
                 code = claude_export.run_convert_claude_session_cli(
                     [
                         "--transcript-path",
@@ -735,11 +1123,10 @@ class TestClaudeExportCli(unittest.TestCase):
                     ]
                 )
             self.assertEqual(code, 1)
-            self.assertIn("could not resolve --out path", stderr_buf.getvalue())
+            self.assertIn("could not resolve --out path", captured.stderr.getvalue())
 
     def test_cli_transcript_path_unresolvable_home_reports_clean_error(self) -> None:
-        stderr_buf = io.StringIO()
-        with contextlib.redirect_stderr(stderr_buf):
+        with testing_support.capture_output() as captured:
             code = claude_export.run_convert_claude_session_cli(
                 [
                     "--transcript-path",
@@ -747,7 +1134,7 @@ class TestClaudeExportCli(unittest.TestCase):
                 ]
             )
         self.assertEqual(code, 1)
-        self.assertIn("could not resolve transcript path", stderr_buf.getvalue())
+        self.assertIn("could not resolve transcript path", captured.stderr.getvalue())
 
     def test_cli_archive_root_unresolvable_home_reports_clean_error(self) -> None:
         # A named-user tilde that cannot be resolved for --archive-root makes
@@ -759,8 +1146,7 @@ class TestClaudeExportCli(unittest.TestCase):
             source_file = tmp_path / "sess.jsonl"
             _write_jsonl(source_file, [_user_record("hi")])
 
-            stderr_buf = io.StringIO()
-            with contextlib.redirect_stderr(stderr_buf):
+            with testing_support.capture_output() as captured:
                 code = claude_export.run_convert_claude_session_cli(
                     [
                         "--transcript-path",
@@ -770,7 +1156,7 @@ class TestClaudeExportCli(unittest.TestCase):
                     ]
                 )
             self.assertEqual(code, 1)
-            self.assertIn("could not resolve archive root", stderr_buf.getvalue())
+            self.assertIn("could not resolve archive root", captured.stderr.getvalue())
 
     def test_expand_user_path_wraps_runtime_error(self) -> None:
         with self.assertRaisesRegex(
@@ -780,6 +1166,99 @@ class TestClaudeExportCli(unittest.TestCase):
                 Path("~this-user-definitely-does-not-exist-xyz123/x"),
                 description="test path",
             )
+
+
+class TestClaudeExportDescriptorLevelCollision(unittest.TestCase):
+    def test_link_created_after_path_check_is_rejected_and_source_untouched(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess.jsonl"
+            _write_jsonl(source_file, [_user_record("hi")])
+            source_file.chmod(0o644)
+            original = source_file.read_bytes()
+            out_file = tmp_path / "export.md"
+
+            # Simulate the race: the path check passes (output absent), then a
+            # hardlink to the source appears before the write opens it.
+            def racing_check(source: Path, destination: Path) -> None:
+                os.link(source, destination)
+
+            with unittest.mock.patch.object(
+                claude_export,
+                "_reject_source_output_collision",
+                side_effect=racing_check,
+            ):
+                with self.assertRaisesRegex(
+                    claude_export.ClaudeExportError, "must refer to different files"
+                ):
+                    claude_export.convert_claude_session(
+                        source_file, output_path=out_file, force=True
+                    )
+
+            self.assertEqual(source_file.read_bytes(), original)
+            # The identity check precedes fchmod, so the source keeps its mode.
+            self.assertEqual(source_file.stat().st_mode & 0o777, 0o644)
+
+    def test_force_overwrite_of_existing_output_still_truncates_and_is_private(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess.jsonl"
+            _write_jsonl(source_file, [_user_record("hi")])
+            out_file = tmp_path / "export.md"
+            out_file.write_text("x" * 100_000, encoding="utf-8")
+            out_file.chmod(0o644)
+
+            result = claude_export.convert_claude_session(
+                source_file, output_path=out_file, force=True
+            )
+
+            self.assertEqual(out_file.read_text(encoding="utf-8"), result.markdown)
+            self.assertEqual(out_file.stat().st_mode & 0o777, 0o600)
+
+    def _assert_source_survives_path_change(self, *, replace: bool) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tmp_path = Path(temp_dir)
+            source_file = tmp_path / "sess.jsonl"
+            moved = tmp_path / "moved.jsonl"
+            _write_jsonl(source_file, [_user_record("hi")])
+            source_file.chmod(0o644)
+            original = source_file.read_bytes()
+            out_file = tmp_path / "export.md"
+
+            # Simulate the race after the source was read: the output is
+            # hardlinked to the original file, then the original leaves the
+            # source pathname (renamed away, optionally replaced by a new file).
+            def racing_check(source: Path, destination: Path) -> None:
+                os.link(source, destination)
+                os.rename(source, moved)
+                if replace:
+                    source.write_text("replacement\n", encoding="utf-8")
+
+            with unittest.mock.patch.object(
+                claude_export,
+                "_reject_source_output_collision",
+                side_effect=racing_check,
+            ):
+                with self.assertRaisesRegex(
+                    claude_export.ClaudeExportError, "must refer to different files"
+                ):
+                    claude_export.convert_claude_session(
+                        source_file, output_path=out_file, force=True
+                    )
+
+            self.assertEqual(moved.read_bytes(), original)
+            self.assertEqual(out_file.read_bytes(), original)
+            self.assertEqual(moved.stat().st_mode & 0o777, 0o644)
+
+    def test_source_renamed_after_read_is_not_truncated(self) -> None:
+        self._assert_source_survives_path_change(replace=False)
+
+    def test_source_replaced_after_read_is_not_truncated(self) -> None:
+        self._assert_source_survives_path_change(replace=True)
 
 
 if __name__ == "__main__":

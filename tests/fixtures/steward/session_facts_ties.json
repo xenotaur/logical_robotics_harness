@@ -1,0 +1,44 @@
+{
+  "sessions": [
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000021",
+      "title": "Tie on work item",
+      "work_items": [
+        "WI-SHARED"
+      ],
+      "sidebar_group": "South only"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000022",
+      "title": "Tie on workstream",
+      "workstreams": [
+        "WS-SHARED"
+      ],
+      "sidebar_group": "South only"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000023",
+      "title": "Tie on PR author",
+      "pr_authors": [
+        "SHARED-BOT"
+      ],
+      "sidebar_group": "South only"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000024",
+      "title": "Tie on repository",
+      "repo": "example-org/shared",
+      "sidebar_group": "South only"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000025",
+      "title": "Tie on sidebar group",
+      "sidebar_group": "Shared group"
+    },
+    {
+      "session_id": "local_00000000-0000-4000-8000-000000000026",
+      "title": "Two children, one root",
+      "repo": "example-org/north-api"
+    }
+  ]
+}

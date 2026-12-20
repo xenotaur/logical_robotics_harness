@@ -50,7 +50,7 @@ through the CLI.
 
 | File | Tests | Through the CLI | Category |
 |---|---|---|---|
-| `workspace_test.py` | 15 | 3 | Module mirror of `workspace.py`, with one CLI class |
+| `workspace_test.py` | 15 | 3 | Mixed: module mirror of `workspace.py`, plus one CLI class |
 | `local_state_model_test.py` | 11 | 0 | Module mirror of `local_state_model.py` |
 | `profiles_test.py` | 17 | 0 | Module mirror of `profiles.py` |
 | `config_test.py` | 7 | 0 | Library tests for the config functions in `workspace.py`; no CLI dispatch |
@@ -117,7 +117,8 @@ large module. Keeping each subcommand's library tests next to its CLI tests
 means one file answers "is `lrh meta register` tested?".
 
 **The layout hid the wiring gaps.** A file named `config_test.py` in a
-directory that otherwise pairs library and CLI classes looks like it covers
+directory where most subcommand files pair library and CLI classes looks like
+it covers
 the command. It does not. This is the one place where the layout carried a
 cost.
 
@@ -142,8 +143,8 @@ moving CLI-dispatch tests to `tests/cli_tests/main_tests/meta_tests/`.
 - **It would not close the gaps.** Moving tests does not add the missing ones.
 
 An alternative, `tests/meta_tests/workspace_tests/<feature>_test.py`, would
-follow the new `<module>_tests/` rule literally. It moves six files for a
-purely nominal gain and still leaves the CLI classes outside `cli_tests/`.
+follow the new `<module>_tests/` rule literally. It moves the seven
+subcommand-named files for a purely nominal gain and still leaves the CLI classes outside `cli_tests/`.
 
 Leaving the files in place and documenting the grouping costs one paragraph
 in `STYLE.md` and no test churn.

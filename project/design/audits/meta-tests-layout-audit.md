@@ -21,7 +21,8 @@ Work item: `WI-META-TESTS-LAYOUT-AUDIT`. Audited at `origin/main` commit
   `tests/cli_tests/main_tests/meta_tests/`. The split cannot be done by moving
   files: six of the eleven files hold both library tests and CLI tests.
 - Add CLI wiring tests for `lrh meta config` and `lrh meta unset`. Neither is
-  invoked through the CLI by any test.
+  invoked through the CLI by any test. `lrh meta set` is invoked only on an
+  error path.
 - Record in `STYLE.md` that `tests/meta_tests/` groups tests by `lrh meta`
   subcommand, so the next contributor does not read it as a convention
   violation.
@@ -34,7 +35,8 @@ Both follow-ons need their own work items. Drafts are under
 Each file under `tests/meta_tests/` was read and each test class was
 classified by whether its tests run `python -m lrh.cli.main` in a subprocess
 (directly or through a `_run_lrh` helper) or call `lrh.meta` functions
-directly. No meta test calls `cli_main.main()` in-process. CLI coverage per
+directly. No test under `tests/meta_tests/` calls `cli_main.main()`
+in-process. CLI coverage per
 subcommand was traced by searching every file under `tests/` for an argument
 list that names `"meta"` followed by the subcommand.
 
@@ -55,31 +57,31 @@ through the CLI.
 | `init_test.py` | 14 | 5 | Mixed: `TestMetaInitRuntime` (library) and `TestMetaInitCli` |
 | `inspect_test.py` | 9 | 4 | Mixed: `TestMetaInspectRuntime` and `TestMetaInspectCli` |
 | `list_test.py` | 9 | 1 | Mixed: `TestMetaListRuntime` and `TestMetaListCli` |
-| `register_test.py` | 19 | 5 | Mixed: `TestMetaRegisterRuntime` and `TestMetaRegisterCli` |
+| `register_test.py` | 19 | 5 | Mixed: `TestMetaRegisterRuntime` and `TestMetaRegisterCli`, which itself holds 2 library tests |
 | `set_unset_test.py` | 6 | 1 | Mixed: `TestMetaSetUnset` and `TestMetaSetUnsetCli` |
 | `where_test.py` | 9 | 9 | CLI-dispatch test for `lrh meta where` |
 | `cli_flow_integration_test.py` | 1 | 1 | Integration test across `init`, `list` and `register` |
 
 Three files are plain module mirrors, one is a pure CLI-dispatch file and one
-is an integration test whose name already says so. The other six are named
-for a `lrh meta` subcommand and, apart from `config_test.py`, pair a library
-class with a CLI class.
+is an integration test whose name already says so. Seven files are named for a `lrh meta` subcommand
+(`where_test.py` among them). Five of those pair a library class with a CLI
+class; `config_test.py` has no CLI class.
 
-Two more files were added since the work item was filed in June:
-`profiles_test.py` and `cli_flow_integration_test.py`. The work item's
-estimate of "~9 files" is now 11.
+The work item lists nine files. It omits `cli_flow_integration_test.py`,
+which predates it, and `profiles_test.py`, added in December. The directory
+holds 11.
 
 ## CLI wiring coverage for `lrh meta`
 
 | Subcommand | Invoked through the CLI in |
 |---|---|
-| `init` | `init_test.py`, `cli_flow_integration_test.py`, `tests/cli_tests/main_test.py` |
+| `init` | `init_test.py`, `cli_flow_integration_test.py`, `tests/cli_tests/main_test.py` (`--help` only, in-process) |
 | `list` | `list_test.py`, `workspace_test.py`, `cli_flow_integration_test.py` |
 | `where` | `where_test.py` |
-| `register` | `register_test.py`, `workspace_test.py`, `cli_flow_integration_test.py`, `tests/cli_tests/main_test.py` |
+| `register` | `register_test.py`, `workspace_test.py`, `cli_flow_integration_test.py`, `tests/cli_tests/main_test.py` (`--help` only, in-process) |
 | `refresh` | `register_test.py` |
 | `inspect` | `inspect_test.py`, `tests/cli_tests/main_tests/request_test.py` |
-| `set` | `set_unset_test.py` |
+| `set` | `set_unset_test.py` (argument-rejection path only) |
 | `config` (`list`, `get`, `set`, `unset`) | **none** |
 | `unset` | **none** |
 
@@ -91,11 +93,15 @@ estimate of "~9 files" is now 11.
 - **`lrh meta unset` is a second gap**, not named in the work item.
   `set_unset_test.py` tests `workspace.unset_project_fields_in_workspace`
   directly, and its one CLI test covers `lrh meta set` only.
+- **`lrh meta set` is covered thinly.** Its one CLI test,
+  `test_set_rejects_unknown_args`, checks that an unknown flag is rejected. The
+  parser fails before the `set` handler runs, so no test dispatches a
+  successful `lrh meta set`.
 
 ## Assessment
 
 **The ambiguity is real but mostly cosmetic.** The directory name follows the
-package-mirror rule, while six of its files are organized by subcommand. A
+package-mirror rule, while seven of its files are organized by subcommand. A
 reader who expects one test file per source module will not find
 `init.py` or `register.py` under `src/lrh/meta/`. That is confusing on first
 read. It has not caused a maintenance problem that this audit could find: the
@@ -141,11 +147,12 @@ in `STYLE.md` and no test churn.
 
 Neither is written to disk by this audit; each needs confirming first.
 
-1. **Add CLI wiring tests for `lrh meta config` and `lrh meta unset`.**
+1. **Add CLI wiring tests for `lrh meta config`, `lrh meta unset` and a
+   successful `lrh meta set`.**
    Suggested title: "Add CLI wiring tests for lrh meta config and lrh meta
    unset". Scope: a `TestMetaConfigCli` class in `config_test.py` covering
-   `list`, `get`, `set` and `unset` through `python -m lrh.cli.main`, and an
-   `unset` test in `TestMetaSetUnsetCli`. This fits the pattern the other
+   `list`, `get`, `set` and `unset` through `python -m lrh.cli.main`, plus an
+   `unset` test and a successful `set` test in `TestMetaSetUnsetCli`. This fits the pattern the other
    files already use. `WI-CLI-WIRING-TESTS-VALIDATE-GITHUB-WORKSTREAMS`
    excludes `meta_tests/`, so this needs its own work item or an explicit
    widening of that one.

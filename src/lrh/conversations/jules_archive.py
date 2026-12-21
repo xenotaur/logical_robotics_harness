@@ -10,7 +10,7 @@ exports; no official format documentation exists):
   Members are repo-relative paths (``src/...``, ``tests/...``,
   ``.github/workflows/...``, ``project/...``) and Jules' own notebook files
   (``.jules/bolt.md``, ``.jules/sentinel.md``). Directory entries for parent
-  folders may be present and carry no content. Sampled zips held 1-5 file
+  folders may be present and carry no content. Sampled zips held 1-4 file
   members.
 * Members are stored (compression method 0), the zip carries no archive
   comment, and there is no manifest, session metadata, prompt, conversation

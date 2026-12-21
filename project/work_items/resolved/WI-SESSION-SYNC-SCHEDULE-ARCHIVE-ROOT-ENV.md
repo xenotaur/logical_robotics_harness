@@ -2,10 +2,10 @@
 id: WI-SESSION-SYNC-SCHEDULE-ARCHIVE-ROOT-ENV
 title: 'Carry LRH_SESSION_ARCHIVE_ROOT into the scheduled session sync'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Merged in PR #988: lrh sessions schedule writes the root in effect (flag, else LRH_SESSION_ARCHIVE_ROOT) into the plist as an absolute path; a relative flag is made absolute too.'
 priority: medium
 owner: anthony
 contributors:

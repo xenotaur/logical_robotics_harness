@@ -251,15 +251,17 @@ def _archive_inspected(
     repairing = False
     if existing_dir:
         existing = _existing_hash(attempt_path)
-        if existing == inspection.sha256:
+        archived_zip_ok = _sha256_or_none(dest / source.name) == inspection.sha256
+        if existing == inspection.sha256 and archived_zip_ok:
             return JulesImportResult(
                 source,
                 None if dry_run else dest,
                 "skipped_existing",
                 (f"sha256 {inspection.sha256[:12]} already archived",),
             )
-        if existing is None:
-            # No readable attempt.json: an interrupted earlier import.
+        if existing is None or existing == inspection.sha256:
+            # No readable attempt.json, or the archived zip is missing or
+            # damaged although its record survives: repair from the source.
             repairing = True
         elif not force:
             return JulesImportResult(
@@ -382,6 +384,13 @@ def _existing_hash(attempt_path: pathlib.Path) -> str | None:
         return None
     value = payload.get("zip_sha256") if isinstance(payload, dict) else None
     return value if isinstance(value, str) else None
+
+
+def _sha256_or_none(path: pathlib.Path) -> str | None:
+    try:
+        return _sha256_file(path)
+    except OSError:
+        return None
 
 
 def _sha256_file(path: pathlib.Path) -> str:

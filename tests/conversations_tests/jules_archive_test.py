@@ -166,6 +166,18 @@ class TestJulesArchive(unittest.TestCase):
             (dest / self.zip_path.name).read_bytes(), self.zip_path.read_bytes()
         )
 
+    def test_missing_or_corrupt_archived_zip_is_repaired(self) -> None:
+        self._import()
+        archived = self.archive / "jules" / "imports" / SESSION_ID / self.zip_path.name
+        for damage in (lambda: archived.write_bytes(b"corrupt"), archived.unlink):
+            damage()
+            (result,) = self._import()
+            self.assertEqual(result.status, "imported")
+            self.assertIn("repaired incomplete destination", result.details)
+            self.assertEqual(archived.read_bytes(), self.zip_path.read_bytes())
+        (again,) = self._import()
+        self.assertEqual(again.status, "skipped_existing")
+
     def test_dry_run_classifies_existing_sessions(self) -> None:
         self._import()
         (same,) = self._import(dry_run=True)

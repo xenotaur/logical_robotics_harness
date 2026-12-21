@@ -110,7 +110,7 @@ default root. A job started by launchd does not reliably see your interactive
 shell's environment, and the root written into the plist is passed as a flag,
 which wins over the variable, so changing the variable later does not change an
 existing plist; generate it again. A relative root is written as an absolute path, resolved
-from the directory you run `schedule` in.
+from the directory you run `schedule` in, with any `..` kept as written.
 
 Use an absolute `--lrh-command` when launchd will not inherit a shell `PATH`, for
 example:

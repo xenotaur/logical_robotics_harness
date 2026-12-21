@@ -24,13 +24,14 @@ absolute, beyond the work item's text.
 
 # Validation
 
-`scripts/test` 3131 tests OK before the last small change; the 35 sessions tests, format, lint and
+`scripts/test` 3131 tests OK before the last small change; the 36 sessions tests, format, lint and
 `lrh validate` pass after it. The new tests for the variable and for relative paths fail on
 unmodified `main`.
 
 # Follow-up
 
 - A whitespace-only `LRH_SESSION_ARCHIVE_ROOT` is treated as a path, as `resolve_archive_root` does.
-- `..` in a relative path is collapsed lexically, without following symlinks.
+- A `..` in the path is kept as written; the job resolves it, symlinks included. (An earlier
+  version collapsed it lexically; Copilot's review found the problem.)
 - Plists already generated keep the root they were written with; regenerate after changing it.
 - `WI-SESSION-ARCHIVE-CLOSEOUT-SAFETY` also touches archive-root handling and the `schedule` docs.

@@ -373,6 +373,18 @@ class SessionsCliTest(unittest.TestCase):
         self.assertIn(f"--archive-root {here / 'rel' / 'env'}", from_env)
         self.assertIn(f"--archive-root {here / 'rel' / 'flag'}", from_flag)
 
+    def test_schedule_keeps_dot_dot_after_a_symlink_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            here = pathlib.Path(tmp).resolve()
+            with unittest.mock.patch("os.getcwd", return_value=str(here)):
+                relative = self._schedule_command({}, archive_root="link/../archive")
+                absolute = self._schedule_command(
+                    {}, archive_root="/storage/link/../archive"
+                )
+
+        self.assertIn(f"--archive-root {here}/link/../archive", relative)
+        self.assertIn("--archive-root /storage/link/../archive", absolute)
+
     def test_schedule_reports_an_unresolvable_home_cleanly(self) -> None:
         with self.assertRaises(prompt_workflow_sessions.ArchiveRootResolutionError):
             self._schedule_command({}, archive_root="~no-such-user-lrh-test/archive")

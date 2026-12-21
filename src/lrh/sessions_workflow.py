@@ -463,10 +463,15 @@ def build_launchd_plist(
     if effective_root:
         # The job runs from the project root, so a relative path would name a
         # different directory there than it does here.
-        resolved_root = os.path.abspath(
-            prompt_workflow_sessions._expand_user_path(
-                pathlib.Path(effective_root), description="archive root"
-            )
+        expanded_root = prompt_workflow_sessions._expand_user_path(
+            pathlib.Path(effective_root), description="archive root"
+        )
+        # Prefix the current directory without normalising: abspath would
+        # collapse ``..`` before a symlink before it, naming another directory.
+        resolved_root = (
+            str(expanded_root)
+            if expanded_root.is_absolute()
+            else os.path.join(os.getcwd(), str(expanded_root))
         )
         command_parts.extend(["--archive-root", resolved_root])
     command = " ".join(shlex.quote(part) for part in command_parts)

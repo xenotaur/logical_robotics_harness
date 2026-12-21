@@ -2,10 +2,10 @@
 execution_id: 2026_12_20_23_32_35_WI_META_TESTS_LAYOUT_AUDIT
 prompt_id: PROMPT(WI-META-TESTS-LAYOUT-AUDIT:WI_META_TESTS_LAYOUT_AUDIT)[2026-12-20T23:28:23+00:00]
 work_item: WI-META-TESTS-LAYOUT-AUDIT
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/986
-commit:
+commit: c2a2c51bb30899473bb904392cdbd4a282ef5183
 created_at: 2026-12-20T23:32:35+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-META-TESTS-LAYOUT-AUDIT.md

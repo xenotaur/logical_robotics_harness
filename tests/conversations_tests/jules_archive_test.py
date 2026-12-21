@@ -1,0 +1,185 @@
+import hashlib
+import io
+import json
+import os
+import stat
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from lrh.conversations import jules_archive
+
+IMPORTED_AT = datetime(2026, 12, 21, 1, 2, 3, tzinfo=timezone.utc)
+SESSION_ID = "10140245509498926565"
+
+
+def _write_zip(path: Path, members: dict[str, bytes]) -> Path:
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("src/"), b"")
+        for name, data in members.items():
+            archive.writestr(name, data)
+    return path
+
+
+class TestJulesArchive(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.archive = self.root / "archive"
+        self.zip_path = _write_zip(
+            self.root / f"jules_session_{SESSION_ID}.zip",
+            {"src/a.py": b"print('a')\n", ".jules/bolt.md": b"note\n"},
+        )
+
+    def _import(self, source: Path | None = None, **kwargs):
+        return jules_archive.import_jules_exports(
+            source or self.zip_path,
+            archive_root=self.archive,
+            imported_at=IMPORTED_AT,
+            **kwargs,
+        )
+
+    def test_resolve_root_appends_jules_subdir(self) -> None:
+        with patch.dict(os.environ, {"LRH_SESSION_ARCHIVE_ROOT": "/tmp/lrh-archive"}):
+            self.assertEqual(
+                jules_archive.resolve_jules_archive_root(),
+                Path("/tmp/lrh-archive/jules"),
+            )
+
+    def test_import_writes_zip_and_attempt_metadata(self) -> None:
+        (result,) = self._import()
+
+        dest = self.archive / "jules" / "imports" / SESSION_ID
+        self.assertEqual(result.status, "imported")
+        self.assertEqual(result.destination, dest)
+        copied = dest / self.zip_path.name
+        self.assertEqual(copied.read_bytes(), self.zip_path.read_bytes())
+        attempt = json.loads((dest / "attempt.json").read_text())
+        self.assertEqual(attempt["kind"], "lrh_jules_export_attempt")
+        self.assertEqual(attempt["source_tool"], "jules")
+        self.assertEqual(attempt["session_id"], SESSION_ID)
+        self.assertEqual(
+            attempt["zip_sha256"], hashlib.sha256(copied.read_bytes()).hexdigest()
+        )
+        self.assertEqual(
+            sorted(m["name"] for m in attempt["members"]),
+            [".jules/bolt.md", "src/a.py"],
+        )
+        self.assertEqual(stat.S_IMODE((dest / "attempt.json").stat().st_mode), 0o600)
+        # Members are never extracted into the archive.
+        self.assertEqual(
+            sorted(p.name for p in dest.iterdir()),
+            ["attempt.json", self.zip_path.name],
+        )
+
+    def test_reimport_same_zip_is_skipped(self) -> None:
+        self._import()
+        attempt_path = self.archive / "jules" / "imports" / SESSION_ID / "attempt.json"
+        before = attempt_path.read_text()
+
+        (result,) = self._import()
+
+        self.assertEqual(result.status, "skipped_existing")
+        self.assertEqual(attempt_path.read_text(), before)
+
+    def test_changed_zip_conflicts_unless_forced(self) -> None:
+        self._import()
+        _write_zip(self.zip_path, {"src/a.py": b"changed\n"})
+
+        (conflict,) = self._import()
+        self.assertEqual(conflict.status, "conflict")
+        dest = self.archive / "jules" / "imports" / SESSION_ID
+        old = json.loads((dest / "attempt.json").read_text())
+        self.assertEqual(len(old["members"]), 2)
+
+        (updated,) = self._import(force=True)
+        self.assertEqual(updated.status, "updated")
+        new = json.loads((dest / "attempt.json").read_text())
+        self.assertEqual([m["name"] for m in new["members"]], ["src/a.py"])
+
+    def test_dry_run_writes_nothing(self) -> None:
+        (result,) = self._import(dry_run=True)
+        self.assertEqual(result.status, "imported")
+        self.assertIsNone(result.destination)
+        self.assertFalse(self.archive.exists())
+
+    def test_directory_source_imports_only_matching_zips(self) -> None:
+        source = self.root / "staging"
+        source.mkdir()
+        _write_zip(source / "jules_session_1.zip", {"a.txt": b"1"})
+        _write_zip(source / "jules_session_2.zip", {"b.txt": b"2"})
+        _write_zip(source / "session-export-x.zip", {"c.txt": b"3"})
+        (source / "notes.txt").write_text("ignore")
+
+        results = self._import(source)
+
+        self.assertEqual([r.status for r in results], ["imported", "imported"])
+        imports = self.archive / "jules" / "imports"
+        self.assertEqual(sorted(p.name for p in imports.iterdir()), ["1", "2"])
+
+    def test_invalid_inputs_are_reported_not_archived(self) -> None:
+        bad_name = _write_zip(self.root / "other.zip", {"a": b"x"})
+        not_zip = self.root / "jules_session_7.zip"
+        not_zip.write_bytes(b"not a zip")
+        traversal = _write_zip(self.root / "jules_session_8.zip", {"../evil": b"x"})
+        empty = self.root / "jules_session_9.zip"
+        with zipfile.ZipFile(empty, "w") as archive:
+            archive.writestr(zipfile.ZipInfo("dir/"), b"")
+
+        for source in (bad_name, not_zip, traversal, empty):
+            with self.subTest(source=source.name):
+                (result,) = self._import(source)
+                self.assertEqual(result.status, "invalid")
+        self.assertFalse(self.archive.exists())
+
+    def test_missing_source_raises(self) -> None:
+        with self.assertRaises(jules_archive.JulesArchiveError):
+            self._import(self.root / "missing.zip")
+
+    def test_archive_root_inside_worktree_is_rejected(self) -> None:
+        repo = self.root / "repo"
+        (repo / ".git").mkdir(parents=True)
+        cwd = os.getcwd()
+        os.chdir(repo)
+        self.addCleanup(os.chdir, cwd)
+        with self.assertRaises(jules_archive.JulesArchiveError):
+            jules_archive.resolve_jules_archive_root(repo / "archive")
+
+    def test_cli_reports_status_and_exit_code(self) -> None:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = jules_archive.run_import_jules_exports_cli(
+                [str(self.zip_path), "--archive-root", str(self.archive)],
+                prog="lrh conversation import-jules-exports",
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("imported:", out.getvalue())
+        self.assertIn("import summary: imported=1", out.getvalue())
+
+        bad = self.root / "jules_session_5.zip"
+        bad.write_bytes(b"nope")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = jules_archive.run_import_jules_exports_cli(
+                [str(bad), "--archive-root", str(self.archive)],
+                prog="p",
+            )
+        self.assertEqual(code, 1)
+
+        err = io.StringIO()
+        with redirect_stderr(err):
+            code = jules_archive.run_import_jules_exports_cli(
+                [str(self.root / "nope.zip"), "--archive-root", str(self.archive)],
+                prog="p",
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("error:", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

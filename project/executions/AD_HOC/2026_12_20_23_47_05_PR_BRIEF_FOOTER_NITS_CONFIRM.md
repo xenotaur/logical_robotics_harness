@@ -2,10 +2,10 @@
 execution_id: 2026_12_20_23_47_05_PR_BRIEF_FOOTER_NITS_CONFIRM
 prompt_id: PROMPT(AD_HOC:PR_BRIEF_FOOTER_NITS_CONFIRM)[2026-12-20T23:47:04+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/977
-commit:
+commit: 280d41f6a398f76ac4b9a1273f21f46042f8c10d
 created_at: 2026-12-20T23:47:05+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/977

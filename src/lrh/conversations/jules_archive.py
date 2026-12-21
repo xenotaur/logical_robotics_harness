@@ -54,6 +54,7 @@ import sys
 import tempfile
 import typing
 import zipfile
+import zlib
 
 from lrh import prompt_workflow_sessions
 
@@ -65,6 +66,14 @@ SOURCE_TOOL = "jules"
 SOURCE_ADAPTER = "jules_session_zip"
 ZIP_NAME_RE = re.compile(r"^jules_session_(\d+)\.zip$")
 _HASH_CHUNK = 1024 * 1024
+_ZIP_ERRORS = (
+    zipfile.BadZipFile,
+    NotImplementedError,
+    RuntimeError,
+    EOFError,
+    zlib.error,
+    OSError,
+)
 
 
 class JulesArchiveError(ValueError):
@@ -185,7 +194,8 @@ def run_import_jules_exports_cli(
         counts[result.status] = counts.get(result.status, 0) + 1
     summary = ", ".join(f"{status}={counts[status]}" for status in sorted(counts))
     print(f"import summary: {summary or 'none'}")
-    return 1 if counts.get("invalid") else 0
+    # invalid, error and conflict mean something was not archived.
+    return 1 if any(counts.get(k) for k in ("invalid", "error", "conflict")) else 0
 
 
 def _candidates(path: pathlib.Path) -> list[pathlib.Path]:
@@ -210,13 +220,36 @@ def _import_one(
         inspection = _inspect_zip(source)
     except JulesArchiveError as error:
         return JulesImportResult(source, None, "invalid", (str(error),))
+    try:
+        return _archive_inspected(
+            source,
+            inspection,
+            archive_root=archive_root,
+            dry_run=dry_run,
+            force=force,
+            imported_at_iso=imported_at_iso,
+        )
+    except OSError as error:
+        return JulesImportResult(source, None, "error", (str(error),))
+
+
+def _archive_inspected(
+    source: pathlib.Path,
+    inspection: _ZipInspection,
+    *,
+    archive_root: str | pathlib.Path | None,
+    dry_run: bool,
+    force: bool,
+    imported_at_iso: str,
+) -> JulesImportResult:
 
     jules_root = resolve_jules_archive_root(archive_root)
     dest = jules_root / IMPORTS_SUBDIR / inspection.session_id
     attempt_path = dest / "attempt.json"
-    zip_path = dest / source.name
+    existing_dir = dest.exists()
     replacing = False
-    if dest.exists():
+    repairing = False
+    if existing_dir:
         existing = _existing_hash(attempt_path)
         if existing == inspection.sha256:
             return JulesImportResult(
@@ -225,47 +258,74 @@ def _import_one(
                 "skipped_existing",
                 (f"sha256 {inspection.sha256[:12]} already archived",),
             )
-        if not force:
+        if existing is None:
+            # No readable attempt.json: an interrupted earlier import.
+            repairing = True
+        elif not force:
             return JulesImportResult(
                 source,
                 None if dry_run else dest,
                 "conflict",
                 ("session already archived with different content; use --force",),
             )
-        replacing = True
+        else:
+            replacing = True
     status = "updated" if replacing else "imported"
     details = (f"members={len(inspection.members)}",)
+    if repairing:
+        details += ("repaired incomplete destination",)
     if dry_run:
         return JulesImportResult(source, None, status, details)
 
-    if replacing:
-        shutil.rmtree(dest)
-    dest.mkdir(parents=True, exist_ok=True)
-    _chmod(dest, 0o700)
-    _copy_private(source, zip_path)
-    _write_attempt(
-        attempt_path,
-        {
-            "status": status,
-            "operation": "import",
-            "started_at": imported_at_iso,
-            "updated_at": imported_at_iso,
-            "source_tool": SOURCE_TOOL,
-            "source_adapter": SOURCE_ADAPTER,
-            "source_file": str(source),
-            "session_id": inspection.session_id,
-            "zip_sha256": inspection.sha256,
-            "zip_size": inspection.size,
-            "members": list(inspection.members),
-            "ephemeral": False,
-            "output_paths": {
-                "directory": str(dest),
-                "zip": str(zip_path),
-                "attempt_json": str(attempt_path),
+    parent = dest.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    stage = pathlib.Path(tempfile.mkdtemp(dir=parent, prefix=f".{dest.name}."))
+    backup: pathlib.Path | None = None
+    try:
+        _chmod(stage, 0o700)
+        staged_zip = stage / source.name
+        _copy_private(source, staged_zip)
+        if _sha256_file(staged_zip) != inspection.sha256:
+            raise JulesArchiveError("source changed while being archived")
+        zip_path = dest / source.name
+        attempt_path = dest / "attempt.json"
+        _write_attempt(
+            stage / "attempt.json",
+            {
+                "status": status,
+                "operation": "import",
+                "started_at": imported_at_iso,
+                "updated_at": imported_at_iso,
+                "source_tool": SOURCE_TOOL,
+                "source_adapter": SOURCE_ADAPTER,
+                "source_file": str(source),
+                "session_id": inspection.session_id,
+                "zip_sha256": inspection.sha256,
+                "zip_size": inspection.size,
+                "members": list(inspection.members),
+                "ephemeral": False,
+                "output_paths": {
+                    "directory": str(dest),
+                    "zip": str(zip_path),
+                    "attempt_json": str(attempt_path),
+                },
+                "validation": {"status": status, "details": list(details)},
             },
-            "validation": {"status": status, "details": list(details)},
-        },
-    )
+        )
+        if existing_dir:
+            backup = stage.with_name(stage.name + "old")
+            os.replace(dest, backup)
+        os.replace(stage, dest)
+    except JulesArchiveError as error:
+        shutil.rmtree(stage, ignore_errors=True)
+        return JulesImportResult(source, None, "error", (str(error),))
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        if backup is not None and not dest.exists():
+            os.replace(backup, dest)
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
     return JulesImportResult(source, dest, status, details)
 
 
@@ -277,29 +337,28 @@ def _inspect_zip(source: pathlib.Path) -> _ZipInspection:
         )
     if not source.is_file():
         raise JulesArchiveError(f"source is not a file: {source}")
-    try:
-        archive = zipfile.ZipFile(source)
-    except (zipfile.BadZipFile, OSError) as error:
-        raise JulesArchiveError(f"not a readable zip: {error}") from error
     members: list[dict[str, typing.Any]] = []
-    with archive:
-        if archive.testzip() is not None:
-            raise JulesArchiveError("zip failed its integrity check")
-        for info in archive.infolist():
-            if info.is_dir():
-                continue
-            _check_member_name(info.filename)
-            digest = hashlib.sha256()
-            with archive.open(info) as handle:
-                for chunk in iter(lambda: handle.read(_HASH_CHUNK), b""):
-                    digest.update(chunk)
-            members.append(
-                {
-                    "name": info.filename,
-                    "size": info.file_size,
-                    "sha256": digest.hexdigest(),
-                }
-            )
+    try:
+        with zipfile.ZipFile(source) as archive:
+            if archive.testzip() is not None:
+                raise JulesArchiveError("zip failed its integrity check")
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                _check_member_name(info.filename)
+                digest = hashlib.sha256()
+                with archive.open(info) as handle:
+                    for chunk in iter(lambda: handle.read(_HASH_CHUNK), b""):
+                        digest.update(chunk)
+                members.append(
+                    {
+                        "name": info.filename,
+                        "size": info.file_size,
+                        "sha256": digest.hexdigest(),
+                    }
+                )
+    except _ZIP_ERRORS as error:
+        raise JulesArchiveError(f"not a readable zip: {error}") from error
     if not members:
         raise JulesArchiveError("zip contains no file members")
     return _ZipInspection(

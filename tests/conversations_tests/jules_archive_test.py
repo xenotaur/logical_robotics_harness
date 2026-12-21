@@ -137,6 +137,62 @@ class TestJulesArchive(unittest.TestCase):
                 self.assertEqual(result.status, "invalid")
         self.assertFalse(self.archive.exists())
 
+    def test_unsupported_compression_is_invalid_not_a_crash(self) -> None:
+        source = self.root / "jules_session_11.zip"
+        _write_zip(source, {"a.txt": b"x"})
+        data = bytearray(source.read_bytes())
+        # Patch both the local and central header compression method to 99.
+        for marker in (b"PK\x03\x04", b"PK\x01\x02"):
+            offset = data.index(marker, data.index(b"a.txt") - 60)
+            field = 8 if marker == b"PK\x03\x04" else 10
+            data[offset + field : offset + field + 2] = (99).to_bytes(2, "little")
+        source.write_bytes(bytes(data))
+
+        (result,) = self._import(source)
+
+        self.assertEqual(result.status, "invalid")
+
+    def test_incomplete_destination_is_repaired(self) -> None:
+        dest = self.archive / "jules" / "imports" / SESSION_ID
+        dest.mkdir(parents=True)
+        (dest / self.zip_path.name).write_bytes(b"partial")
+
+        (result,) = self._import()
+
+        self.assertEqual(result.status, "imported")
+        self.assertIn("repaired incomplete destination", result.details)
+        self.assertTrue((dest / "attempt.json").exists())
+        self.assertEqual(
+            (dest / self.zip_path.name).read_bytes(), self.zip_path.read_bytes()
+        )
+
+    def test_dry_run_classifies_existing_sessions(self) -> None:
+        self._import()
+        (same,) = self._import(dry_run=True)
+        self.assertEqual(same.status, "skipped_existing")
+        _write_zip(self.zip_path, {"src/a.py": b"changed\n"})
+        (changed,) = self._import(dry_run=True)
+        self.assertEqual(changed.status, "conflict")
+
+    def test_io_failure_is_reported_per_file(self) -> None:
+        with patch.object(
+            jules_archive.shutil, "copy2", side_effect=OSError("disk full")
+        ):
+            (result,) = self._import()
+        self.assertEqual(result.status, "error")
+        self.assertIn("disk full", result.details[0])
+        imports = self.archive / "jules" / "imports"
+        self.assertEqual(list(imports.iterdir()), [])
+
+    def test_conflict_exits_nonzero(self) -> None:
+        self._import()
+        _write_zip(self.zip_path, {"src/a.py": b"changed\n"})
+        with redirect_stdout(io.StringIO()):
+            code = jules_archive.run_import_jules_exports_cli(
+                [str(self.zip_path), "--archive-root", str(self.archive)], prog="p"
+            )
+        self.assertEqual(code, 1)
+
     def test_missing_source_raises(self) -> None:
         with self.assertRaises(jules_archive.JulesArchiveError):
             self._import(self.root / "missing.zip")

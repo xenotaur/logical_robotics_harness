@@ -64,7 +64,10 @@ non-fast-forward; the skill fetches, checks that its starting point is still an
 ancestor of the base, rebases, re-checks the changed paths and pushes again (on a
 rebase conflict it stops and reports). If the server
 rejects the push for protection (`GH006` or `GH013`), the skill switches to the
-closeout PR with the same commit.
+closeout PR with the same commit. If the harness or permission system refuses the
+push before it launches (a host-level denial the skill cannot see into), the
+skill stops and reports to you, offers the closeout PR, and does not retry the
+push in another form.
 
 **Closeout-PR route.** The skill pushes the commit to a `closeout-<tag>`
 branch, opens a PR, waits for its required checks, and presents the merge
@@ -115,7 +118,11 @@ GitHub's current screens against the pages cited at the end.
    does the same, plus a Copilot code review rule.
 6. **Decide on a bypass list.** A solo maintainer who wants to keep an escape
    hatch can list their own role as a bypass actor. Prefer none, or a
-   narrow list, and prefer leaving routine work on the PR route.
+   narrow list, and prefer leaving routine work on the PR route. GitHub lets you
+   restrict a bypass actor to "For pull requests only": that actor must then
+   open a pull request, which leaves a trail in the pull request and the audit
+   log, and can still choose to bypass protections when merging it. This keeps
+   the escape hatch without allowing silent direct pushes.
 
 This repository's own `main` has rulesets for deletion, non-fast-forward and
 Copilot review only. It has no `pull_request` rule and no required status
@@ -167,6 +174,8 @@ comes from these pages:
 
 - [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets):
   plan availability, bypass actors, how rulesets layer with classic protection.
+- [Creating rulesets for a repository](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository):
+  the bypass list and its "For pull requests only" option.
 - [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets):
   pull request rule, required approvals (including zero), required status
   checks, strict and loose.

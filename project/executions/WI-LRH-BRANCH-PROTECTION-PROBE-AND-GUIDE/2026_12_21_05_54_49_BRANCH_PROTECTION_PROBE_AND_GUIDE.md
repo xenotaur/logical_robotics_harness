@@ -39,6 +39,11 @@ only: no skill text and no repository settings change.
   branch-protection page.
 - Diff-mode self-review: see the `_SELFREVIEW` record (one claim rejected after re-reading the
   pages, three wording fixes applied before the first push).
+- After landing was approved, two additions were made in one fix commit, from a duplicate PR
+  (#990, closed unmerged by the session that opened it) and checked here first: the
+  harness-refusal row of the shipped closeout procedure (Step F) was already in the repo; the
+  "For pull requests only" bypass option was read on GitHub's rendered "Creating rulesets"
+  page before it was written, and that page is now in the Sources list.
 - Not tested: the closeout-PR route against a real protected repository.
 
 # Validation

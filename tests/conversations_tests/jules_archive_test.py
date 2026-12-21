@@ -178,6 +178,23 @@ class TestJulesArchive(unittest.TestCase):
         (again,) = self._import()
         self.assertEqual(again.status, "skipped_existing")
 
+    def test_intact_different_zip_without_attempt_is_not_overwritten(self) -> None:
+        self._import()
+        dest = self.archive / "jules" / "imports" / SESSION_ID
+        (dest / "attempt.json").unlink()
+        original = (dest / self.zip_path.name).read_bytes()
+        _write_zip(self.zip_path, {"src/a.py": b"changed\n"})
+
+        (result,) = self._import()
+        self.assertEqual(result.status, "conflict")
+        self.assertEqual((dest / self.zip_path.name).read_bytes(), original)
+
+        (forced,) = self._import(force=True)
+        self.assertEqual(forced.status, "updated")
+        self.assertEqual(
+            (dest / self.zip_path.name).read_bytes(), self.zip_path.read_bytes()
+        )
+
     def test_dry_run_classifies_existing_sessions(self) -> None:
         self._import()
         (same,) = self._import(dry_run=True)

@@ -259,7 +259,20 @@ def _archive_inspected(
                 "skipped_existing",
                 (f"sha256 {inspection.sha256[:12]} already archived",),
             )
-        if existing is None or existing == inspection.sha256:
+        if existing is None and _intact_different_zip(
+            dest / source.name, inspection.sha256
+        ):
+            # attempt.json is unreadable but an intact, different zip is
+            # archived: never overwrite it without --force.
+            if not force:
+                return JulesImportResult(
+                    source,
+                    None if dry_run else dest,
+                    "conflict",
+                    ("session already archived with different content; use --force",),
+                )
+            replacing = True
+        elif existing is None or existing == inspection.sha256:
             # No readable attempt.json, or the archived zip is missing or
             # damaged although its record survives: repair from the source.
             repairing = True
@@ -384,6 +397,19 @@ def _existing_hash(attempt_path: pathlib.Path) -> str | None:
         return None
     value = payload.get("zip_sha256") if isinstance(payload, dict) else None
     return value if isinstance(value, str) else None
+
+
+def _intact_different_zip(path: pathlib.Path, source_sha256: str) -> bool:
+    """True when ``path`` is a readable Jules zip whose hash differs from the source."""
+
+    archived = _sha256_or_none(path)
+    if archived is None or archived == source_sha256:
+        return False
+    try:
+        _inspect_zip(path)
+    except (JulesArchiveError, OSError):
+        return False
+    return True
 
 
 def _sha256_or_none(path: pathlib.Path) -> str | None:

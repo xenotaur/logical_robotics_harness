@@ -82,7 +82,7 @@ Claude then reads related parts of your project, checks that the work does not a
 
 After the draft, Claude asks for your confirmation before it writes anything. This is a confirm-before-write gate. It offers three replies:
 
-- **Write it** — create the file as drafted, then continue to a branch and a pull request.
+- **Write it** — create a branch, write and commit the file there, then open a pull request.
 - **Revise** — change the draft and show it again.
 - **Stop** — end here.
 

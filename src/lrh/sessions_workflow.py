@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import pathlib
 import plistlib
 import shlex
@@ -104,7 +105,15 @@ def run_sessions_cli(argv: list[str], *, prog: str = "lrh sessions") -> int:
     schedule_parser.add_argument("--project-root", default=".")
     schedule_parser.add_argument("--claude-projects-root", default=None)
     schedule_parser.add_argument("--exports-dir", default=None)
-    schedule_parser.add_argument("--archive-root", default=None)
+    schedule_parser.add_argument(
+        "--archive-root",
+        default=None,
+        help=(
+            "local archive root written into the schedule (default: "
+            "$LRH_SESSION_ARCHIVE_ROOT if set, else none, so the job uses its "
+            "default); a relative path is made absolute"
+        ),
+    )
     schedule_parser.add_argument(
         "--lrh-command",
         default="lrh",
@@ -379,17 +388,21 @@ def _run_closeout_sync(args: argparse.Namespace) -> int:
 
 
 def _run_schedule(args: argparse.Namespace) -> int:
-    plist = build_launchd_plist(
-        project_root=args.project_root,
-        claude_projects_root=args.claude_projects_root,
-        exports_dir=args.exports_dir,
-        archive_root=args.archive_root,
-        lrh_command=args.lrh_command,
-        label=args.label,
-        weekday=args.weekday,
-        hour=args.hour,
-        minute=args.minute,
-    )
+    try:
+        plist = build_launchd_plist(
+            project_root=args.project_root,
+            claude_projects_root=args.claude_projects_root,
+            exports_dir=args.exports_dir,
+            archive_root=args.archive_root,
+            lrh_command=args.lrh_command,
+            label=args.label,
+            weekday=args.weekday,
+            hour=args.hour,
+            minute=args.minute,
+        )
+    except prompt_workflow_sessions.ArchiveRootResolutionError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     payload = plistlib.dumps(plist, sort_keys=True).decode("utf-8")
     if args.output:
         output_path = pathlib.Path(args.output).expanduser()
@@ -442,10 +455,20 @@ def build_launchd_plist(
                 str(pathlib.Path(exports_dir).expanduser()) if exports_dir else "",
             ]
         )
-    if archive_root:
-        command_parts.extend(
-            ["--archive-root", str(pathlib.Path(archive_root).expanduser())]
+    # launchd does not inherit an interactive shell's environment, so the root
+    # in effect now is written into the job: flag, then environment variable.
+    effective_root = archive_root or os.environ.get(
+        prompt_workflow_sessions.ARCHIVE_ROOT_ENV_VAR
+    )
+    if effective_root:
+        # The job runs from the project root, so a relative path would name a
+        # different directory there than it does here.
+        resolved_root = os.path.abspath(
+            prompt_workflow_sessions._expand_user_path(
+                pathlib.Path(effective_root), description="archive root"
+            )
         )
+        command_parts.extend(["--archive-root", resolved_root])
     command = " ".join(shlex.quote(part) for part in command_parts)
     return {
         "Label": resolved_label,

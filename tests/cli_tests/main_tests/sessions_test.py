@@ -326,6 +326,64 @@ class SessionsCliTest(unittest.TestCase):
 
         self.assertIn("--exports-dir '' ", plist["ProgramArguments"][-1] + " ")
 
+    def _schedule_command(self, env: dict[str, str], **kwargs: object) -> str:
+        with unittest.mock.patch.dict(os.environ, env, clear=False):
+            plist = sessions_workflow.build_launchd_plist(project_root=".", **kwargs)
+        return plist["ProgramArguments"][-1]
+
+    def test_schedule_carries_archive_root_from_the_environment(self) -> None:
+        command = self._schedule_command(
+            {prompt_workflow_sessions.ARCHIVE_ROOT_ENV_VAR: "/tmp/env-archive"}
+        )
+
+        self.assertIn("--archive-root /tmp/env-archive", command)
+
+    def test_schedule_flag_wins_over_the_environment(self) -> None:
+        command = self._schedule_command(
+            {prompt_workflow_sessions.ARCHIVE_ROOT_ENV_VAR: "/tmp/env-archive"},
+            archive_root="/tmp/flag-archive",
+        )
+
+        self.assertIn("--archive-root /tmp/flag-archive", command)
+        self.assertNotIn("env-archive", command)
+
+    def test_schedule_without_a_root_passes_no_archive_root(self) -> None:
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop(prompt_workflow_sessions.ARCHIVE_ROOT_ENV_VAR, None)
+            command = self._schedule_command({})
+        self.assertNotIn("--archive-root", command)
+
+        for empty in ("", None):
+            with self.subTest(archive_root=empty):
+                command = self._schedule_command(
+                    {prompt_workflow_sessions.ARCHIVE_ROOT_ENV_VAR: ""},
+                    archive_root=empty,
+                )
+                self.assertNotIn("--archive-root", command)
+
+    def test_schedule_makes_relative_roots_absolute(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            here = pathlib.Path(tmp).resolve()
+            with unittest.mock.patch("os.getcwd", return_value=str(here)):
+                from_env = self._schedule_command(
+                    {prompt_workflow_sessions.ARCHIVE_ROOT_ENV_VAR: "rel/env"}
+                )
+                from_flag = self._schedule_command({}, archive_root="rel/flag")
+
+        self.assertIn(f"--archive-root {here / 'rel' / 'env'}", from_env)
+        self.assertIn(f"--archive-root {here / 'rel' / 'flag'}", from_flag)
+
+    def test_schedule_reports_an_unresolvable_home_cleanly(self) -> None:
+        with self.assertRaises(prompt_workflow_sessions.ArchiveRootResolutionError):
+            self._schedule_command({}, archive_root="~no-such-user-lrh-test/archive")
+
+        completed = self._run(
+            "schedule", "--archive-root", "~no-such-user-lrh-test/archive"
+        )
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("error:", completed.stderr)
+        self.assertNotIn("Traceback", completed.stderr)
+
     def test_default_exports_dir_is_shared_by_worktrees(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             main = pathlib.Path(tmp) / "myrepo"

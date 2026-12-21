@@ -2,14 +2,14 @@
 execution_id: 2026_12_21_05_54_08_BRANCH_PROTECTION_PROBE_AND_GUIDE_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:BRANCH_PROTECTION_PROBE_AND_GUIDE_SELFREVIEW)[2026-12-21T05:54:07+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_21_05_54_49_BRANCH_PROTECTION_PROBE_AND_GUIDE
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/989
-commit:
+commit: 0fcfe49ef8782fe0e3f79977a6e56fff15e6cc75
 created_at: 2026-12-21T05:54:08+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-BRANCH-PROTECTION-PROBE-AND-GUIDE.md
-session_transcript: pending
+session_transcript: claude-app:ea575c0f-4b51-4e2b-9216-499cfdb514bf
 ---
 
 # Summary

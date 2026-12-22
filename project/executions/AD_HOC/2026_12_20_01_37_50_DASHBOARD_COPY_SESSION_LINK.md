@@ -2,10 +2,10 @@
 execution_id: 2026_12_20_01_37_50_DASHBOARD_COPY_SESSION_LINK
 prompt_id: PROMPT(AD_HOC:DASHBOARD_COPY_SESSION_LINK)[2026-12-20T01:31:52+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/981
-commit:
+commit: e24a11e60d7cc229cb73e8474cbb440bf50829b9
 created_at: 2026-12-20T01:37:50+00:00
 agent: claude_app
 instruction_source: 'Ad-hoc user request: follow-up to PR #976'

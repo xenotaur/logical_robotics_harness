@@ -1888,16 +1888,19 @@ text at each site and install target.
 Not chosen, per D4: an `AGENTS.md` rule (it applies only inside this repo,
 while `lrh skills install --scope user` installs skills for every
 repository), and a CLI next-action command, which D4 deferred unless a hook
-needed it. The hook has since been built without one: the opt-in
-`lrh hooks closing-question` (`WI-CLOSING-QUESTION-HOOK`, PR #983; design
-D5). See "Deferred: a PreToolUse hook on the closing-question box", now
+needed more than readiness. The hook has since been built without one: the
+opt-in `lrh hooks closing-question` (`WI-CLOSING-QUESTION-HOOK`, PR #983;
+design D5). See "Deferred: a PreToolUse hook on the closing-question box", now
 Closed, later in this file.
 
 Remaining gap: the inline rule is advisory and reaches only a session that has
 one of those skills loaded. Where the hook is enabled, it also denies a Claude
-desktop next-step box that offers `/lrh-execute` or `/lrh-implement` for a
-work item that is not ready, but it does not cover free-text answers, the
-shape of the original incident, or `AskUserQuestion` cards. The test named
+desktop next-step box that offers `/lrh-execute <WI>` or `/lrh-implement <WI>`
+(the ID directly after the command) when that work item is not `proposed`, is
+not `blocked: false`, or has an unresolved `depends_on` on `origin/main`. It
+does not catch an ID named elsewhere in the question ("Implement WI-X now with
+/lrh-execute?"), a workstream target, free-text answers (the shape of the
+original incident), or `AskUserQuestion` cards. The test named
 above checks that the rule text is present, not that agents follow it.
 Already-installed copies of the skills get the rule only after
 `lrh skills install` is run again.

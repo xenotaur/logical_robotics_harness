@@ -26,16 +26,22 @@ no blockers.
 1. `backlog.md` described the closing-question hook as deferred, but PR #983
    had built it. Re-verified directly against PR #983 and the hook's Closed
    entry in the same file. Fixed: text and "Remaining gap" updated.
-2. PR description said only one file changed. To be updated after this push.
+2. PR description said only one file changed. Updated after the first fix push.
 3. Stale line numbers in the entry's `Related:` list. Fixed by citing paths.
 4. Unclear sentence about reinstalling skills. Fixed.
 
 Fixes were applied by the invoking session, after the user chose "Fix and
 continue". This was a substitute review signal, not a thread fix.
 
+A second round reviewed the fix commit `6bd04879` (one medium-low finding,
+three nits, no blockers). Its main finding, that the text overstated the
+hook's coverage, was re-verified with `find_offers` and fixed, as were the
+"not ready" and D4-condition wording nits. The wording of that last fix has
+not had an independent review.
+
 # Validation
 
-`lrh validate`: see the confirm-fixes rerun on the pushed head.
+`lrh validate`: 0 errors, 1 pre-existing warning.
 
 # Follow-up
 

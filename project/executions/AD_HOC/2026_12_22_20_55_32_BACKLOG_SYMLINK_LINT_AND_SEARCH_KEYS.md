@@ -45,5 +45,5 @@ Run on `1c06e443`:
 # Follow-up
 
 - `lrh validate` aborts with `UnicodeDecodeError` on a typed artifact that is
-  not UTF-8 (`_parse_many`'s read in `validator.py`). It is older than this
+  not UTF-8 (`_parse_markdown_frontmatter` in `validator.py`). It is older than this
   change and does not involve symlinks.

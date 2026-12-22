@@ -33,7 +33,8 @@ forbidden_actions:
   - ship_skip_if_opted_in_as_default
 acceptance:
   - "For an untracked installed target, an edit outside every GATE-DEFINITION region reads fresh"
-  - "An edit inside a region, or adding, removing or moving a marker, reads stale"
+  - "An edit inside a region, or a marker change that alters what a region contains, reads stale"
+  - "Moving a marked block unchanged, markers included, reads fresh"
   - "Malformed markers read stale, and a file with no markers is compared by whole-file hash"
   - "A store written with the old whole-file scheme reads stale with a reason that says to re-stamp"
   - "Recording and checking use one shared hashing function"
@@ -83,6 +84,8 @@ The fingerprint path only: what is hashed, and how old stores are treated.
 
 1. Add one function that returns the hash input for a file: the marked
    regions in order, marker lines included, using `extract_marker_ranges`.
+   The hash covers region contents, boundaries and order, not line
+   positions, so lines added elsewhere in the file do not change it.
 2. Use it in both `plan_fingerprints` and `check_target_staleness`.
 3. Treat malformed markers (and undecodable text) as stale when checking,
    and refuse to record them when re-stamping.
@@ -102,7 +105,9 @@ The fingerprint path only: what is hashed, and how old stores are treated.
 ## Acceptance Criteria
 
 - An edit outside every region reads fresh.
-- An edit inside a region, or a marker change, reads stale.
+- An edit inside a region, or a marker change that alters what a region
+  contains, reads stale.
+- Moving a marked block unchanged, markers included, reads fresh.
 - Malformed markers read stale; files with no markers use the whole-file
   hash.
 - An old-scheme store reads stale and says to re-stamp.
@@ -118,5 +123,7 @@ The fingerprint path only: what is hashed, and how old stores are treated.
 
 Marker placement becomes load-bearing for untracked installs: an instruction
 that changes gate behavior but sits outside the markers could change without
-being noticed. The git-tracked path already has this limit. Shipping this
-causes one re-confirmation for existing user-scope stores.
+being noticed. The git-tracked path already has this limit. The git-tracked
+diff may still flag a moved block that this hash reads as fresh, so the two
+checks can differ there. Shipping this causes one re-confirmation for
+existing user-scope stores.

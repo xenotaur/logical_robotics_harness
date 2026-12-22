@@ -34,6 +34,6 @@ implementation must check each block boundary.
 
 # Follow-up
 
-- Offer to add the item to `WS-INVOCATION-AND-GATE-RESET`'s `work_items` is
-  open.
+- The user approved adding the item to `WS-INVOCATION-AND-GATE-RESET`'s
+  `work_items`; done in the same PR.
 - Implement after PR #1004 merges.

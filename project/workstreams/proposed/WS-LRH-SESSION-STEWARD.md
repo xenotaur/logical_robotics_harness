@@ -118,20 +118,22 @@ reports need no run, and an archive batch can open its own.
    complete closing (proposal Decision 11):
    - **6a. Archive plan check:** `lrh steward archive-plan validate`, the plan
      format, and `plans/` in the store that `lrh steward init` creates. After
-     steps 2 and 3.
+     steps 1 (run ownership and leases), 2 and 3.
    - **6b. `/lrh-steward-archive`:** wakes each candidate for a verified
      `/lrh-work-remains` report, writes and validates the plan, shows a batch
      table quoting each session's last lines, and archives approved rows after
      rescuing their scratchpad deliverables. Started only by the maintainer.
      Also changes `/lrh-session-triage`: it accepts hard stops the maintainer
-     has lifted, and names this skill, not `/lrh-steward-triage`, for archiving.
+     has lifted, lets a session whose only problem is a missing folder or
+     transcript reach the "not woken" fallback, and names this skill, not
+     `/lrh-steward-triage`, for archiving.
      After 6 and 6a.
 7. **`/lrh-steward-digest`:** the full report: the survey table, where things
    stand with ready-to-type replies, and the archive candidates. With a typed
-   `--ask` it sends the re-ask and re-offer messages (proposal Decision 4),
-   which needs `lrh steward scan` to recognise sessions already asked. It
-   also writes the steward snapshot and, behind a gate, renders and publishes
-   the work dashboard (`PROP-LRH-WORK-DASHBOARD`). After step 6.
+   `--ask` it sends the re-ask and re-offer messages (proposal Decision 4), so
+   this step also extends `lrh steward scan` to recognise sessions already
+   asked. It also writes the steward snapshot and, behind a gate, renders and
+   publishes the work dashboard (`PROP-LRH-WORK-DASHBOARD`). After step 6.
 8. **Documentation:** how-to and reference for the steward skills and CLI.
 
 Each steward skill checks that a current `lrh steward` is available before

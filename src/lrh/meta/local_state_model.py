@@ -7,7 +7,7 @@ import datetime
 import pathlib
 from typing import Literal
 
-from lrh.meta import workspace
+from lrh.meta import paths, workspace
 
 StorageSource = Literal[
     "private_runtime",
@@ -179,7 +179,7 @@ def _resolve_project_path(
     if project_subpath.is_absolute():
         return None
 
-    candidate = workspace._normalize_path(resolved_repo_path / project_subpath)
+    candidate = paths.normalize_path(resolved_repo_path / project_subpath)
     try:
         candidate.relative_to(resolved_repo_path)
     except ValueError:
@@ -188,4 +188,4 @@ def _resolve_project_path(
 
 
 def _normalize_runtime_path(path: pathlib.Path) -> pathlib.Path:
-    return workspace._normalize_path(path.expanduser())
+    return paths.normalize_path(path.expanduser())

@@ -27,10 +27,10 @@ import dataclasses
 import pathlib
 import re
 
-from lrh.assist import template_resolver
-from lrh.meta import workspace
+from lrh.meta import paths
 
 DEFAULT_PROFILE = "default"
+PROFILE_ENV_VAR = "LRH_PROFILE"
 
 _NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 
@@ -66,6 +66,18 @@ class ProfileWorkspacePaths:
     cache_dir: pathlib.Path
 
 
+def selected_name(flag: str | None, environ: dict[str, str]) -> str | None:
+    """Return the named profile selected by ``flag`` or ``LRH_PROFILE``.
+
+    A flag wins over the environment. No value, an empty value and ``default``
+    all mean that no named profile is selected, and give ``None``.
+    """
+    name = environ.get(PROFILE_ENV_VAR) if flag is None else flag
+    if not name or name == DEFAULT_PROFILE:
+        return None
+    return name
+
+
 def resolve_profile(name: str | None, environ: dict[str, str]) -> ProfilePaths:
     """Return the locations of profile ``name`` under ``environ``.
 
@@ -88,7 +100,11 @@ def resolve_profile(name: str | None, environ: dict[str, str]) -> ProfilePaths:
     except (OSError, RuntimeError, ValueError) as error:
         raise MetaProfileError(f"profiles directory is unusable: {error}") from error
     root = profiles_dir / name
-    if root.is_symlink():
+    try:
+        linked = root.is_symlink()
+    except OSError as error:
+        raise MetaProfileError(f"profiles directory is unusable: {error}") from error
+    if linked:
         raise MetaProfileError(f"profile directory must not be a symlink: {root}")
     return ProfilePaths(
         name=name,
@@ -122,7 +138,7 @@ def profile_workspace_paths(
 
     def configured(key: str, default: pathlib.Path) -> pathlib.Path:
         try:
-            path = workspace._configured_path(
+            path = paths.configured_path(
                 parsed=parsed, key=key, base_dir=root, default=default
             )
         except (OSError, RuntimeError, ValueError) as error:
@@ -140,18 +156,18 @@ def profile_workspace_paths(
 
 
 def _default_profile(environ: dict[str, str]) -> ProfilePaths:
-    config_path = workspace._normalize_path(workspace._xdg_config_path(environ))
-    state_root = workspace._normalize_path(workspace._xdg_state_path(environ))
-    cache_root = workspace._normalize_path(workspace._xdg_cache_path(environ))
-    templates_dir = template_resolver._user_config_template_dir(
+    config_path = paths.normalize_path(paths.xdg_config_path(environ))
+    state_root = paths.normalize_path(paths.xdg_state_path(environ))
+    cache_root = paths.normalize_path(paths.xdg_cache_path(environ))
+    templates_dir = paths.user_config_template_dir(
         environ, use_process_home_fallback=True
     )
     return ProfilePaths(
         name=DEFAULT_PROFILE,
         root=None,
         config_path=config_path,
-        state_dir=workspace._normalize_path(state_root / "private" / "state"),
-        cache_dir=workspace._normalize_path(cache_root / "cache"),
+        state_dir=paths.normalize_path(state_root / "private" / "state"),
+        cache_dir=paths.normalize_path(cache_root / "cache"),
         templates_dir=templates_dir,
     )
 
@@ -168,7 +184,7 @@ def _config_home(environ: dict[str, str]) -> pathlib.Path:
 
 def _resolve(path: pathlib.Path) -> pathlib.Path:
     """Return ``path`` with symlinks resolved, or raise if it cannot be."""
-    resolved = workspace._normalize_path(path)
+    resolved = paths.normalize_path(path)
     # A resolved path has no symlinks left in it. Python 3.13 and later leave a
     # symlink loop in place instead of raising.
     if any(part.is_symlink() for part in (resolved, *resolved.parents)):

@@ -40,6 +40,7 @@ from lrh.dependency_maps import layout as dependency_map_layout
 from lrh.dependency_maps import render as dependency_map_render
 from lrh.dependency_maps import snapshot as dependency_map_snapshot
 from lrh.dependency_maps import view as dependency_map_view
+from lrh.meta import profiles
 from lrh.meta import workspace as meta_workspace
 from lrh.ux import dashboard, frame, tokens
 
@@ -101,6 +102,7 @@ class ServeConfig:
     codex_archive_roots: tuple[Path, ...] = ()
     theme: str = DEFAULT_THEME
     interactive: bool = False
+    profile: str | None = None
 
     def resolved_project_root(self) -> Path:
         """Return the deterministic absolute project root used for status labels."""
@@ -130,6 +132,28 @@ _INTERACTIVE_SCRIPT_TAG = f'<script src="/static/{_INTERACTIVE_SCRIPT}" defer></
 _THEME_EARLY_SCRIPT_TAG = f'<script src="/static/{_THEME_EARLY_SCRIPT}"></script>'
 
 
+def _resolve_meta_workspace(config: ServeConfig) -> meta_workspace.MetaWorkspace:
+    """Resolve the Meta workspace this server reads, under its profile."""
+
+    return meta_workspace.resolve_meta_workspace(
+        cwd=config.resolved_project_root(),
+        options=meta_workspace.MetaWorkspaceResolveOptions(profile=config.profile),
+    )
+
+
+def check_selected_profile(config: ServeConfig) -> str | None:
+    """Check the selected profile at startup and return any warning.
+
+    Raises:
+      meta_workspace.MetaWorkspaceResolutionError: if a profile is selected and
+        no workspace resolves, for example because it has no config yet.
+    """
+
+    if profiles.selected_name(config.profile, dict(os.environ)) is None:
+        return None
+    return meta_workspace.profile_not_in_use_warning(_resolve_meta_workspace(config))
+
+
 def content_security_policy(config: ServeConfig) -> str:
     """Return the policy for this server: script-free unless --interactive."""
 
@@ -151,10 +175,7 @@ def _frame_projects(config: ServeConfig) -> tuple[frame.Project, ...]:
     """Return the registered projects for the scope switcher, or none."""
 
     try:
-        workspace = meta_workspace.resolve_meta_workspace(
-            cwd=config.resolved_project_root(),
-            options=meta_workspace.MetaWorkspaceResolveOptions(),
-        )
+        workspace = _resolve_meta_workspace(config)
         results = meta_workspace.list_registered_project_loads_in_workspace(workspace)
     except (
         meta_workspace.MetaWorkspaceResolutionError,
@@ -654,10 +675,7 @@ def warm_caches(config: ServeConfig) -> WarmupResult:
 
     roots: list[Path] = [config.resolved_project_root()]
     try:
-        workspace = meta_workspace.resolve_meta_workspace(
-            cwd=config.resolved_project_root(),
-            options=meta_workspace.MetaWorkspaceResolveOptions(),
-        )
+        workspace = _resolve_meta_workspace(config)
         loads = meta_workspace.list_registered_project_loads_in_workspace(workspace)
     except (
         meta_workspace.MetaWorkspaceResolutionError,
@@ -892,10 +910,7 @@ def meta_dashboard_payload(config: ServeConfig) -> dict[str, object]:
     """Return a read-only operational triage dashboard for registered projects."""
 
     try:
-        workspace = meta_workspace.resolve_meta_workspace(
-            cwd=config.resolved_project_root(),
-            options=meta_workspace.MetaWorkspaceResolveOptions(),
-        )
+        workspace = _resolve_meta_workspace(config)
         load_results = meta_workspace.list_registered_project_loads_in_workspace(
             workspace
         )
@@ -1379,10 +1394,7 @@ def _project_from_meta_selector(
     config: ServeConfig, project_selector: str
 ) -> tuple[meta_workspace.MetaProjectRecord | None, Path | None]:
     try:
-        workspace = meta_workspace.resolve_meta_workspace(
-            cwd=config.resolved_project_root(),
-            options=meta_workspace.MetaWorkspaceResolveOptions(),
-        )
+        workspace = _resolve_meta_workspace(config)
         load_results = meta_workspace.list_registered_project_loads_in_workspace(
             workspace
         )
@@ -2851,9 +2863,7 @@ def _config_for_project_selector(
     """
 
     try:
-        workspace = meta_workspace.resolve_meta_workspace(
-            cwd=config.resolved_project_root()
-        )
+        workspace = _resolve_meta_workspace(config)
     except (meta_workspace.MetaWorkspaceResolutionError, ValueError) as error:
         if project_selector == SERVED_PROJECT_SELECTOR:
             return config
@@ -2996,6 +3006,7 @@ def _config_for_project_selector(
         port=config.port,
         project_root=resolved_path,
         allow_nonlocal_host=config.allow_nonlocal_host,
+        profile=config.profile,
     )
 
 
@@ -4931,6 +4942,10 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
         help="project repository root used for read-only viewer summaries (default: .)",
     )
     parser.add_argument(
+        "--profile",
+        help=("named profile whose registry the viewer reads (default: LRH_PROFILE)"),
+    )
+    parser.add_argument(
         "--codex-archive-root",
         action="append",
         default=[],
@@ -5003,6 +5018,7 @@ def config_from_args(args: argparse.Namespace) -> ServeConfig:
         codex_archive_roots=tuple(Path(root) for root in args.codex_archive_root),
         theme=args.theme,
         interactive=args.interactive,
+        profile=args.profile,
     )
 
 
@@ -5034,19 +5050,29 @@ def _desktop_protocol_conflicts(prog: str, argv: list[str] | None) -> list[str]:
 
 
 def _desktop_server_factory(
-    project_root: Path, theme: str = DEFAULT_THEME, interactive: bool = False
+    project_root: Path,
+    theme: str = DEFAULT_THEME,
+    interactive: bool = False,
+    profile: str | None = None,
 ) -> ThreadingHTTPServer:
     """Create a loopback server on an OS-assigned port for desktop mode."""
 
-    return create_http_server(
-        ServeConfig(
-            host=desktop_protocol.LOOPBACK_HOST,
-            port=0,
-            project_root=project_root,
-            theme=theme,
-            interactive=interactive,
-        )
+    config = ServeConfig(
+        host=desktop_protocol.LOOPBACK_HOST,
+        port=0,
+        project_root=project_root,
+        theme=theme,
+        interactive=interactive,
+        profile=profile,
     )
+    try:
+        warning = check_selected_profile(config)
+    except meta_workspace.MetaWorkspaceResolutionError as err:
+        # The protocol reports a ValueError from the factory as a failed start.
+        raise ValueError(str(err)) from err
+    if warning is not None:
+        print(warning, file=sys.stderr)
+    return create_http_server(config)
 
 
 def _run_desktop_protocol_cli(
@@ -5077,7 +5103,10 @@ def _run_desktop_protocol_cli(
 
     return desktop_protocol.run_desktop_protocol(
         lambda project_root: _desktop_server_factory(
-            project_root, theme=args.theme, interactive=args.interactive
+            project_root,
+            theme=args.theme,
+            interactive=args.interactive,
+            profile=args.profile,
         ),
         start_request_timeout=timeout,
         # Warm only after ready, so the self-check and ready never compete
@@ -5087,6 +5116,7 @@ def _run_desktop_protocol_cli(
                 project_root=project_root,
                 theme=args.theme,
                 interactive=args.interactive,
+                profile=args.profile,
             )
         ),
     )
@@ -5104,6 +5134,14 @@ def run_serve_cli(argv: list[str] | None = None, prog: str = "lrh serve") -> int
         validate_host(config)
     except ValueError as err:
         parser.error(str(err))
+
+    try:
+        warning = check_selected_profile(config)
+    except meta_workspace.MetaWorkspaceResolutionError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
+    if warning is not None:
+        print(warning, file=sys.stderr)
 
     if args.show_config:
         print(json.dumps(status_payload(config), indent=2, sort_keys=True))

@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_20_48_06_WI_GATE_STALENESS_MARKER_SCOPED_FINGERPRINT_REVIEW
 prompt_id: PROMPT(AD_HOC:WI_GATE_STALENESS_MARKER_SCOPED_FINGERPRINT_REVIEW)[2026-12-22T20:48:06+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_19_14_48_WI_GATE_STALENESS_MARKER_SCOPED_FINGERPRINT_REVIEW
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/978
-commit:
+commit: 7051a5a23a5fc6583aefc1d619be5246d4a6c954
 created_at: 2026-12-22T20:48:06+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/978

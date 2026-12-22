@@ -26,12 +26,13 @@ forbidden_actions:
   - force_push
   - delete_branch
 acceptance:
-  - a test asserts the catalog's skill-name set equals the directories under src/lrh/skills/ minus underscore-prefixed ones
+  - a test asserts the catalog's skill-name set equals the directory set under src/lrh/skills/, using the exclusion rule SkillSource.skill_names() already applies rather than restating it
   - the name-set check asserts the three deprecated stubs are present as rows rather than tolerating their absence
   - a qualifier-preservation check flags a catalog row whose condensation drops a scope-limiting qualifier its SKILL.md frontmatter carries
   - the qualifier check runs in both directions, flagging an added normative modal as well as a dropped qualifier
+  - qualifier matching is token-based, so a seeded term is never matched inside a longer term
   - both checks fail on a seeded drift fixture and pass on the catalog as landed
-  - every suppression in the exception list is explicit and individually justified
+  - both checks run under scripts/test, and every exception-list entry carries its own inline justification
 required_evidence:
   - code_diff
   - ci_run_log
@@ -43,52 +44,51 @@ artifacts_expected:
 ## Problem
 
 `docs/reference/skills.md`, landed in PR #961, hand-maintains one row per LRH
-skill against `src/lrh/skills/*/SKILL.md` frontmatter. The corpus changes
-often and the page has no forcing function.
+skill, condensing each skill's `description:` and `when_to_use:` frontmatter
+from `src/lrh/skills/*/SKILL.md`. That page's own "Source of truth" section
+records that nothing generates or drift-checks it. The corpus changes often,
+so there is no forcing function.
 
 `project/audits/docs/docs-audit-2026-12-13.md` anticipated this in two risks.
 R1 predicted the catalog would drift and recommended a CI check before
 considering a generator. R2 predicted the specific failure mode:
-"Condensing `description:` risks dropping normative content ... where a
-description carries a safety property, keep the property and cut the narrative
-instead."
 
-PR #961 vindicated R2 exactly. R1 held in the broader sense that the page
-carried drift from the day it landed, but not in its specifics: the
-skill-name set R1 proposed checking never diverged (see Scope).
+> Condensing `description:` risks dropping normative content ... where a
+> description carries a safety property, keep the property and cut the
+> narrative instead.
 
-Three cold-context review rounds on PR #961 found four classes of condensation
-defect. Round 3's class was genuinely new, but round 2 was not wholly
-independent of round 1 — it found round 1's transformation repeated on a
-sibling row after that one had been called a single-row slip:
+PR #961 bore R2 out. Its three cold-context review rounds are recorded in
+`project/executions/AD_HOC/` as
+`2026_12_22_05_43_38_DOC_ORGANIZE_PHASE_1_2026_12_16_ROUND1_SELFREVIEW.md`
+and its `ROUND2` and `ROUND3` siblings. **Those records, not this work item,
+are the authoritative account of what each round found.**
 
-- a condition of absent request, then of stated preference, each restated as a
-  prohibition (`/lrh-session-id-codex`, then the same transformation on
-  `/lrh-session-id`);
-- a user-intent trigger rendered as a normative situation, with the guard
-  clause's operative half dropped (`/lrh-review-response`);
-- `human-initiated` absent from the entire page while four skills' frontmatter
-  requires it;
-- a default stated as an absolute (`/lrh-export`), and a row contradicting its
-  own Argument cell (`/lrh-closeout`).
+This work item deliberately does not restate them. A hand-written summary of
+those records would be one more condensation of a source, free to drift from
+it exactly as the catalog page drifted from the skill frontmatter — and two
+cold review rounds on an earlier draft of this work item found precisely that,
+in its round counts, its class taxonomy, and its description of which sweep
+produced which figure. The shape of the evidence is what matters here, and it
+is this: every defect those rounds found was in a hand-written prose cell, and
+none was in the skill-name set.
 
 ## Scope
 
 Two mechanical checks over the catalog, run in CI.
 
 **The non-obvious requirement.** R1's proposed check tests the *skill-name
-set*. That set was never wrong in PR #961 — the roster verified in exact
-bijection with the skill directories in all three review rounds. Every real
-defect was in the prose. A name-set check alone would have caught **none** of
-them. The name-set check is still worth having, because it catches the cheap
+set*. That set was never wrong: rounds 1 and 3 each record verifying it in
+exact bijection with the skill directories, and no round recorded a name-set
+defect. Every real defect was in the prose. A name-set check alone would have
+caught **none** of them. It is still worth having, because it catches a cheap
 case a human will otherwise miss, but it is not the check this work item
 exists for.
 
-A one-directional check is also insufficient, and this is not hypothetical: a
+A one-directional check is also insufficient, and this is not hypothetical. A
 round-2 sweep during PR #961 searched only for normative language the page
-*added*, returned clean, and was reported as evidence the column was sound. The class
-found in the next round was a *dropped* qualifier, which that sweep was
-structurally incapable of detecting.
+*added*, returned clean, and was reported as evidence the column was sound.
+The class found in the next round was a *dropped* qualifier, which that sweep
+was structurally incapable of detecting.
 
 ## Out of Scope
 
@@ -104,37 +104,49 @@ structurally incapable of detecting.
 ## Required Changes
 
 1. A roster test asserting the catalog's skill-name set equals the directory
-   set under `src/lrh/skills/`, excluding underscore-prefixed directories
-   (`installer.py`'s own rule excludes both `_`- and `.`-prefixed names; it is
-   the reference, and the check should read it rather than restate half of it).
-   The three deprecated stubs are real directories *and* real rows on the page,
-   so the check asserts their presence like any other row. It must not be
-   written to tolerate their absence, which would blind it to a genuine row
-   removal. Audit note N2's false positive concerns `CLAUDE.md`'s narrower
-   index, not this page, and does not apply to a check scoped to `skills.md`.
-2. A qualifier-preservation check: for each row, parse the matching
-   `SKILL.md`'s frontmatter and assert that scope-limiting qualifiers drawn
-   from a curated vocabulary survive into that row's Purpose or When-to-use
-   cell. Seed the vocabulary from the terms that actually failed:
-   `human-initiated`, `by default`, `only`, plus the normative modal set
-   (`should`, `must`, `never`, `cannot`). Do **not** seed it with
-   `proactively`, `report-only`, or `read-only`: item 4 names those as the
-   known legitimate-paraphrase sites, and no PR #961 defect involved them.
-3. Run the qualifier check in both directions — a modal present in the cell but
-   absent from frontmatter, and a qualifier present in frontmatter but absent
-   from the cell.
-4. Allow a reviewed exception list, since some flags are legitimate paraphrase
-   (`Do not invoke proactively` rendered as `Never proactively`;
-   `report-only` rendered as `Read-only.`). The exception list must be small,
-   explicit, and justified per entry, or it becomes a place to hide drift.
-5. Wire both into the existing test suite so `scripts/test` covers them.
+   set under `src/lrh/skills/`. The exclusion rule already exists in
+   `SkillSource.skill_names()` (`src/lrh/skills/installer.py`), which skips
+   names beginning with `_` or `.`; call that method rather than restating
+   the rule, so the two cannot diverge.
+2. The same test asserts the three deprecated stubs —
+   `/lrh-antigravity-export`, `/lrh-codex-export`, `/lrh-codex-session` — are
+   present as ordinary rows. They are real directories and real rows, so they
+   need no special case; the check must not be written to tolerate their
+   absence, which would blind it to a genuine row removal. Audit note N2's
+   false positive concerns `CLAUDE.md`'s narrower index, not this page.
+3. A qualifier-preservation check: for each row, parse the matching
+   `SKILL.md` frontmatter and assert that scope-limiting qualifiers from a
+   curated vocabulary survive into that row's Purpose or When-to-use cell.
+   Seed it with the terms that failed on #961 (`human-initiated`,
+   `by default`), the scope words (`only`, `proactively`, `report-only`,
+   `read-only`), and the normative modals (`should`, `must`, `never`,
+   `cannot`).
+4. Run the check in both directions — a modal present in the cell but absent
+   from frontmatter, and a qualifier present in frontmatter but absent from
+   the cell.
+5. Match on token boundaries, not substrings: `only` must not match inside
+   `report-only`, nor `read-only` inside a longer compound. The second check
+   turns on this, so it is a requirement, not an implementation detail.
+6. Carry a reviewed exception list for rows where a flag is legitimate
+   paraphrase. These flags are the expected *consequence* of items 3 and 4,
+   not evidence against them. Two real examples, verified against the landed
+   page: the `/lrh-export` family's frontmatter carries `proactively` and no
+   modal, while the page renders "Never proactively", so the added-modal
+   direction flags `never`; and `/lrh-work-remains`'s frontmatter carries
+   `Report-only` and `never`, while its Purpose cell reads "Read-only.", so
+   the dropped-qualifier direction flags both of those. Keep the list as a
+   module-level constant in the test file, one entry per row with its
+   justification inline as a comment — not in the PR body and not as an
+   annotation on the page, neither of which survives as a reviewable
+   artifact. The list must stay small, or it becomes a place to hide drift.
+7. Wire both checks into `scripts/test`.
 
 ## Likely Files
 
-- `tests/` — new test module for both checks.
-- `docs/reference/skills.md` — the subject; may need an exception annotation.
-- `src/lrh/skills/installer.py` — reference for the underscore-prefix rule;
-  read, not changed.
+- `tests/` — new test module for both checks, including the exception list.
+- `src/lrh/skills/installer.py` — `SkillSource.skill_names()`, called by the
+  roster test; read, not changed.
+- `docs/reference/skills.md` — the subject; not expected to change.
 - `project/audits/docs/docs-audit-2026-12-13.md` — R1 and R2, the source.
 
 ## Validation
@@ -142,29 +154,41 @@ structurally incapable of detecting.
 - `scripts/test` passes with both checks active against the catalog as landed.
 - Each check demonstrably fails on a seeded fixture: a removed row, an added
   row, a dropped `human-initiated`, and an invented `should not`.
+- A token-boundary case is covered: a row whose frontmatter carries
+  `report-only` does not satisfy the check merely because some cell contains
+  `only`.
 - `lrh validate` reports 0 errors.
-- The exception list is enumerated in the PR body with a reason per entry.
 
 ## Acceptance Criteria
 
 - The catalog's skill-name set is asserted equal to the real directory set,
-  with the three deprecated stubs asserted present rather than tolerated as
+  with the exclusion rule taken from `SkillSource.skill_names()` rather than
+  restated.
+- The three deprecated stubs are asserted present rather than tolerated as
   absent.
 - A dropped scope-limiting qualifier fails the build.
 - An added normative modal with no frontmatter counterpart fails the build.
-- Both checks are covered by `scripts/test`, pass on the landed catalog, and
-  fail on a seeded drift fixture.
-- Every suppression is explicit and individually justified.
+- Matching is token-based, so a seeded term never matches inside a longer
+  term.
+- Both checks fail on a seeded drift fixture and pass on the landed catalog.
+- Both checks run under `scripts/test`, and every exception-list entry
+  carries its own inline justification.
 
 ## Open Questions
 
-- How wide should the curated qualifier vocabulary be before false positives
-  outweigh the catch rate? PR #961's round-3 bidirectional re-sweep flagged 15
-  cells in the dropped-qualifier direction, of which 0 were defects (the
-  added-modal direction returned clean) — so the vocabulary needs tightening or
-  the exception mechanism needs to be ergonomic.
+- How wide should the curated vocabulary be before false positives outweigh
+  the catch rate? Round 3 of PR #961 re-swept all 34 rows in both directions
+  after its fixes and recorded 15 cells flagged in the dropped-qualifier
+  direction, none of which was a defect. Its record does not state a figure
+  for the added-modal direction of that same re-sweep. So the vocabulary may
+  need tightening, or the exception mechanism needs to be ergonomic enough
+  that a 15-entry list is not a burden.
 - Should the check cover `docs/reference/export-and-session-id-skills.md`,
-  which condenses the same frontmatter for 11 of the same skills and has the
-  same drift exposure?
+  which condenses the same frontmatter for 11 of the same skills and carries
+  the same drift exposure?
 - Is a frontmatter-to-prose check better expressed as a test, or as an
   `lrh validate` rule alongside the other control-plane checks?
+  `project/work_items/resolved/WI-PROPOSALS-README-INDEX-SYNC.md` is prior
+  art for the same shape of problem — a hand-maintained index against a real
+  directory set — and solved it with a one-off script rather than a durable
+  check, which is the trade-off this question has to settle.

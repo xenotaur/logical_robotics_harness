@@ -10,7 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from lrh.conversations import codex_app_server_export, codex_archive
+from lrh.conversations import (
+    archive_ingestion,
+    codex_app_server_export,
+    codex_archive,
+)
 
 EXPORTED_AT = datetime(2026, 8, 20, 1, 2, 3, tzinfo=timezone.utc)
 
@@ -58,6 +62,8 @@ class TestCodexArchive(unittest.TestCase):
             attempt = json.loads(result.paths.attempt_path.read_text())
             self.assertEqual(attempt["kind"], "lrh_codex_export_attempt")
             self.assertEqual(attempt["status"], "succeeded")
+            archive_ingestion.validate_record(attempt)
+            self.assertEqual(attempt["attempt_key"], "thread-123")
             self.assertEqual(attempt["thread_id"], "thread-123")
             self.assertEqual(attempt["validation"]["status"], "valid")
             self.assertFalse(attempt["ephemeral"])

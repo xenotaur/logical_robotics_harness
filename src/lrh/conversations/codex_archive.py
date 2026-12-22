@@ -16,13 +16,13 @@ import typing
 
 from lrh import prompt_workflow_sessions
 from lrh.conversations import (
+    archive_ingestion,
     codex_app_server_export,
     codex_session,
     export_inspector,
 )
 
-ATTEMPT_KIND = "lrh_codex_export_attempt"
-ATTEMPT_SCHEMA_VERSION = 1
+ATTEMPT_KIND = archive_ingestion.KIND_CODEX_ATTEMPT
 CODEX_ARCHIVE_SUBDIR = "codex"
 EXPORTS_SUBDIR = "exports"
 IMPORTS_SUBDIR = "imports"
@@ -126,7 +126,7 @@ def archive_codex_thread(
 ) -> CodexArchiveExportResult:
     """Export one Codex thread into the durable archive, with attempt metadata."""
 
-    if not thread_id:
+    if not thread_id.strip():
         raise CodexArchiveError("thread_id is required")
     resolved_exported_at = _resolved_exported_at(exported_at)
     started_at = _now_iso()
@@ -146,6 +146,7 @@ def archive_codex_thread(
             "started_at": started_at,
             "updated_at": started_at,
             "thread_id": thread_id,
+            "attempt_key": thread_id,
             "source_tool": "codex",
             "source_adapter": codex_app_server_export.SOURCE_ADAPTER,
             "ephemeral": paths.ephemeral,
@@ -176,6 +177,7 @@ def archive_codex_thread(
                 "started_at": started_at,
                 "updated_at": _now_iso(),
                 "thread_id": thread_id,
+                "attempt_key": thread_id,
                 "source_tool": "codex",
                 "source_adapter": codex_app_server_export.SOURCE_ADAPTER,
                 "ephemeral": paths.ephemeral,
@@ -197,6 +199,7 @@ def archive_codex_thread(
                 "started_at": started_at,
                 "updated_at": _now_iso(),
                 "thread_id": thread_id,
+                "attempt_key": thread_id,
                 "source_tool": "codex",
                 "source_adapter": codex_app_server_export.SOURCE_ADAPTER,
                 "ephemeral": paths.ephemeral,
@@ -486,6 +489,10 @@ def _import_one_directory(
         {
             "status": status,
             "operation": "import",
+            "attempt_key": imported_thread_id
+            # resolve(): Path(".").name is empty.
+            or source.resolve().name.strip() or "codex-export",
+            "imported_at": imported_at_iso,
             "started_at": imported_at_iso,
             "updated_at": imported_at_iso,
             "source_tool": "codex",
@@ -678,11 +685,7 @@ def _current_git_worktree_root() -> pathlib.Path | None:
 
 
 def _write_attempt(path: pathlib.Path, fields: dict[str, typing.Any]) -> None:
-    payload = {
-        "kind": ATTEMPT_KIND,
-        "schema_version": ATTEMPT_SCHEMA_VERSION,
-        **fields,
-    }
+    payload = archive_ingestion.build_record(ATTEMPT_KIND, fields)
     content = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_fd, tmp_name = tempfile.mkstemp(

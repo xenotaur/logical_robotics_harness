@@ -9,13 +9,14 @@
 # project/design/proposals/proposed/lrh-conversations-storage-interop/
 # 01_chatgpt_pdf_import.md.
 #
+# Family 2 (archive ingestion bookkeeping, ``attempt.json``) has its own
+# contract in ``archive_ingestion.py``.
+#
 # Enforcement trigger (Decision 5 of that note): if a Family-1 adapter for a
 # fourth tool or a second Family-2 adapter ships without using the relevant
-# contract, escalate to a lint/conformance-test enforcement design.
-#
-# Deferral exception: while the Family 2 contract is deferred, Jules ingestion
-# shipping without it does not trip this trigger. Once that contract lands, the
-# trigger applies to any Family-2 adapter that does not use it, including Jules.
+# contract, escalate to a lint/conformance-test enforcement design. The Family 2
+# contract has landed, so this applies to every Family-2 adapter, including
+# Codex and Jules.
 
 from __future__ import annotations
 

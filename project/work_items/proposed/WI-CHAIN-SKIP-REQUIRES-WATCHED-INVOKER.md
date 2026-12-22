@@ -38,7 +38,8 @@ forbidden_actions:
 acceptance:
   - "`lrh chain-defaults status --invoker {claude,codex,antigravity} [--invoker-scope {user,project}] [--invoker-skills-dir DIR]` reports `invoker_watched` in text and JSON, and omits it when `--invoker` is not given"
   - "When `--invoker-skills-dir` is given it decides the result: a directory that is not a watched installation reports false even if that agent's standard installation is watched, as with the LRH Claude plugin"
-  - "Requirement 6 in `_shared/chain-defaults.md` and its inlined copy requires `invoker_watched: true`; false makes that run use `always_confirm` and name the unwatched installation"
+  - "Requirement 6 in `_shared/chain-defaults.md` and its inlined copy is met when `invoker_watched` is true, or null for the harness repository; false makes that run use `always_confirm` and name the unwatched installation"
+  - "If the installed CLI does not accept `--invoker`, the run uses `always_confirm` and says the CLI is older than the skills"
   - "In the harness repository `invoker_watched` is null with a stated reason, and skip eligibility there is unchanged"
   - "`/lrh-config-gates` Step 2 offers, as its own question with declared valid replies, to hand an unwatched target to `/lrh-config-skills`, and never edits `project/agent_skills.yaml` itself"
   - "`lrh validate` reports 0 errors, the test suite passes, and rendered skill copies are up to date"
@@ -57,7 +58,7 @@ artifacts_expected:
   - project/design/proposals/adopted/lrh-gate-policy/00_proposal.md
   - docs/reference/cli/chain-defaults.md
   - tests/chain_defaults_status_test.py
-  - tests/cli_tests/chain_defaults_test.py
+  - tests/cli_tests/main_tests/chain_defaults_test.py
   - rendered copies of the changed skills under .claude/skills, .agents/skills, .gemini/plugins/lrh/skills and plugins/lrh
 ---
 
@@ -114,9 +115,14 @@ only the first is an installer target that can be watched.
 2. `src/lrh/cli/main.py`: add `--invoker`, `--invoker-scope` (default `user`)
    and `--invoker-skills-dir` to `status`.
 3. Skill text, keeping the shared file and its inlined copy in sync:
-   - Requirement 6 gains the condition, and says how an agent identifies itself:
-     its backend, plus the directory its skill was loaded from when it can see
-     one.
+   - Requirement 6 gains the condition: `invoker_watched` is true, or null for
+     the harness repository; false falls back. It also says how an agent
+     identifies itself: its backend, plus the directory its skill was loaded
+     from when it can see one.
+   - An older CLI rejects `--invoker`. The "CLI/skill preflight" paragraph lists
+     subcommands, so it cannot detect a missing option: say in requirement 6
+     that a rejected `--invoker` or a missing `invoker_watched` means
+     `always_confirm`, never a skip.
    - `/lrh-config-gates` Step 2 offers `/lrh-config-skills` for each unwatched
      target that the installer supports. The plugin is not one; say so instead
      of offering.
@@ -143,6 +149,7 @@ only the first is an installer target that can be watched.
   decides it.
 - An unwatched invoker falls back to `always_confirm` for that run.
 - The harness repository reports null and behaves as it does today.
+- A CLI without `--invoker` falls back to `always_confirm`.
 - `/lrh-config-gates` offers the hand-off as its own question.
 - `lrh validate` reports 0 errors, tests pass, rendered copies are up to date.
 

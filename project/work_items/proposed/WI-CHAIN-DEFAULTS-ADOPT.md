@@ -45,6 +45,7 @@ acceptance:
   - "Adopt refuses with exit 2 and nothing written when a git-tracked target is stale, the profile has no stamp, a target is unresolved, missing or unreadable, or the staleness check fails"
   - "After adopt, `status` reads `stale: false` on this machine, and other stamps' entries and consent are unchanged"
   - "The shared gate text names adopt as a third sanctioned clearing point under the same condition as a re-stamp, and both the chain gate and `/lrh-config-gates` Step 3b offer it only when every stale entry is user-scope"
+  - "The skills' CLI preflight requires `adopt`, so an older CLI is caught before the step is offered"
   - "`lrh validate` reports 0 errors, the test suite passes, and rendered skill copies are up to date"
 required_evidence:
   - manual_review
@@ -59,7 +60,7 @@ artifacts_expected:
   - src/lrh/skills/lrh-config-gates/SKILL.md
   - docs/reference/cli/chain-defaults.md
   - tests/chain_defaults_status_test.py
-  - tests/cli_tests/chain_defaults_test.py
+  - tests/cli_tests/main_tests/chain_defaults_test.py
   - rendered copies of the changed skills under .claude/skills, .agents/skills, .gemini/plugins/lrh/skills and plugins/lrh
 ---
 
@@ -105,7 +106,7 @@ exactly as a re-stamp then does.
 1. `src/lrh/chain_defaults_status.py`: plan and apply adopt, sharing the
    re-stamp checks and digest. The plan refuses if any git-tracked file is
    stale. Applying writes only the store entry for the existing stamp.
-   In `CATEGORY_NEXT_STEPS` (`src/lrh/gate_staleness.py:121`), name adopt for a
+   In `CATEGORY_NEXT_STEPS` (`src/lrh/gate_staleness.py:124`), name adopt for a
    missing baseline and for changed user-scope content, which today point only at
    `restamp`.
 2. `src/lrh/cli/main.py`: add `adopt` with the same options and exit codes as
@@ -118,6 +119,9 @@ exactly as a re-stamp then does.
      entry is user-scope, and a re-stamp otherwise. Show the adopt payload in
      the gate and declare its valid replies.
    - Adopt changes no tracked file, so it needs no branch, commit or push.
+   - Add `adopt` to the "CLI/skill preflight" paragraph
+     (`_shared/chain-defaults.md:392` and its inlined copy) and to the preflight
+     in `lrh-config-gates/SKILL.md:185`.
 4. `docs/reference/cli/chain-defaults.md`: document `adopt` and when to use it
    instead of `restamp`.
 5. Re-render the changed skills for every target.
@@ -138,6 +142,7 @@ exactly as a re-stamp then does.
 - It follows the dry-run and digest contract and refuses in every listed case.
 - `status` then reads fresh, with consent and other entries unchanged.
 - The shared text and both offering points follow the user-scope-only rule.
+- The skills' CLI preflight requires `adopt`.
 - `lrh validate` reports 0 errors, tests pass, rendered copies are up to date.
 
 ## Validation

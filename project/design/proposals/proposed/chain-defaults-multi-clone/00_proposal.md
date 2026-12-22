@@ -187,6 +187,9 @@ actually loaded from when the agent knows it. That matters because one agent can
 have several copies: Claude Code can run LRH skills from `~/.claude/skills` or
 from the LRH plugin (`plugins/lrh/`), and only the first is a watchable target.
 
+In the harness repository the watched files are the sources, not an
+installation, so the check reports null there and skip eligibility is unchanged.
+
 `/lrh-config-gates` also offers, as its own confirm, to bring an unwatched
 target under watch through `/lrh-config-skills`.
 

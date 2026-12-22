@@ -41,7 +41,7 @@ forbidden_actions:
 acceptance:
   - "Skip consent is a SHA-256 of the YAML-loaded profile with `confirmed_commit` and `confirmed_at` removed, serialized with sorted keys, stored under the git-config key `lrh.chainDefaults.skipConsentPolicyHash`"
   - "A re-stamp or a comment-only edit leaves `consent.valid` true; a change to any other field makes it false"
-  - "`lrh chain-defaults grant-consent --project-root ROOT` writes the key for the clone that contains ROOT, and is the only grant path the skills name"
+  - "`lrh chain-defaults grant-consent --project-root ROOT` writes the key for the clone that contains ROOT, is the only grant path the skills name, and is listed in the skills' CLI preflight"
   - "The old `skipConsentHash` key never makes consent valid; `status` reports that it is present and that one regrant is needed"
   - "A new decision record states the binding, and every current-state statement of the blob binding in the skills, docs, code messages, `DEC-GATE-POLICY-CASCADE` and `PROP-LRH-GATE-POLICY` is updated"
   - "`lrh validate` reports 0 errors, the test suite passes, and rendered skill copies are up to date"
@@ -60,7 +60,7 @@ artifacts_expected:
   - src/lrh/skills/lrh-config-gates/SKILL.md
   - docs/reference/cli/chain-defaults.md
   - tests/chain_defaults_status_test.py
-  - tests/cli_tests/chain_defaults_test.py
+  - tests/cli_tests/main_tests/chain_defaults_test.py
   - rendered copies of the changed skills under .claude/skills, .agents/skills, .gemini/plugins/lrh/skills and plugins/lrh
 ---
 
@@ -126,6 +126,10 @@ Changed gate text is still guarded by the staleness check, which forces
    (Consent), Step 3b (including the paragraph that withholds Step 4 on a
    checkout with an old stamp) and Step 4. Search for `skipConsentHash`,
    `hash-object` and `blob hash` rather than relying on these numbers.
+   Also add `grant-consent` to the "CLI/skill preflight" paragraph
+   (`_shared/chain-defaults.md:392` and its inlined copy) and to the preflight
+   in `lrh-config-gates/SKILL.md:185`, so an older CLI is caught before the
+   grant is attempted.
 5. `docs/reference/cli/chain-defaults.md`: document `grant-consent` and the new
    binding (lines 45 and 171 state the old one).
 6. Re-render the changed skills for every target.
@@ -148,7 +152,8 @@ Changed gate text is still guarded by the staleness check, which forces
 - Consent is the policy-value hash under the new key, and the old key never
   validates.
 - Re-stamps and comments leave it valid; any other field change invalidates it.
-- `grant-consent` is the only grant path the skills name.
+- `grant-consent` is the only grant path the skills name, and the skills' CLI
+  preflight requires it.
 - The decision record exists and no live statement of the blob binding remains.
 - `lrh validate` reports 0 errors, tests pass, rendered copies are up to date.
 

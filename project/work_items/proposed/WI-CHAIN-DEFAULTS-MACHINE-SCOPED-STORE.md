@@ -40,6 +40,7 @@ acceptance:
   - "After a re-stamp in one clone, a second clone on the same machine reads fresh once its profile carries the new stamp, with no action there"
   - "Two checkouts whose profiles carry different stamps can both read fresh at the same time"
   - "The old store in the git common dir is never read, and the first `status` after upgrading reports a missing baseline with a next step"
+  - "Overlapping writes never leave a malformed store: each write uses its own temp file"
   - "No test reads or writes the developer's real state directory"
   - "`lrh validate` reports 0 errors, the test suite passes, and rendered skill copies are up to date"
 required_evidence:
@@ -55,7 +56,7 @@ artifacts_expected:
   - docs/reference/cli/chain-defaults.md
   - tests/gate_staleness_test.py
   - tests/chain_defaults_status_test.py
-  - tests/cli_tests/chain_defaults_test.py
+  - tests/cli_tests/main_tests/chain_defaults_test.py
   - rendered copies of the changed skills under .claude/skills, .agents/skills, .gemini/plugins/lrh/skills and plugins/lrh
 ---
 
@@ -100,6 +101,10 @@ them fingerprint the same installed files. This happened in LCATS on 2026-10-27.
      recording time.
    - Reading returns the entry for a requested stamp. Writing replaces that
      entry, prunes to 20 by recording time, and keeps the atomic replace.
+   - Each write uses its own temp file in the same directory. Today every write
+     uses one fixed `.tmp` name (`src/lrh/gate_staleness.py:875`), so with a
+     shared store one writer could rename another's half-written file into
+     place. Remove the temp file if the write fails.
    - An unreadable or unknown-version store is never treated as fresh. A write
      may replace it, since every entry can be recorded again.
    - Keep the reason categories: no entry is a missing baseline, and different
@@ -109,14 +114,25 @@ them fingerprint the same installed files. This happened in LCATS on 2026-10-27.
    entry for the profile's current stamp, so `unchanged`, `changed` and
    `removed` keep their meaning. A stamp with no user-scope targets writes no
    entry.
-3. Text that names the git common dir or calls the store clone-local: the
-   comments at `src/lrh/gate_staleness.py:77`, `_shared/chain-defaults.md:338`
-   and its inlined copy, `lrh-config-gates/SKILL.md:243`, and
-   `docs/reference/cli/chain-defaults.md:158`.
+3. Text that describes the old store. The known places are below; line numbers
+   may drift, so also search for `common dir`, `clone-local`,
+   `baseline_stamp_mismatch` and `different confirmation stamp`:
+   - Location: the comments and docstrings in `src/lrh/gate_staleness.py` (from
+     line 77), `_shared/chain-defaults.md:338` and its inlined copy,
+     `lrh-config-gates/SKILL.md:243`, and
+     `docs/reference/cli/chain-defaults.md:158`.
+   - Single stamp and the mismatch category: `_shared/chain-defaults.md:235` and
+     `:408` and their inlined copies (`land-workflow.md:677` and `:850`),
+     `lrh-config-gates/SKILL.md:108`, and
+     `docs/reference/cli/chain-defaults.md:54`, `:102` and `:122`.
+   - The empty map: `docs/reference/cli/chain-defaults.md:160` and the docstring
+     at `src/lrh/gate_staleness.py:900` say one is written when no user-scope
+     targets remain. No entry is written now.
 4. Re-render the changed skills for every target.
 5. Tests, all with a temporary `XDG_STATE_HOME`: two separate clones share a
    baseline; two stamps coexist; pruning; missing, malformed and
-   unknown-version stores; a re-stamp whose profile is never committed stays
+   unknown-version stores; two overlapping writes never leave a malformed
+   store; a re-stamp whose profile is never committed stays
    unmatched; and the old store is ignored.
 
 ## Non-Goals
@@ -132,6 +148,7 @@ them fingerprint the same installed files. This happened in LCATS on 2026-10-27.
 - Only this checkout's stamp is used; anything else fails closed.
 - A second clone on the machine reads fresh without its own confirmation.
 - Different stamps coexist, and the old store is ignored.
+- Overlapping writes never leave a malformed store.
 - Tests never touch the real state directory.
 - `lrh validate` reports 0 errors, tests pass, rendered copies are up to date.
 
@@ -149,8 +166,9 @@ them fingerprint the same installed files. This happened in LCATS on 2026-10-27.
 
 - Sandboxed agents may not be able to write outside the repository. A failed
   write must refuse cleanly, as it does today, and say which path failed.
-- Two clones writing at once cannot corrupt the file, but one entry can be lost.
-  That fails closed.
+- With a temp file per write, two clones writing at once cannot corrupt the
+  store, but the later write can drop the earlier one's entry. That fails
+  closed.
 - PR #978's item adds a hashing-scheme marker to the store. Whichever lands
   second should put the marker in each entry.
 - Any clone that carries the same stamp trusts this machine's entry. That is

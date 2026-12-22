@@ -38,7 +38,6 @@ required_evidence:
   - ci_run_log
 artifacts_expected:
   - code
-  - docs
 ---
 
 ## Problem
@@ -71,7 +70,8 @@ exactly as the catalog page drifted from the skill frontmatter — and two cold
 review rounds on an earlier draft of this work item found precisely that, in
 its round counts, its class taxonomy, and its description of which sweep
 produced which figure. The shape of the evidence is what matters here. Of the
-nine findings those rounds recorded, none was in the skill-name set, and the
+nine findings those rounds enumerated (round 2 recorded three further nits in
+prose, one of them a Purpose-cell fix), none was in the skill-name set, and the
 ones these checks can see were in prose condensed from frontmatter into a table
 cell. Three were outside that surface altogether — two in the page's own
 narrative sections and one in the PR body, affecting no repository file — so
@@ -119,9 +119,9 @@ structurally incapable of detecting.
 
 1. A roster test asserting the catalog's skill-name set equals the directory
    set under `src/lrh/skills/`. The exclusion rule already exists in
-   `SkillSource.skill_names()` (`src/lrh/skills/installer.py`), which skips
-   names beginning with `_` or `.`; call that method rather than restating the
-   rule, so the two cannot diverge.
+   `SkillSource.skill_names()` (`src/lrh/skills/installer.py`); call that
+   method rather than restating its behaviour here, so the two cannot diverge.
+   It raises on a symlinked entry, which the test must handle.
 2. The same test asserts the three deprecated stubs —
    `/lrh-antigravity-export`, `/lrh-codex-export`, `/lrh-codex-session` — are
    present as ordinary rows. They are real directories and real rows, so they
@@ -137,18 +137,24 @@ structurally incapable of detecting.
 4. Run the check in both directions — a modal present in the cell but absent
    from frontmatter, and a qualifier present in frontmatter but absent from the
    cell.
-5. Match on token boundaries, treating a hyphenated compound as one token:
-   `only` must not match inside `report-only` or `read-only`. A plain
-   word-boundary regex does **not** deliver this — `\bonly\b` matches both,
-   because `-` is a non-word character — so the compound rule is part of the
-   requirement, not a detail left to the implementer. The second check turns on
-   this.
+5. Match whole tokens, under three rules the worked examples below each depend
+   on. A hyphenated compound is one token, so `only` must not match inside
+   `report-only` or `read-only` — a plain word-boundary regex does **not**
+   deliver this, since `\bonly\b` matches both (`-` is a non-word character).
+   Case is folded and trailing punctuation stripped before comparing, so a
+   cell's "Read-only." matches frontmatter's "read-only". A seeded term
+   containing a space (`by default`, and `should not` in the fixtures) is
+   matched as a phrase rather than a token. Two implementations differing on
+   any of these produce different exception lists, so all three are
+   requirements rather than details left to the implementer.
 6. Carry a reviewed exception list for rows where a flag is legitimate
    paraphrase. These flags are the expected *consequence* of items 3 and 4, not
    evidence against them. Two real examples, verified against the landed page:
    the `/lrh-export` family's frontmatter carries `proactively` but no `never`,
-   while the page renders "Never proactively", so the added-modal direction
-   flags `never`. Those four skills' frontmatter does carry `should`, which no
+   while every one of their four catalog cells adds a `never` — three render
+   "Never proactively" and `/lrh-export-codex` renders "Never inferred from a
+   passing mention of Codex." — so the added-modal direction flags `never` on
+   all four. Those four skills' frontmatter does carry `should`, which no
    catalog cell of theirs repeats, so the dropped-qualifier direction flags
    that as well — a second entry on the same rows. And `/lrh-work-remains`'s
    frontmatter carries `Report-only` and `never`, while its Purpose cell reads

@@ -141,6 +141,11 @@ class TestMetaConfigCli(unittest.TestCase):
             env=env,
         )
 
+    def _resolve(self, root: pathlib.Path) -> workspace.MetaWorkspace:
+        # An empty environ keeps LRH_CONFIG and LRH_WORKSPACE from redirecting
+        # the in-process lookup to the developer's own workspace.
+        return workspace.resolve_meta_workspace(cwd=root, environ={})
+
     def _init_workspace(self, root: pathlib.Path) -> None:
         workspace.init_workspace(
             root,
@@ -186,14 +191,14 @@ class TestMetaConfigCli(unittest.TestCase):
             self.assertEqual(set_result.stdout.strip(), "true")
             self.assertEqual(get_result.returncode, 0)
             self.assertEqual(get_result.stdout.strip(), "true")
-            ws = workspace.resolve_meta_workspace(cwd=root)
+            ws = self._resolve(root)
             self.assertTrue(workspace.get_meta_config_value(ws, self._KEY))
 
     def test_config_unset_prints_false_and_restores_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = pathlib.Path(tmp_dir)
             self._init_workspace(root)
-            ws = workspace.resolve_meta_workspace(cwd=root)
+            ws = self._resolve(root)
             workspace.set_meta_config_value(ws, self._KEY, "true")
 
             unset_result = self._run_lrh(["meta", "config", "unset", self._KEY], root)
@@ -226,7 +231,7 @@ class TestMetaConfigCli(unittest.TestCase):
 
             self.assertEqual(result.returncode, 1)
             self.assertTrue(result.stdout.startswith("error: "), result.stdout)
-            ws = workspace.resolve_meta_workspace(cwd=root)
+            ws = self._resolve(root)
             self.assertFalse(workspace.get_meta_config_value(ws, self._KEY))
 
 

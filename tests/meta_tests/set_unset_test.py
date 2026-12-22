@@ -169,6 +169,10 @@ class TestMetaSetUnsetCli(unittest.TestCase):
         env["PYTHONPATH"] = (
             str(src_path) if not existing else f"{src_path}{os.pathsep}{existing}"
         )
+        # Keep workspace resolution on cwd: these variables take precedence
+        # over it and would point the command at the developer's workspace.
+        for name in ("LRH_CONFIG", "LRH_WORKSPACE", "LRH_PROFILE"):
+            env.pop(name, None)
         return subprocess.run(
             [sys.executable, "-m", "lrh.cli.main", *args],
             check=False,
@@ -227,6 +231,9 @@ class TestMetaSetUnsetCli(unittest.TestCase):
             ]
             self.assertEqual(len(record_lines), 1, result.stdout)
             record_path = pathlib.Path(record_lines[0][len(prefix) :])
+            self.assertTrue(
+                record_path.resolve().is_relative_to(root.resolve()), record_path
+            )
             parsed = tomllib.loads(record_path.read_text(encoding="utf-8"))
             self.assertEqual(parsed["project"]["display_name"], "Demo Two")
 

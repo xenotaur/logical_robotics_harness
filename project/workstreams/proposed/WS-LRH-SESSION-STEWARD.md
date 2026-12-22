@@ -117,12 +117,14 @@ reports need no run, and an archive batch can open its own.
    lifecycle table and the archive candidates. After D7 and D8. Two more steps
    complete closing (proposal Decision 11):
    - **6a. Archive plan check:** `lrh steward archive-plan validate`, the plan
-     format, and `plans/` in the store that `lrh steward init` creates. After
-     steps 1 (run ownership and leases), 2 and 3.
+     format, and `plans/` in the store that `lrh steward init` creates. Also
+     extends `lrh steward evidence` to list the files Git ignores in a worktree.
+     After steps 1 (run ownership and leases), 2 and 3.
    - **6b. `/lrh-steward-archive`:** wakes each candidate for a verified
      `/lrh-work-remains` report, writes and validates the plan, shows a batch
      table quoting each session's last lines, and archives approved rows after
-     rescuing their scratchpad deliverables. Started only by the maintainer.
+     rescuing their scratchpad deliverables. Side sessions that archiving would
+     take along get their own rows. Started only by the maintainer.
      Also changes `/lrh-session-triage`: it accepts hard stops the maintainer
      has lifted, lets a session whose only problem is a missing folder or
      transcript reach the "not woken" fallback, and names this skill, not
@@ -162,8 +164,9 @@ step numbers that other work items cite stay stable.
   and D4.
 - **D7 Markdown report:** view code shared by the report and the page,
   `lrh steward snapshot render --format markdown` with `--sections` and
-  `--scope`, one order for both, and the snapshot fields it needs
-  (`steward_issues` and `ask.surface`). After D5.
+  `--scope`, one order for both, the snapshot fields it needs
+  (`steward_issues` and `ask.surface`), and hard stops taken from the judgment
+  as well as the scan. After D5.
 - **D8 Carried judgments:** `snapshot build --carry-from`. After D7.
 
 D2, D4, D7 and D8 land before steps 6 and 7, whose skills write the snapshot and

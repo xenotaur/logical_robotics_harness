@@ -195,6 +195,10 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   `text`; an uncertain finding gives neither. It is set only for an ask judged
   in this build: a carried ask (below) has none, because the scan may be showing
   a different question. `ask.surface` joins the fixed vocabularies above.
+- **Hard stops from the judgment** (amended 2026-12-19). The build takes a
+  session's `hard_stops` from the scan alone today, which loses
+  `transcript_unidentified`, a stop only `/lrh-session-triage` can find. It
+  keeps the judgment's own stops as well.
 - **Carried judgments** (amended 2026-12-19). `lrh steward snapshot build
   --carry-from <snapshot>` keeps the earlier judgment of each session that was
   not judged again, so a survey of one thread doesn't erase the others. A
@@ -249,7 +253,9 @@ is given. `--sections` picks any of:
   start;
 - `archive`: ready to archive, candidates not yet woken (`done`, no hard stop),
   `done` but blocked by a hard stop, and clean up first (`cleanup`, with the
-  next step).
+  next step). A session whose only problem is a missing folder or transcript is
+  listed as a candidate that can't be woken (`PROP-LRH-SESSION-STEWARD`
+  Decision 11).
 
 The default is all three. `--scope` filters the report by `session:<id>`,
 `repository:<owner/repo>` or `thread:<id>` (with its descendants); the default
@@ -370,8 +376,8 @@ one work item at a time:
    button. Depends on D2 and D4.
 8. **D7** (added 2026-12-19): the shared view code, the Markdown report with
    `--sections` and `--scope`, the new order on the page (Decision 5), and the
-   two fields that order needs, `steward_issues` and `ask.surface` (Decision 4).
-   Depends on D5.
+   two fields that order needs, `steward_issues` and `ask.surface`, and hard
+   stops from the judgment (Decision 4). Depends on D5.
 9. **D8** (added 2026-12-19): `snapshot build --carry-from` (Decision 4).
    Depends on D7.
 

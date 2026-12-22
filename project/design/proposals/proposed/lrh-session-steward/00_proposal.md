@@ -369,8 +369,12 @@ recommends writing a plan file and checking it with a script before acting
 1. **Choose.** Take the candidates from the latest snapshot, or the sessions the
    maintainer names. Skip any with a hard stop the maintainer has not lifted,
    any that another active run owns or whose ownership is in conflict, and any
-   whose repository can't be determined. Then open the short-lived run for the
-   rows this session's own run doesn't own (Decision 5).
+   whose repository can't be determined. A missing folder or transcript alone
+   does not skip a session: it may become a "not woken" row. Add each
+   candidate's side sessions, because archiving a session also archives its side
+   sessions that share its worktree, or that have finished and have no open PR
+   of their own. Then open the short-lived run for the rows this session's own
+   run doesn't own (Decision 5).
 2. **Wake.** Run `/lrh-session-triage` on each, in subagents, naming any hard
    stop the maintainer lifted for that session. Triage treats any hard stop as
    final today, so it needs an input for lifted stops; it never lifts one
@@ -379,14 +383,20 @@ recommends writing a plan file and checking it with a script before acting
    marked "not woken". Today triage counts a missing folder as a loose end and a
    missing transcript as a hard stop, and either one ends it before the
    fallback; it must stop treating those two, on their own, as disqualifying
-   here. Any other session is dropped and reported.
+   here. That covers only a transcript that does not exist: when triage can't
+   tell which transcript belongs to the session, the hard stop stands. Any other
+   session is dropped and reported.
 3. **Plan.** Write `plans/<UTC-timestamp>-archive.json`. Each row holds the
    session id and title, the verdict and its evidence, the hard stops from the
    scan taken before the wake (with any the maintainer lifted), the stops triage
    says the wake caused, when the wake report ended, PR states (and heads, where
    evidence gives one), scratchpad files to rescue, the export destination and
    whether a file is already there, the run that claims the row, the session's
-   folder and repository, and what archiving touches. A "not woken" row has no
+   folder and repository, and what archiving touches: the state of its worktree
+   (branch tip, changed files, and files Git ignores, which can be deleted for
+   good with it) and its side sessions. Each side session that archiving would
+   take along needs its own row; if one can't have a row, because it was dropped
+   or skipped, its parent is dropped too. A "not woken" row has no
    wake report, so it records why the wake failed and the session's last
    activity: from the scan taken before the attempt, or from the app when there
    is no transcript to scan. In that case the row also lists the scan as missing,
@@ -395,11 +405,12 @@ recommends writing a plan file and checking it with a script before acting
    fresh session, evidence and scan data and reports each difference by row. It
    rejects a row with activity after the wake report ended, a hard stop the plan
    doesn't list, a changed PR state or head, an export destination that changed
-   or became occupied since the plan, a missing session, or a scan that is
-   missing or unreadable when the plan doesn't list it as missing. The wake
-   itself adds `recent_activity`, and its report can trip the question check, so
-   the stops the plan lists as wake-caused are not differences. A report that
-   really asks something never gets this far: triage does not call it ready.
+   or became occupied since the plan, a worktree whose recorded state changed, a
+   different set of side sessions, a missing session, or a scan that is missing
+   or unreadable when the plan doesn't list it as missing. The wake itself adds
+   `recent_activity`, and its report can trip the question check, so the stops
+   the plan lists as wake-caused are not differences. A report that really asks
+   something never gets this far: triage does not call it ready.
 
    A "not woken" row is checked against the last activity it records instead of
    a wake report, and has no wake-caused stops to excuse, except a wake message
@@ -414,13 +425,19 @@ recommends writing a plan file and checking it with a script before acting
    quoted in chat and not stored in the plan. The maintainer approves the batch
    or strikes rows. The batch yes never covers a "not woken" row: each needs its
    own explicit yes, and its close-log row says "not woken". A row whose export
-   would overwrite a file gets its own question (Decision 4).
+   would overwrite a file gets its own question (Decision 4). The table groups
+   side sessions under their parent, and striking one strikes the parent too.
 6. **Act.** For each approved row: renew the run and validate the row again,
-   rescue its files, export it, archive it, and append its close-log row. A row
-   that fails validation is skipped and reported with the difference; archiving
-   it needs a new plan and a new yes.
-7. **Verify.** Check that each session is archived and logged, then close the
-   run if this batch opened it.
+   rescue its files, export it, archive it, and append its close-log row. A
+   parent and its side sessions are one group: every row is validated, rescued
+   and exported before any is archived, so that archiving one can't remove
+   another's files first. A row that fails validation is skipped, with its
+   parent, and reported with the difference; archiving it needs a new plan and a
+   new yes.
+7. **Verify.** Check that each session is archived and logged, and that no
+   session outside the approved rows was archived with them, then close the run
+   if this batch opened it. Anything archived by mistake is reported at once,
+   with an offer to unarchive it.
 
 ## Non-Goals
 

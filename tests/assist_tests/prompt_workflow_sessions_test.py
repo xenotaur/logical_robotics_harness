@@ -103,6 +103,93 @@ class SessionIndexTest(unittest.TestCase):
             records = prompt_workflow_sessions.load_session_index(tmp)
             self.assertEqual(records["host-b"].title, "New title")
             self.assertEqual(records["host-b"].branch, "new-branch")
+            self.assertEqual(records["host-b"].written_branches, ("old-branch",))
+
+    def _observe_branch(self, tmp: str, branch: str | None, hour: int) -> None:
+        prompt_workflow_sessions.record_session_observation(
+            tmp,
+            host_id="host-h",
+            branch=branch,
+            updated_at=f"2026-08-06T{hour:02d}:00:00+00:00",
+        )
+
+    def test_branch_change_keeps_every_previous_branch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._observe_branch(tmp, "branch-one", 0)
+            self._observe_branch(tmp, "branch-two", 1)
+            self._observe_branch(tmp, "branch-three", 2)
+            record = prompt_workflow_sessions.load_session_index(tmp)["host-h"]
+            self.assertEqual(record.branch, "branch-three")
+            self.assertEqual(record.written_branches, ("branch-one", "branch-two"))
+
+    def test_same_branch_adds_no_history(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._observe_branch(tmp, "only-branch", 0)
+            self._observe_branch(tmp, "only-branch", 1)
+            record = prompt_workflow_sessions.load_session_index(tmp)["host-h"]
+            self.assertEqual(record.branch, "only-branch")
+            self.assertEqual(record.written_branches, ())
+
+    def test_omitted_branch_keeps_branch_and_history(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._observe_branch(tmp, "first", 0)
+            self._observe_branch(tmp, "second", 1)
+            self._observe_branch(tmp, None, 2)
+            record = prompt_workflow_sessions.load_session_index(tmp)["host-h"]
+            self.assertEqual(record.branch, "second")
+            self.assertEqual(record.written_branches, ("first",))
+
+    def test_empty_string_branch_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._observe_branch(tmp, "kept-branch", 0)
+            self._observe_branch(tmp, "", 1)
+            record = prompt_workflow_sessions.load_session_index(tmp)["host-h"]
+            self.assertEqual(record.branch, "kept-branch")
+            self.assertEqual(record.written_branches, ())
+
+    def test_empty_string_branch_on_first_observation_is_stored_as_none(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = prompt_workflow_sessions.record_session_observation(
+                tmp,
+                host_id="host-h",
+                branch="",
+                updated_at="2026-08-06T00:00:00+00:00",
+            )
+            record = prompt_workflow_sessions.load_session_index(tmp)["host-h"]
+            self.assertIsNone(record.branch)
+            data = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+            self.assertIsNone(data["branch"])
+
+    def test_branch_history_unions_with_explicit_written_branches(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt_workflow_sessions.record_session_observation(
+                tmp,
+                host_id="host-h",
+                branch="zeta-branch",
+                written_branches=["alpha-branch"],
+                updated_at="2026-08-06T00:00:00+00:00",
+            )
+            prompt_workflow_sessions.record_session_observation(
+                tmp,
+                host_id="host-h",
+                branch="omega-branch",
+                written_branches=["alpha-branch", "zeta-branch"],
+                updated_at="2026-08-06T01:00:00+00:00",
+            )
+            record = prompt_workflow_sessions.load_session_index(tmp)["host-h"]
+            self.assertEqual(record.branch, "omega-branch")
+            self.assertEqual(record.written_branches, ("alpha-branch", "zeta-branch"))
+
+    def test_repeated_branch_change_observation_is_byte_stable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._observe_branch(tmp, "first", 0)
+            self._observe_branch(tmp, "second", 1)
+            path = prompt_workflow_sessions.index_path(tmp)
+            before = path.read_bytes()
+            self._observe_branch(tmp, "second", 1)
+            self.assertEqual(path.read_bytes(), before)
 
     def test_omitted_title_keeps_previous_value(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1342,6 +1429,23 @@ class SyncExportTest(unittest.TestCase):
             self.assertTrue(
                 (archive_root / "exports" / "host-1" / "metadata.json").exists()
             )
+
+    def test_empty_string_branch_does_not_rewrite_the_row_every_sync(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = pathlib.Path(tmp) / "proj"
+            archive_root = pathlib.Path(tmp) / "archive"
+            zip_path = pathlib.Path(tmp) / "session-export-1.zip"
+            _write_export_zip(zip_path, {"sessionId": "local_host-1", "branch": ""})
+            for updated_at in (
+                "2026-08-06T00:00:00+00:00",
+                "2026-08-06T01:00:00+00:00",
+            ):
+                record = prompt_workflow_sessions.sync_export(
+                    project_root, archive_root, zip_path, updated_at=updated_at
+                )
+            assert record is not None
+            self.assertIsNone(record.branch)
+            self.assertEqual(record.updated_at, "2026-08-06T00:00:00+00:00")
 
     def test_no_host_id_persists_metadata_but_skips_index(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

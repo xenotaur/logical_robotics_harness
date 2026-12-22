@@ -10,5 +10,5 @@ stop_work_condition: "Any failing CI check, a reviewer finding marked blocking o
 chain_init_confirmation: skip_if_opted_in
 closeout_with_merge: true
 confirm_fixes_batch: auto_unless_unusual
-confirmed_commit: 76fbbe9ebd34fcd91fb704fe79e72f016fb17237
-confirmed_at: 2026-12-17T18:58:24Z
+confirmed_commit: 891786836de7fe6b2045bf4ee6501fb56c19f593
+confirmed_at: 2026-12-20T22:56:07Z

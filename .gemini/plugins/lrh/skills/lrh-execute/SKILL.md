@@ -489,8 +489,9 @@ without asking):
 Wait for explicit approval of both conditions, unless the skip path above
 applied. Do not proceed past this step without either the user confirming
 them or a validated skip. If the user's live reply diverges from the
-stored values, apply the profile-update offer at the end of the run rather
-than silently persisting the override.
+stored values, apply the profile-update offer (in a run that reaches
+`/lrh-land`, it is asked with that skill's Step 6 summary) rather than silently
+persisting the override.
 
 This is a single-ask change, not a no-ask change. The human approves more at
 this gate than the old chain gate carried: completion/stop conditions plus the

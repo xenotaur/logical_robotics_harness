@@ -28,6 +28,18 @@ Required provenance fields are:
 - `transcript_statistics` — `byte_count`, `character_count`, `line_count`, and
   optional `turn_count` / `message_count`.
 
+`kind` and `source_tool` must be a matching pair. The manifest is rejected
+otherwise:
+
+| `kind` | `source_tool` |
+| --- | --- |
+| `lrh_codex_conversation_export` | `codex` |
+| `lrh_antigravity_conversation_export` | `antigravity` |
+| `lrh_claude_conversation_export` | `claude_code` |
+
+The Antigravity and Claude exporters use the same manifest with their own
+`kind` and `source_tool`, as the table shows.
+
 `source_id` is optional and should be present when the exporting adapter has a
 stable Codex session or thread identifier.
 
@@ -300,7 +312,8 @@ lrh conversation inspect-export EXPORT.md --source INPUT.txt --format json
 
 Inspects a local Claude, Codex, or Antigravity Markdown export artifact with
 `ConversationExportManifest` frontmatter. The command validates manifest shape,
-reports privacy/authority/sensitivity metadata, recomputes transcript body
+reports privacy/authority/sensitivity metadata (a `kind` and `source_tool` that
+do not form a matching pair make the manifest invalid), recomputes transcript body
 statistics, and optionally verifies the recorded source SHA-256 against an
 explicit `--source` path.
 

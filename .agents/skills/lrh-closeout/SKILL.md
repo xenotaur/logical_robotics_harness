@@ -55,6 +55,12 @@ Load this before running any step:
    or title, then a user pick; `pending` on any resolver failure or missing
    host id; `claude-app:<host-uuid-stem>` format, `pending`/`none`
    sentinels). Read this before Step 2 and Step 5.
+2. **`references/closeout-private-worktree.md`** — where closeout commits are
+   made and how they reach the base branch: a private detached worktree from a
+   freshly fetched `origin/<base>`, the range and path check, the base-branch
+   protection read (rulesets and classic), the direct push by explicit SHA
+   versus the closeout-PR route, the failure table, and worktree removal. Read
+   this before Step 2 and Step 8; `/lrh-land` Step 7 uses the same file.
 
 ---
 
@@ -129,6 +135,21 @@ URL instead.
 
 Apply the decision matrix from `references/closeout-workflow.md` to all
 discovered artifacts. Assess in this order:
+
+**Where this step runs.** Item 1 below reads the PR from wherever you are.
+Once it reports `MERGED`, create the private worktree from a freshly fetched
+`origin/<base>` (`references/closeout-private-worktree.md` Steps A and B,
+including moving any untracked closeout records into it) and run the rest of
+Step 2, and Steps 3–8, from that worktree with `--project-root <worktree>`.
+Records and work item state are then read from the base branch, never from the
+PR branch checkout. For a WI or WS target with no PR, create the worktree before
+reading any artifact state. Creating it and moving untracked records in is
+staging, not a closeout edit: nothing is committed or pushed until Step 4's
+confirmation. If the human declines at Step 4, `mv` the records back to the
+session checkout and run `git worktree remove <path>` (no `--force`); no commit
+exists, so nothing is stranded. When `/lrh-land` Step 7 inlines this skill it has
+already created the worktree (its Step 6 ask covered that); use it rather than
+creating a second one.
 
 **1. PR state:**
 ```bash
@@ -286,8 +307,10 @@ PR may belong to stays unresolved on this path; note it as a pending offer.
      record lives only on another open PR's head, so this checkout cannot
      land it. First confirm the checkout contains this PR's merge, since a
      local copy of a record always hides the remote copy at the same path.
-     If `git merge-base --is-ancestor <merge-commit-sha> HEAD` fails, bring
-     the checkout up to date and re-run Step 2:
+     If `git merge-base --is-ancestor <merge-commit-sha> HEAD` fails (which
+     cannot happen in a private worktree created after the merge, except when the
+     merge has not yet reached `origin/<base>`), bring the private worktree up to
+     date and re-run Step 2:
      ```bash
      git fetch origin
      git checkout --detach origin/main   # on main itself: git pull --ff-only
@@ -577,6 +600,8 @@ plan and show it again.
 ### Step 5 — Execute confirmed actions
 
 Execute all confirmed actions. Abort on any error rather than partially completing.
+Run every command in this step, and every file edit, in the private worktree
+(`--project-root <worktree>`), not in the session checkout.
 
 **Execution records** (for each record marked `update to landed`):
 
@@ -851,22 +876,31 @@ write when there is an actual candidate or user-supplied fact to record.
 
 ### Step 8 — Report and commit
 
-Commit all closeout changes to `main`:
+Commit all closeout changes in the private worktree, then get them to the base
+branch by one of the two routes in `references/closeout-private-worktree.md`:
 
 ```bash
-git add -p   # or stage specific files
+git add <explicit paths>   # never `git add -A` or `git add .`
 git commit -m "chore(closeout): <summary of actions> (PR #N)"
 ```
 
-`git add -p` never stages untracked files. Stage a record created at Step 5
-(and any moved WI, WS, or proposal file) by explicit path.
+Stage a record created at Step 5 (and any moved WI, WS, or proposal file) by
+explicit path. Then run that reference's Steps D–H: record the commit SHA and
+check that `origin/<base>..<sha>` holds only closeout commits touching only
+closeout paths; read base-branch protection (rulesets **and** classic); push
+the SHA directly (`git push origin <sha>:refs/heads/<base>`, never `HEAD`) when
+the base does not require a pull request, or by the closeout-PR route when it
+does; stop and report when protection cannot be determined or the harness
+denies the push; and remove the worktree only after the push is confirmed.
+No local branch is created or deleted.
 
 Report to the user:
 
 - Each action taken (file edited, file moved, validation result)
 - The closeout-triggered archive sync result, including whether it was a real
   run or `--dry-run`
-- Commit SHA on `main`
+- Commit SHA, the route taken (direct push, or closeout PR with its URL), and
+  the worktree path if it was left in place
 - If any `session_transcript` is still `pending`: remind the user to update it
   with the durable pointer for that record's own backend before archiving the
   session. For Claude.app records, that pointer is `claude-app:<host-uuid-stem>`
@@ -977,7 +1011,10 @@ Before reporting completion, verify:
       was recorded
 - [ ] `mv` used for WI/WS/proposal moves (not `cp`)
 - [ ] `lrh validate` reports 0 errors before commit
-- [ ] Committed to `main` (not a feature branch)
+- [ ] Closeout committed in a private worktree (not the session checkout) and
+      pushed by explicit SHA, directly to the base branch or by a closeout PR
+      when the base requires one; the range and path check ran before the push
+      and the worktree was removed only after the push was confirmed
 - [ ] `session_transcript: pending` reminder included in report if applicable
 - [ ] `/lrh-work-remains` recommended, not invoked, just before the
       transcript archival offer when that skill is available
@@ -1002,7 +1039,10 @@ Before reporting completion, verify:
   `/lrh-design`, `/lrh-proposal`, and `/lrh-implement`.
 - Does not handle abandoned WIs (WI with no PR ever opened) — warns and
   leaves for human resolution.
-- Does not open a new branch or PR — closeout commits go directly to `main`.
+- Does not open a PR by default — closeout commits are pushed directly to the
+  base branch. A closeout PR is opened only when the base branch requires a
+  pull request (or the human chooses it after a stop), and no local branch is
+  ever created or deleted.
 - Does not see the whole session — only the artifact chain of the target it
   was given (a PR, work item or workstream), so a clean closeout report does
   not mean the session's other work is finished. `/lrh-work-remains` is the

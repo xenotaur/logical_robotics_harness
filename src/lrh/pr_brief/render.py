@@ -52,12 +52,17 @@ def inline(text: Any) -> str:
     return "".join(rendered)
 
 
+def _text_items(items: Any) -> list[str]:
+    """Return the non-blank items of a text list, skipping null entries."""
+    return [str(item) for item in items or [] if item is not None and str(item).strip()]
+
+
 def _paragraphs(value: Any) -> list[str]:
     if value is None or value == "":
         return []
     if isinstance(value, str):
         return [value]
-    return [str(item) for item in value if str(item).strip()]
+    return _text_items(value)
 
 
 def file_slug(path: str, used: set[str]) -> str:
@@ -91,6 +96,27 @@ def _check_dict_list(value: Any, name: str, errors: list[str]) -> None:
     for index, item in enumerate(value):
         if not isinstance(item, dict):
             errors.append(f"{name}[{index}] must be an object")
+
+
+def _drop_nulls(value: Any) -> Any:
+    """Return a copy of `value` without null object fields, at any depth."""
+    if isinstance(value, dict):
+        return {
+            key: _drop_nulls(item) for key, item in value.items() if item is not None
+        }
+    if isinstance(value, list):
+        return [_drop_nulls(item) for item in value]
+    return value
+
+
+def _normalize(data: Any) -> Any:
+    """Treat null fields as absent, so none is rendered as the text "None".
+
+    Top-level nulls are kept: a null section is a wrong type, not a missing key.
+    """
+    if not isinstance(data, dict):
+        return data
+    return {key: _drop_nulls(value) for key, value in data.items()}
 
 
 def _structure_errors(data: Any) -> list[str]:
@@ -194,6 +220,7 @@ def _structure_errors(data: Any) -> list[str]:
 
 def validate(data: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Return `(errors, warnings)` for briefing data."""
+    data = _normalize(data)
     warnings: list[str] = []
     errors = _structure_errors(data)
     if errors:
@@ -343,7 +370,13 @@ def _header(data: dict[str, Any]) -> str:
         by += f" ({inline(login)})"
     meta = [
         f"<span>By {by}</span>",
-        f"<span><code>{html.escape(str(pr.get('head', '')))}</code> → "
+        "<span>"
+        + (
+            f"<code>{html.escape(str(pr['head']))}</code>"
+            if pr.get("head")
+            else "head not reported"
+        )
+        + " → "
         + (
             f"<code>{html.escape(str(pr['base']))}</code>"
             if pr.get("base")
@@ -538,7 +571,7 @@ def _file_card(
         if gist
         else '<p class="gist missing">No summary written for this file.</p>'
     )
-    points = [str(point) for point in note.get("points") or [] if str(point).strip()]
+    points = _text_items(note.get("points"))
     points_html = (
         "<ul>" + "".join(f"<li>{inline(point)}</li>" for point in points) + "</ul>"
         if points
@@ -614,7 +647,7 @@ def _files(data: dict[str, Any], colors: dict[str, str], slugs: dict[str, str]) 
 def _tests(briefing: dict[str, Any]) -> str:
     tests = briefing.get("tests") or {}
     rows = tests.get("rows") or []
-    gaps = [str(gap) for gap in tests.get("gaps") or [] if str(gap).strip()]
+    gaps = _text_items(tests.get("gaps"))
     if not rows and not gaps:
         return ""
     table = ""
@@ -686,7 +719,9 @@ def _footer(data: dict[str, Any]) -> str:
     pr = data["pr"]
     head = html.escape(str(pr.get("head_sha") or "")[:7])
     base = html.escape(str(pr.get("base_sha") or "")[:7])
-    generated = html.escape(str(data.get("generated_at", ""))[:10])
+    generated = html.escape(str(data.get("generated_at") or "")[:10])
+    source = f"head commit <code>{head}</code>" if head else "the PR head"
+    when = f" on {generated}" if generated else ""
     base_name = html.escape(str(pr.get("base") or "")) or "the base branch"
     base_html = f" <code>{base}</code>" if base else ""
     if pr.get("base_sha_is_tip") is False:
@@ -696,10 +731,7 @@ def _footer(data: dict[str, Any]) -> str:
         )
     else:
         against = f"{base_name}{base_html}"
-    lines = [
-        f"<span>Generated from head commit <code>{head}</code> against "
-        f"{against} on {generated}.</span>"
-    ]
+    lines = [f"<span>Generated from {source} against {against}{when}.</span>"]
     note = data["briefing"].get("footer_note", "")
     if str(note).strip():
         lines.append(f"<span>{inline(note)}</span>")
@@ -763,6 +795,7 @@ def render(data: dict[str, Any], *, output_format: str = "artifact") -> str:
     errors, _ = validate(data)
     if errors:
         raise BriefingError("; ".join(errors))
+    data = _normalize(data)
     colors = _category_colors(data["categories"])
     used: set[str] = set()
     slugs = {item["path"]: file_slug(item["path"], used) for item in data["files"]}

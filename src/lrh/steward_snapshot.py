@@ -27,6 +27,10 @@ import yaml
 SNAPSHOT_SCHEMA = "lrh.steward.snapshot"
 SNAPSHOT_SCHEMA_VERSION = 1
 
+# Far above any real snapshot, and far below the depth where json or repr()
+# runs out of stack on any supported Python.
+MAX_JSON_DEPTH = 200
+
 LIFECYCLES = (
     "working",
     "waiting_on_user",
@@ -132,18 +136,48 @@ def load_snapshot(path: pathlib.Path) -> typing.Any:
     """Read and parse a snapshot JSON file.
 
     Raises:
-        LoadError: The file is unreadable or is not valid JSON.
+        LoadError: The file is unreadable, is not valid JSON, or is nested
+            more than ``MAX_JSON_DEPTH`` levels deep.
     """
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as err:
         raise LoadError(f"could not read {path}: {err}") from err
     try:
-        return json.loads(text, parse_constant=_reject_constant)
-    except (ValueError, RecursionError) as err:
+        data = json.loads(text, parse_constant=_reject_constant)
+    except ValueError as err:
         # JSONDecodeError is a ValueError; so are NaN/Infinity (rejected
-        # below) and integers too long to convert. Deep nesting recurses.
+        # below) and integers too long to convert.
         raise LoadError(f"{path} is not valid JSON: {err}") from err
+    except RecursionError as err:
+        raise LoadError(_too_deep_message(path)) from err
+    # Python 3.14 parses nesting that older versions raise RecursionError on,
+    # and a later repr() of such a value would then crash.
+    if _nested_deeper_than(data, MAX_JSON_DEPTH):
+        raise LoadError(_too_deep_message(path))
+    return data
+
+
+def _too_deep_message(path: pathlib.Path) -> str:
+    return f"{path} is nested more than {MAX_JSON_DEPTH} levels deep"
+
+
+def _nested_deeper_than(value: object, limit: int) -> bool:
+    """Return whether JSON containers nest past ``limit``, without recursing."""
+
+    level = [value] if isinstance(value, (dict, list)) else []
+    for _ in range(limit):
+        if not level:
+            return False
+        level = [
+            child
+            for container in level
+            for child in (
+                container.values() if isinstance(container, dict) else container
+            )
+            if isinstance(child, (dict, list))
+        ]
+    return bool(level)
 
 
 def _reject_constant(name: str) -> typing.NoReturn:

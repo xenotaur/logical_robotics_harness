@@ -22,6 +22,7 @@ related_design:
 depends_on:
   - WI-CHAIN-DEFAULTS-ACTIVATION-STAGE3-5
   - WI-CHAIN-DEFAULTS-RECORD-FINGERPRINTS
+  - WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER
 blocked_by: []
 expected_actions:
   - edit_file

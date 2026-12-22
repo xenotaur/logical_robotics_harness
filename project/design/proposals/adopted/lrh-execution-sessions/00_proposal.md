@@ -2,13 +2,15 @@
 id: PROP-LRH-EXECUTION-SESSIONS
 type: design_proposal
 title: LRH Execution Sessions — Three-Phase Model and Claude.app Session Traceability
-status: proposed
+status: adopted
 created_on: 2026-06-23
-updated_on: 2026-07-29
-implementation_status: partial
+updated_on: 2026-12-22
+implementation_status: implemented
 implemented_by:
   - WI-EXEC-SESSIONS-DOCS
   - WI-EXEC-SESSIONS-SCHEMA
+  - WI-SESSION-ARCHIVE-SYNC-RECONCILER
+  - WI-SKILLS-LRH-IMPLEMENT
 supersedes: []
 superseded_by: null
 related_design:
@@ -322,7 +324,7 @@ lrh search executions "session_transcript" --project-root .
 No new CLI command is required for Stage 1. A future `lrh sessions
 discover` command (Stage 3) could scan
 `~/.claude/projects/<project-slug>/` to list all sessions associated
-with the current project — but that is deferred.
+with the current project. That command has since shipped; see Stage 3.
 
 ### 3. LRH control plane integration
 
@@ -429,7 +431,7 @@ stages, each backed by a separate work item.
 
 ### Stage 0 — This proposal (done)
 
-- `project/design/proposals/proposed/lrh-execution-sessions/` with
+- `project/design/proposals/adopted/lrh-execution-sessions/` with
   this umbrella document and README.
 - Index entry in `project/design/proposals/README.md`.
 
@@ -454,7 +456,7 @@ the optional fields; the skill-internal
 `.claude/skills/lrh-implement/references/execution-session-reference.md`
 remains a secondary, skill-specific reference.
 
-### Stage 2 — Schema validation (`WI-EXEC-SESSIONS-SCHEMA`) — done for the work item's scope; one original bullet deferred
+### Stage 2 — Schema validation (`WI-EXEC-SESSIONS-SCHEMA`) — done; snapshot reporting deferred
 
 - Update `lrh validate` to recognize and validate the optional new
   fields: `agent` value set, `session_transcript` path or short-form,
@@ -462,11 +464,10 @@ remains a secondary, skill-specific reference.
 - Add tests for valid and invalid values. **Done, PR #421.**
 - Add `lrh snapshot project` reporting: counts by `agent` value if
   the field is present; flag records with `session_transcript` that
-  reference missing local files (advisory, not error). **Not built.**
-  `WI-EXEC-SESSIONS-SCHEMA` explicitly moved this to its own Non-Goals
-  when it was implemented, so the work item itself has no remaining
-  criteria — but this original Stage 2 bullet is still undelivered.
-  It remains open if a concrete consumer emerges.
+  reference missing local files (advisory, not error). **Deferred.**
+  `WI-EXEC-SESSIONS-SCHEMA` moved this to its own Non-Goals. At
+  adoption (2026-12-22) it was left out of the required scope; file a
+  work item if a concrete consumer emerges.
 
 Landed in PR #421 (2026-07-25): `lrh validate` now warns (never
 errors) on malformed or absolute-path `session_transcript` values —
@@ -476,7 +477,7 @@ sentinels, and the multi-backend sequence form — and on absolute-path
 (no enum warning), matching its definition above
 (`claude_app | codex_cloud | manual | <other>`).
 
-### Stage 3 — Session discovery (`WI-EXEC-SESSIONS-DISCOVERY`, PR #435) — scope expanded under `PROP-LRH-SESSION-ARCHIVE-SYNC`
+### Stage 3 — Session discovery (`WI-SESSION-ARCHIVE-SYNC-RECONCILER`) — done
 
 - `lrh sessions discover [--project-root .]` — scan
   `~/.claude/projects/<project-slug>/` for JSONL files and list
@@ -488,18 +489,11 @@ sentinels, and the multi-backend sequence form — and on absolute-path
 This stage requires local filesystem access to `~/.claude/projects/`
 and is a new CLI command surface.
 
-**Update (2026-07-29): scope expanded under
-`PROP-LRH-SESSION-ARCHIVE-SYNC`.** `WI-EXEC-SESSIONS-DISCOVERY` is now
-filed as open PR #435 (`discover`/`link`). Session discovery has since
-been folded into a larger design —
-`project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
-— which adds a durable local transcript archive, an `lrh sessions sync`
-reconciler (raw-JSONL mirror plus `/export` `metadata.json` harvest for
-the host↔child identity map), a non-authoritative `project/sessions/`
-index, and both-identifier capture at record creation and closeout. That
-proposal treats `discover`/`link` as one leaf of a four-stage plan; PR
-#435 is to be reconciled against the adopted design once that proposal
-lands. This bullet is retained for history.
+Delivered by PR #509 as part of the larger design in
+`project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`,
+which also added the durable transcript archive and `lrh sessions sync`.
+The earlier `WI-EXEC-SESSIONS-DISCOVERY` filing (PR #435) was closed
+unmerged and is not needed.
 
 ### Stage 4 — Skill — done (subsumed by /lrh-implement)
 
@@ -600,19 +594,21 @@ This proposal can be considered effectively implemented when:
   sufficient to guide a new Claude.app execution session without
   additional tooling.
 
+All four were treated as met at adoption (2026-12-22). The fourth is the
+maintainer's judgment rather than an automated check.
+
 ## Work items
 
-Status as of 2026-07-29:
+Status as of 2026-12-22:
 
 - `WI-EXEC-SESSIONS-DOCS` — update `project/executions/README.md`
   and `PROMPTS.md` to document the three-phase model and optional
   new fields — **resolved** (README: PR #411; PROMPTS.md: PR #432)
 - `WI-EXEC-SESSIONS-SCHEMA` — update `lrh validate` for the new
   optional fields; add tests — **resolved** (PR #421)
-- `WI-EXEC-SESSIONS-DISCOVERY` — implement `lrh sessions discover` and
-  `lrh sessions link` commands — filed as open PR #435; **scope expanded
-  under `PROP-LRH-SESSION-ARCHIVE-SYNC`** (see Stage 3 update above),
-  which folds discovery into a durable-archive-and-sync design
+- `WI-EXEC-SESSIONS-DISCOVERY` — **not filed** (PR #435 closed
+  unmerged); `lrh sessions discover` and `lrh sessions link` shipped
+  under `WI-SESSION-ARCHIVE-SYNC-RECONCILER` (PR #509)
 - `WI-EXEC-SESSIONS-SKILL` — **superseded** by `/lrh-implement`
   (WS-SKILLS); no separate skill needed
 

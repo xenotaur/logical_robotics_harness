@@ -11,7 +11,7 @@ implemented_by: []
 supersedes: []
 superseded_by: null
 related_design:
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
   - PROMPTS.md
   - project/executions/README.md
 ---

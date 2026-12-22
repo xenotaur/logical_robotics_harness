@@ -52,6 +52,7 @@ from lrh.conversations import (
     codex_file_export,
     codex_session,
     export_inspector,
+    jules_archive,
     pdf_import,
 )
 from lrh.dependency_maps import snapshot as dependency_map_snapshot
@@ -220,6 +221,11 @@ def main() -> None:
         "import-codex-exports",
         add_help=False,
         help="Import existing LRH Codex export directories into the archive.",
+    )
+    conversation_subparsers.add_parser(
+        "import-jules-exports",
+        add_help=False,
+        help="Import Jules session-export zips into the archive.",
     )
     conversation_subparsers.add_parser(
         "inspect-export",
@@ -1799,6 +1805,13 @@ def main() -> None:
                     prog="lrh conversation import-codex-exports",
                 )
             )
+        if args.conversation_command == "import-jules-exports":
+            raise SystemExit(
+                jules_archive.run_import_jules_exports_cli(
+                    argv=passthrough_args,
+                    prog="lrh conversation import-jules-exports",
+                )
+            )
         if args.conversation_command == "export-antigravity-session":
             raise SystemExit(
                 antigravity_export.run_convert_antigravity_session_cli(
@@ -1838,6 +1851,7 @@ def main() -> None:
             "lrh conversation export-codex-thread, "
             "lrh conversation current-codex-thread-id, "
             "lrh conversation import-codex-exports, "
+            "lrh conversation import-jules-exports, "
             "lrh conversation inspect-export, or lrh conversation convert-pdf)"
         )
 

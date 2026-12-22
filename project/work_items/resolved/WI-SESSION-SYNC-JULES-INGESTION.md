@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Added lrh conversation import-jules-exports (jules_archive.py) with documented zip format, sha256 dedup and attempt.json; Family 2 contract deferred to WI-CONVERSATIONS-FAMILY2-ARCHIVE-INGESTION-CONTRACT. Merged in PR #991.'
 blocked_reason: null
 blocked: false
 id: WI-SESSION-SYNC-JULES-INGESTION
 title: Add Jules session-export ingestion to the lrh sessions archive
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

@@ -4,8 +4,8 @@ prompt_id: PROMPT(WI-SKILLS-CREATE-SKILL:CREATE_SKILL_INFRASTRUCTURE)[2026-06-22
 work_item: WI-SKILLS-CREATE-SKILL
 status: landed
 rerun_of:
-pr:
-commit:
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/314
+commit: 'd1ec65b'
 created_at: 2026-06-22T19:00:00+00:00
 ---
 

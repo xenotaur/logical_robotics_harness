@@ -101,7 +101,8 @@ Prior-art check:
 ## Validation
 
 - `lrh validate`
-- `git diff --stat` shows `STYLE.md` as the only changed source file
+- `git diff --stat` shows `STYLE.md` as the only changed file apart from the
+  implementation's execution record
 
 ## Dependencies / Order
 

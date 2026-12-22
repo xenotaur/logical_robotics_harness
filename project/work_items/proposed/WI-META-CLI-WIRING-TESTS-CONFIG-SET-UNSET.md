@@ -28,8 +28,8 @@ forbidden_actions:
 acceptance:
   - "A TestMetaConfigCli class in tests/meta_tests/config_test.py runs python -m lrh.cli.main meta config for each of list, get, set and unset and asserts the exit code and the printed value"
   - "One test covers the lrh meta config error path: an invalid key or value exits 1 and prints a line starting with error:"
-  - "TestMetaSetUnsetCli gains a test that a successful lrh meta set updates the project record, and a test that lrh meta unset --local-repo-path clears it"
-  - "The new tests use the directory's existing _run_lrh subprocess pattern and a temporary workspace"
+  - "TestMetaSetUnsetCli gains a test that a successful lrh meta set updates the project record, and a test that lrh meta unset --local-repo-path removes a checkout binding that the test first created"
+  - "The new tests use the _run_lrh subprocess helper already in set_unset_test.py and a temporary workspace passed as cwd"
   - "scripts/test, scripts/lint, scripts/format --check and lrh validate pass; the test count rises and no existing test is removed"
 required_evidence:
   - unit_tests
@@ -80,21 +80,30 @@ Prior-art check:
 ## Required Changes
 
 1. In `tests/meta_tests/config_test.py`, add a `TestMetaConfigCli` class with
-   a `_run_lrh` helper matching the one in the other files in this directory
+   a `_run_lrh` helper matching the one in `set_unset_test.py`
    (`subprocess.run([sys.executable, "-m", "lrh.cli.main", *args])` with a
-   temporary workspace as `cwd` and an isolated environment).
-2. In that class, cover each `lrh meta config` subcommand:
-   - `list` prints `key=value` lines and exits 0
+   temporary workspace as `cwd` and `src` prepended to `PYTHONPATH`). Build
+   the workspace with `workspace.init_workspace(root, ...)` so it resolves
+   under the temporary root.
+2. In that class, cover each `lrh meta config` subcommand. The one supported
+   key is `trusted-persistent-local-state`; `get`, `set` and `unset` take that
+   hyphenated form, while `list` prints the underscore form:
+   - `list` prints `trusted_persistent_local_state=false` and exits 0
    - `get` prints `false` by default and exits 0
    - `set` prints the new value, exits 0, and a following `get` reflects it
    - `unset` prints `false`, exits 0, and a following `get` reflects it
 3. Add one error-path test: an invalid key or an invalid boolean value exits 1
-   and prints a line starting with `error:`.
+   and prints a line starting with `error:` on stdout (not stderr).
 4. In `tests/meta_tests/set_unset_test.py`, add to `TestMetaSetUnsetCli`:
    - a test that `lrh meta set <project> --display-name <name>` exits 0 and
      the stored project record carries the new value
-   - a test that `lrh meta unset <project> --local-repo-path` exits 0 and the
-     stored value is cleared
+   - a test that first runs `lrh meta set <project> --local-repo-path <repo>`,
+     then `lrh meta unset <project> --local-repo-path`, and asserts exit 0 and
+     the line `Updated checkout binding in ...`. Without the prior `set`,
+     `unset` prints `No checkout binding found to unset.` and still exits 0,
+     so the test would pass without exercising anything. `unset` removes the
+     checkout binding in the workspace's local state; it does not change the
+     project record.
 
 ## Non-Goals
 
@@ -115,9 +124,9 @@ Prior-art check:
   exits 1 and prints a line starting with `error:`.
 - `TestMetaSetUnsetCli` gains a test that a successful `lrh meta set` updates
   the project record, and a test that `lrh meta unset --local-repo-path`
-  clears it.
-- The new tests use the directory's existing `_run_lrh` subprocess pattern and
-  a temporary workspace.
+  removes a checkout binding that the test first created.
+- The new tests use the `_run_lrh` subprocess helper already in
+  `set_unset_test.py` and a temporary workspace passed as `cwd`.
 - `scripts/test`, `scripts/lint`, `scripts/format --check` and `lrh validate`
   pass; the test count rises and no existing test is removed.
 
@@ -138,6 +147,9 @@ None. Independent of `WI-STYLE-META-TESTS-GROUPING-NOTE` and of
 - Subprocess tests are slower than in-process ones. Keep the count small: one
   test per subcommand plus one error path.
 - The tests must not read or write the developer's real workspace or config.
-  Follow the environment isolation the existing `_run_lrh` helpers use.
+  The `_run_lrh` helper in `set_unset_test.py` copies the caller's
+  environment; `where_test.py` shows the stricter pattern, which overrides
+  `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME`. Use the stricter
+  one if a test would otherwise touch a path outside the temporary root.
 - A new test may fail because the command is actually broken. That is a
   finding to report, not a reason to weaken the assertion.

@@ -32,7 +32,7 @@ recall them. This violates Nielsen's heuristic #6, recognition over recall.
 skills drift. `_shared/prior-art-check.md` already requires re-stating a
 demand-match offer in the final report, but not every consuming skill does.
 
-The skill corpus has 37 skills, each in five mirrors (`src/lrh/skills`,
+The skill corpus has 34 skills, each in five mirrors (`src/lrh/skills`,
 `.claude/skills`, `.agents/skills`, `.gemini/plugins/lrh/skills`,
 `plugins/lrh/skills`). `_shared/` is excluded from install, so any wording
 must be copied inline into each skill.
@@ -48,9 +48,10 @@ must be copied inline into each skill.
 - Recommendation: Proceed — extend the closeout pattern; do not rebuild it
 
 ### Demand search
-- Work items: Found: WI-CLOSEOUT-EXPORT-SCOPE — "Decouple /lrh-closeout Step 8
-  /export offer wording from Pending offers completion" (adjacent; edits the
-  same Step 8 offer — coordinate wording, not satisfied by this proposal)
+- Work items: Found: WI-CLOSEOUT-EXPORT-SCOPE (resolved, PR #940) — "Tie the
+  /lrh-closeout Step 8 export offer to its Pending offers" (adjacent; already
+  landed, so it does not need sequencing, and it does not satisfy this
+  proposal)
 - Proposals: None found
 - Backlog: No matching entries
 - Recommendation: No action
@@ -66,7 +67,8 @@ report itself is already in the final message.
 
 ### Decision 2: Canonical wording
 
-Chosen: a "Pending offers" paragraph copied from `/lrh-closeout` Step 8:
+Chosen: a "Pending offers" paragraph adapted from `/lrh-closeout` Step 8 (structure and omit-when-empty
+line kept; the closeout-specific bullets replaced with placeholders):
 
 ```
 **Pending offers:** re-state any action that was offered during the skill run
@@ -78,8 +80,8 @@ one-line reason:
 If no offers were skipped, omit this section.
 ```
 
-The section is omitted when empty. The paragraph is copied, not paraphrased;
-only the example bullets are skill-specific. Outcome statements (for example
+The section is omitted when empty. The paragraph structure is copied verbatim, not
+paraphrased; only the example bullets are skill-specific. Outcome statements (for example
 which memory was written) stay skill-specific.
 
 ### Decision 3: Where the rule lives
@@ -104,7 +106,8 @@ re-verify its skill before editing.
 - Prior-art demand-match skills, to verify: `/lrh-work-item`,
   `/lrh-proposal`, `/lrh-workstream`, `/lrh-design`, `/lrh-implement`.
 - Out of scope (offers are made in the final step): `/lrh-doc-audit`,
-  `/lrh-work-audit`, and the Step 11 follow-on offers.
+  `/lrh-work-audit`, and the Step 11 follow-on offers in `/lrh-work-item`, `/lrh-proposal` and
+  `/lrh-workstream`.
 - Not affected: the doc-organize, doc-work, session-id and export skills.
 
 ## Non-Goals
@@ -129,8 +132,6 @@ Large scope: governing workstream `WS-SKILLS-PENDING-OFFERS`.
 
 - Should `/lrh-land` and `/lrh-execute` share one work item?
 - Should a validator check enforce the paragraph?
-- `WI-CLOSEOUT-EXPORT-SCOPE` edits the same Step 8 offer; sequence it with the
-  `/lrh-closeout` wording.
 
 ## Cross-References
 

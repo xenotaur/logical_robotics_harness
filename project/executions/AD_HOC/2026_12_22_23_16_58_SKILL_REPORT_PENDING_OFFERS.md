@@ -18,7 +18,7 @@ Created design proposal PROP-SKILL-REPORT-PENDING-OFFERS: skills that make optio
 
 # Result
 
-Wrote project/design/proposals/proposed/skill-report-pending-offers/00_proposal.md on branch xenotaur/feat/skill-report-pending-offers and opened PR #1021. The first design survey used a stale 11-skill view; it was redone against the 37-skill canonical corpus and the user chose the corrected scope (pre-report offers only) before the confirm gate.
+Wrote project/design/proposals/proposed/skill-report-pending-offers/00_proposal.md on branch xenotaur/feat/skill-report-pending-offers and opened PR #1021. The first design survey used a stale 11-skill view; it was redone against the 34-skill canonical corpus and the user chose the corrected scope (pre-report offers only) before the confirm gate.
 
 # Validation
 

@@ -2,14 +2,14 @@
 execution_id: 2026_12_21_08_10_37_JULES_INGESTION_CONFIRM
 prompt_id: PROMPT(AD_HOC:JULES_INGESTION_CONFIRM)[2026-12-21T08:10:31+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_21_07_59_54_JULES_INGESTION
-pr:
-commit:
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/991
+commit: d8532383f6e62fafb2005a2b5abc67473f9ba0e0
 created_at: 2026-12-21T08:10:37+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/991
-session_transcript: pending
+session_transcript: claude-app:63b3ab53-374f-474a-a473-7f15a82d792c
 ---
 
 # Summary

@@ -2,14 +2,14 @@
 execution_id: 2026_12_22_21_11_45_BACKLOG_SYMLINK_LINT_AND_SEARCH_KEYS_REVIEW
 prompt_id: PROMPT(AD_HOC:BACKLOG_SYMLINK_LINT_AND_SEARCH_KEYS_REVIEW)[2026-12-22T21:09:50+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_20_55_32_BACKLOG_SYMLINK_LINT_AND_SEARCH_KEYS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1002
-commit:
+commit: b250abc96a862847f760539f6f79918a44f4218c
 created_at: 2026-12-22T21:11:45+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1002
-session_transcript: pending
+session_transcript: claude-app:dbbdc478-f222-49ba-a42a-0b03587fdd69
 ---
 
 # Summary

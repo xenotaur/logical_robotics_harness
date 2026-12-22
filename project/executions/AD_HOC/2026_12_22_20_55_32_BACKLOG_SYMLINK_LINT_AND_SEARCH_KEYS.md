@@ -2,14 +2,14 @@
 execution_id: 2026_12_22_20_55_32_BACKLOG_SYMLINK_LINT_AND_SEARCH_KEYS
 prompt_id: PROMPT(AD_HOC:BACKLOG_SYMLINK_LINT_AND_SEARCH_KEYS)[2026-12-22T20:50:43+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1002
-commit:
+commit: b250abc96a862847f760539f6f79918a44f4218c
 created_at: 2026-12-22T20:55:32+00:00
 agent: claude_app
 instruction_source: 'Ad-hoc user request: fix the three issues recorded in the PR #973 closeout note'
-session_transcript: pending
+session_transcript: claude-app:dbbdc478-f222-49ba-a42a-0b03587fdd69
 ---
 
 # Summary

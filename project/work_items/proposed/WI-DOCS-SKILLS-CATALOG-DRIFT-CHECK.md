@@ -27,10 +27,11 @@ forbidden_actions:
   - delete_branch
 acceptance:
   - a test asserts the catalog's skill-name set equals the directories under src/lrh/skills/ minus underscore-prefixed ones
-  - the name-set check encodes the deprecated-stub policy and does not flag CLAUDE.md's deliberately narrower index
+  - the name-set check asserts the three deprecated stubs are present as rows rather than tolerating their absence
   - a qualifier-preservation check flags a catalog row whose condensation drops a scope-limiting qualifier its SKILL.md frontmatter carries
   - the qualifier check runs in both directions, flagging an added normative modal as well as a dropped qualifier
   - both checks fail on a seeded drift fixture and pass on the catalog as landed
+  - every suppression in the exception list is explicit and individually justified
 required_evidence:
   - code_diff
   - ci_run_log
@@ -45,19 +46,25 @@ artifacts_expected:
 skill against `src/lrh/skills/*/SKILL.md` frontmatter. The corpus changes
 often and the page has no forcing function.
 
-`project/audits/docs/docs-audit-2026-12-13.md` anticipated this in two risks,
-and PR #961 proved both right. R1 predicted the drift and recommended a CI
-check before considering a generator. R2 predicted the specific failure mode:
+`project/audits/docs/docs-audit-2026-12-13.md` anticipated this in two risks.
+R1 predicted the catalog would drift and recommended a CI check before
+considering a generator. R2 predicted the specific failure mode:
 "Condensing `description:` risks dropping normative content ... where a
 description carries a safety property, keep the property and cut the narrative
 instead."
 
-Three cold-context review rounds on PR #961 each found a *new* class of
-condensation defect rather than residue of the previous one:
+PR #961 vindicated R2 exactly. R1 held in the broader sense that the page
+carried drift from the day it landed, but not in its specifics: the
+skill-name set R1 proposed checking never diverged (see Scope).
 
-- a permission-absent condition restated as a prohibition
-  (`/lrh-session-id-codex`, then the same transformation again on
-  `/lrh-session-id` after the first was called a one-off);
+Three cold-context review rounds on PR #961 found four classes of condensation
+defect. Round 3's class was genuinely new, but round 2 was not wholly
+independent of round 1 — it found round 1's transformation repeated on a
+sibling row after that one had been called a single-row slip:
+
+- a condition of absent request, then of stated preference, each restated as a
+  prohibition (`/lrh-session-id-codex`, then the same transformation on
+  `/lrh-session-id`);
 - a user-intent trigger rendered as a normative situation, with the guard
   clause's operative half dropped (`/lrh-review-response`);
 - `human-initiated` absent from the entire page while four skills' frontmatter
@@ -78,16 +85,16 @@ case a human will otherwise miss, but it is not the check this work item
 exists for.
 
 A one-directional check is also insufficient, and this is not hypothetical: a
-sweep during PR #961 searched only for normative language the page *added*,
-returned clean, and was reported as evidence the column was sound. The class
+round-2 sweep during PR #961 searched only for normative language the page
+*added*, returned clean, and was reported as evidence the column was sound. The class
 found in the next round was a *dropped* qualifier, which that sweep was
 structurally incapable of detecting.
 
 ## Out of Scope
 
 - A generator that renders the page from frontmatter. R1 is explicit that the
-  generator question must not block the cheaper check; revisit only after this
-  check has run for a while.
+  generator question must not block *the catalog*; the cheaper check is its
+  recommended first step. Revisit only after that check has run for a while.
 - Any change to `CLAUDE.md`. Its index is deliberately narrower and is not
   drifting, per audit note N2.
 - Later docs-audit phases (navigation index repairs onward).
@@ -98,15 +105,21 @@ structurally incapable of detecting.
 
 1. A roster test asserting the catalog's skill-name set equals the directory
    set under `src/lrh/skills/`, excluding underscore-prefixed directories
-   (`installer.py`'s own exclusion rule is the reference), and tolerating the
-   three deprecated stubs exactly as the page documents them.
+   (`installer.py`'s own rule excludes both `_`- and `.`-prefixed names; it is
+   the reference, and the check should read it rather than restate half of it).
+   The three deprecated stubs are real directories *and* real rows on the page,
+   so the check asserts their presence like any other row. It must not be
+   written to tolerate their absence, which would blind it to a genuine row
+   removal. Audit note N2's false positive concerns `CLAUDE.md`'s narrower
+   index, not this page, and does not apply to a check scoped to `skills.md`.
 2. A qualifier-preservation check: for each row, parse the matching
    `SKILL.md`'s frontmatter and assert that scope-limiting qualifiers drawn
    from a curated vocabulary survive into that row's Purpose or When-to-use
    cell. Seed the vocabulary from the terms that actually failed:
-   `human-initiated`, `by default`, `only`, `proactively`, `report-only`,
-   `read-only`, plus the normative modal set (`should`, `must`, `never`,
-   `cannot`).
+   `human-initiated`, `by default`, `only`, plus the normative modal set
+   (`should`, `must`, `never`, `cannot`). Do **not** seed it with
+   `proactively`, `report-only`, or `read-only`: item 4 names those as the
+   known legitimate-paraphrase sites, and no PR #961 defect involved them.
 3. Run the qualifier check in both directions — a modal present in the cell but
    absent from frontmatter, and a qualifier present in frontmatter but absent
    from the cell.
@@ -135,19 +148,21 @@ structurally incapable of detecting.
 ## Acceptance Criteria
 
 - The catalog's skill-name set is asserted equal to the real directory set,
-  with the deprecated-stub policy encoded so the N2 false positive is not
-  reproduced.
+  with the three deprecated stubs asserted present rather than tolerated as
+  absent.
 - A dropped scope-limiting qualifier fails the build.
 - An added normative modal with no frontmatter counterpart fails the build.
-- Both checks are covered by `scripts/test` and pass on the landed catalog.
+- Both checks are covered by `scripts/test`, pass on the landed catalog, and
+  fail on a seeded drift fixture.
 - Every suppression is explicit and individually justified.
 
 ## Open Questions
 
 - How wide should the curated qualifier vocabulary be before false positives
-  outweigh the catch rate? PR #961's bidirectional sweep flagged 15 cells of
-  which 0 were defects, so the vocabulary needs tightening or the exception
-  mechanism needs to be ergonomic.
+  outweigh the catch rate? PR #961's round-3 bidirectional re-sweep flagged 15
+  cells in the dropped-qualifier direction, of which 0 were defects (the
+  added-modal direction returned clean) — so the vocabulary needs tightening or
+  the exception mechanism needs to be ergonomic.
 - Should the check cover `docs/reference/export-and-session-id-skills.md`,
   which condenses the same frontmatter for 11 of the same skills and has the
   same drift exposure?

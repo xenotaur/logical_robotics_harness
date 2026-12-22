@@ -25,7 +25,7 @@ provider integration, or run execution behavior.
    (adopted)
    — three-family taxonomy for conversation-export/transcript metadata
    shapes across Codex, Antigravity, Claude, ChatGPT-PDF, Codex's
-   archive-mirror pipeline, and planned Jules ingestion; records the
+   archive-mirror pipeline, and Jules ingestion; records the
    rationale for `ConversationExportManifest`'s per-tool `kind` literals.
 
 ## Reading order

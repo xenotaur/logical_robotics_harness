@@ -2,10 +2,10 @@
 execution_id: 2026_12_19_21_58_54_WI_CI_NEWER_PYTHON_TESTS
 prompt_id: PROMPT(AD_HOC:WI_CI_NEWER_PYTHON_TESTS)[2026-12-18T22:00:35+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/979
-commit:
+commit: 35992c6f95056885db6f94245722192e55ddf004
 created_at: 2026-12-19T21:58:54+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CI-NEWER-PYTHON-TESTS.md

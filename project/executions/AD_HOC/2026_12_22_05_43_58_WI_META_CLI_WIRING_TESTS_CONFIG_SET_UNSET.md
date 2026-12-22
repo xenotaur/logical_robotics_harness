@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_05_43_58_WI_META_CLI_WIRING_TESTS_CONFIG_SET_UNSET
 prompt_id: PROMPT(AD_HOC:WI_META_CLI_WIRING_TESTS_CONFIG_SET_UNSET)[2026-12-22T05:42:05+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/992
-commit:
+commit: 585c03e24ea4f25f890327c57ca49e5751842fdf
 created_at: 2026-12-22T05:43:58+00:00
 agent: claude_app
 instruction_source: project/design/audits/meta-tests-layout-audit.md

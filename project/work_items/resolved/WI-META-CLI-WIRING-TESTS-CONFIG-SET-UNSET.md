@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Added CLI wiring tests for lrh meta config, lrh meta unset and a successful lrh meta set in PR #1007 (commit f8a3e662)'
 blocked_reason: null
 blocked: false
 id: WI-META-CLI-WIRING-TESTS-CONFIG-SET-UNSET
 title: Add CLI wiring tests for lrh meta config, lrh meta unset and a successful lrh meta set
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

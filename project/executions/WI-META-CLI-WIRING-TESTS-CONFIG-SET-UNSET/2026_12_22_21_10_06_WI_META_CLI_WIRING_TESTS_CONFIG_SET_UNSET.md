@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_21_10_06_WI_META_CLI_WIRING_TESTS_CONFIG_SET_UNSET
 prompt_id: PROMPT(WI-META-CLI-WIRING-TESTS-CONFIG-SET-UNSET:WI_META_CLI_WIRING_TESTS_CONFIG_SET_UNSET)[2026-12-22T20:49:05+00:00]
 work_item: WI-META-CLI-WIRING-TESTS-CONFIG-SET-UNSET
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1007
-commit:
+commit: f8a3e662179dde123e1ce25d30c9d29435ea9cb6
 created_at: 2026-12-22T21:10:06+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-META-CLI-WIRING-TESTS-CONFIG-SET-UNSET.md

@@ -1,4 +1,7 @@
+import os
 import pathlib
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -109,6 +112,122 @@ class TestMetaConfig(unittest.TestCase):
             )
             trusted_policy = workspace.storage_policy_for_workspace(ws)
             self.assertTrue(trusted_policy.trusted_persistent_local_state)
+
+
+class TestMetaConfigCli(unittest.TestCase):
+    _KEY = "trusted-persistent-local-state"
+
+    def _run_lrh(
+        self, args: list[str], cwd: pathlib.Path
+    ) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        src_path = pathlib.Path("src").resolve()
+        existing = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = (
+            str(src_path) if not existing else f"{src_path}{os.pathsep}{existing}"
+        )
+        # Keep workspace resolution inside the temporary root.
+        for name in ("LRH_CONFIG", "LRH_WORKSPACE", "LRH_PROFILE"):
+            env.pop(name, None)
+        env["XDG_CONFIG_HOME"] = str(cwd / "xdg-config")
+        env["XDG_STATE_HOME"] = str(cwd / "xdg-state")
+        env["XDG_CACHE_HOME"] = str(cwd / "xdg-cache")
+        return subprocess.run(
+            [sys.executable, "-m", "lrh.cli.main", *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            cwd=cwd,
+            env=env,
+        )
+
+    def _init_workspace(self, root: pathlib.Path) -> None:
+        workspace.init_workspace(
+            root,
+            spec=workspace.MetaWorkspaceSpec(workspace_name="Demo"),
+        )
+
+    def test_config_list_prints_default_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            self._init_workspace(root)
+
+            result = self._run_lrh(["meta", "config", "list"], root)
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(
+                result.stdout.splitlines(),
+                ["trusted_persistent_local_state=false"],
+            )
+
+    def test_config_get_prints_default_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            self._init_workspace(root)
+
+            result = self._run_lrh(["meta", "config", "get", self._KEY], root)
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.strip(), "false")
+
+    def test_config_set_prints_and_persists_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            self._init_workspace(root)
+
+            set_result = self._run_lrh(
+                ["meta", "config", "set", self._KEY, "true"], root
+            )
+            get_result = self._run_lrh(["meta", "config", "get", self._KEY], root)
+
+            self.assertEqual(
+                set_result.returncode, 0, set_result.stdout + set_result.stderr
+            )
+            self.assertEqual(set_result.stdout.strip(), "true")
+            self.assertEqual(get_result.returncode, 0)
+            self.assertEqual(get_result.stdout.strip(), "true")
+            ws = workspace.resolve_meta_workspace(cwd=root)
+            self.assertTrue(workspace.get_meta_config_value(ws, self._KEY))
+
+    def test_config_unset_prints_false_and_restores_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            self._init_workspace(root)
+            ws = workspace.resolve_meta_workspace(cwd=root)
+            workspace.set_meta_config_value(ws, self._KEY, "true")
+
+            unset_result = self._run_lrh(["meta", "config", "unset", self._KEY], root)
+            get_result = self._run_lrh(["meta", "config", "get", self._KEY], root)
+
+            self.assertEqual(
+                unset_result.returncode, 0, unset_result.stdout + unset_result.stderr
+            )
+            self.assertEqual(unset_result.stdout.strip(), "false")
+            self.assertEqual(get_result.returncode, 0)
+            self.assertEqual(get_result.stdout.strip(), "false")
+            self.assertFalse(workspace.get_meta_config_value(ws, self._KEY))
+
+    def test_config_get_unknown_key_exits_with_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            self._init_workspace(root)
+
+            result = self._run_lrh(["meta", "config", "get", "bogus"], root)
+
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(result.stdout.startswith("error: "), result.stdout)
+
+    def test_config_set_invalid_boolean_exits_with_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            self._init_workspace(root)
+
+            result = self._run_lrh(["meta", "config", "set", self._KEY, "maybe"], root)
+
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(result.stdout.startswith("error: "), result.stdout)
+            ws = workspace.resolve_meta_workspace(cwd=root)
+            self.assertFalse(workspace.get_meta_config_value(ws, self._KEY))
 
 
 if __name__ == "__main__":

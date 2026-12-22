@@ -1,0 +1,138 @@
+---
+id: PROP-SKILL-REPORT-PENDING-OFFERS
+type: design_proposal
+title: "Skill report steps must re-state deferred offers (Pending offers)"
+status: proposed
+created_on: 2026-12-22
+updated_on: 2026-12-22
+implementation_status: not_started
+implemented_by: []
+supersedes: []
+superseded_by: null
+related_design:
+  - project/work_items/resolved/WI-SKILLS-CLOSEOUT-UX-FIX.md
+  - project/workstreams/resolved/WS-SKILLS-CLOSEOUT.md
+  - src/lrh/skills/_shared/prior-art-check.md
+  - src/lrh/skills/lrh-closeout/SKILL.md
+---
+
+## Summary
+
+Any LRH skill that makes an optional offer before its final report step must
+re-state, in that report, each offer the user did not take, with a one-line
+reason. Offers made inside the report step itself are out of scope.
+
+## Background / Motivation
+
+Offers made mid-run scroll out of view as later steps execute, so the user must
+recall them. This violates Nielsen's heuristic #6, recognition over recall.
+
+`/lrh-closeout` Step 8 fixed this in PR #344
+(`WI-SKILLS-CLOSEOUT-UX-FIX`), but nothing records it as a rule, so other
+skills drift. `_shared/prior-art-check.md` already requires re-stating a
+demand-match offer in the final report, but not every consuming skill does.
+
+The skill corpus has 37 skills, each in five mirrors (`src/lrh/skills`,
+`.claude/skills`, `.agents/skills`, `.gemini/plugins/lrh/skills`,
+`plugins/lrh/skills`). `_shared/` is excluded from install, so any wording
+must be copied inline into each skill.
+
+## Prior Art Check
+
+### Duplication search
+- In-repo: Related: `src/lrh/skills/lrh-closeout/SKILL.md` Step 8 (reference
+  implementation); `src/lrh/skills/_shared/prior-art-check.md` (re-state rule
+  for demand matches)
+- Sibling repos: None identified
+- External libraries: None identified
+- Recommendation: Proceed — extend the closeout pattern; do not rebuild it
+
+### Demand search
+- Work items: Found: WI-CLOSEOUT-EXPORT-SCOPE — "Decouple /lrh-closeout Step 8
+  /export offer wording from Pending offers completion" (adjacent; edits the
+  same Step 8 offer — coordinate wording, not satisfied by this proposal)
+- Proposals: None found
+- Backlog: No matching entries
+- Recommendation: No action
+
+## Design Decisions
+
+### Decision 1: Scope boundary
+
+Options considered: every offer, or only offers made before the report step.
+
+**Chosen: only offers made before the report step.** An offer made in the
+report itself is already in the final message.
+
+### Decision 2: Canonical wording
+
+Chosen: a "Pending offers" paragraph copied from `/lrh-closeout` Step 8:
+
+```
+**Pending offers:** re-state any action that was offered during the skill run
+but was not included in the confirmed plan. For each skipped action, give a
+one-line reason:
+- "<offer>: skipped — <reason>"
+- Any offer the user deferred at <confirm step>
+
+If no offers were skipped, omit this section.
+```
+
+The section is omitted when empty. The paragraph is copied, not paraphrased;
+only the example bullets are skill-specific. Outcome statements (for example
+which memory was written) stay skill-specific.
+
+### Decision 3: Where the rule lives
+
+Options considered: `CLAUDE.md`, a skill-local reference, or a
+`_shared/` master plus a `/lrh-create-skill` checklist item.
+
+**Chosen: `_shared/report-pending-offers.md` as the master, plus a
+`/lrh-create-skill` checklist item** so new skills inherit it. Because
+`_shared/` is not installed, each affected skill carries the paragraph inline.
+
+### Decision 4: Survey of affected skills
+
+Surveyed against the canonical `src/lrh/skills/` corpus; each WI must
+re-verify its skill before editing.
+
+- Compliant: `/lrh-closeout`.
+- Needs the section: `/lrh-confirm-fixes` (`--subagent` and
+  `/lrh-review-response` offers), `/lrh-config-gates` (Step 3, 3b and 4
+  offers), `/lrh-execute` (profile-update offer), `/lrh-land` (partial:
+  skipped closeout actions are reported as unconfirmed offers).
+- Prior-art demand-match skills, to verify: `/lrh-work-item`,
+  `/lrh-proposal`, `/lrh-workstream`, `/lrh-design`, `/lrh-implement`.
+- Out of scope (offers are made in the final step): `/lrh-doc-audit`,
+  `/lrh-work-audit`, and the Step 11 follow-on offers.
+- Not affected: the doc-organize, doc-work, session-id and export skills.
+
+## Non-Goals
+
+- Does not change which offers a skill makes.
+- Does not touch offers made inside the report step.
+- Does not add validator enforcement (possible follow-up).
+- Does not rewrite `/lrh-closeout`.
+
+## Implementation Plan
+
+Large scope: governing workstream `WS-SKILLS-PENDING-OFFERS`.
+
+1. WI: `_shared/report-pending-offers.md` plus the `/lrh-create-skill`
+   checklist item.
+2. Per-skill WIs, each covering all five mirrors: `/lrh-confirm-fixes`;
+   `/lrh-config-gates`; `/lrh-execute` and `/lrh-land`; the prior-art
+   demand-match skills.
+3. Each WI runs the skill-mirror drift check.
+
+## Open Questions
+
+- Should `/lrh-land` and `/lrh-execute` share one work item?
+- Should a validator check enforce the paragraph?
+- `WI-CLOSEOUT-EXPORT-SCOPE` edits the same Step 8 offer; sequence it with the
+  `/lrh-closeout` wording.
+
+## Cross-References
+
+- Reference implementation: `src/lrh/skills/lrh-closeout/SKILL.md` Step 8
+- Prior fix: `project/work_items/resolved/WI-SKILLS-CLOSEOUT-UX-FIX.md`

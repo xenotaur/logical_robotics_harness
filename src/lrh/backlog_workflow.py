@@ -269,13 +269,32 @@ def _stringify(value: Any) -> str:
     """Flatten a YAML value to searchable text that reads like the file:
     ``key: value`` for mappings, and items separated by commas."""
 
+    return _flatten(_plain(value))
+
+
+def _flatten(value: Any) -> str:
     if backlog.is_absent(value):
         return ""
     if isinstance(value, dict):
-        return ", ".join(f"{key}: {_stringify(item)}" for key, item in value.items())
-    if isinstance(value, (list, tuple)):
-        return ", ".join(_stringify(item) for item in value)
+        return ", ".join(f"{key}: {_flatten(item)}" for key, item in value.items())
+    if isinstance(value, list):
+        return ", ".join(_flatten(item) for item in value)
     return str(value)
+
+
+def _plain(value: Any, parents: tuple[int, ...] = ()) -> Any:
+    """Copy nested YAML data with every mapping key as a string, since YAML
+    allows keys, such as dates, that json cannot encode or sort. An alias to
+    a value that contains it becomes ``"..."``, so the copy has no cycles."""
+
+    if not isinstance(value, (dict, list, tuple)):
+        return value
+    if id(value) in parents:
+        return "..."
+    parents = (*parents, id(value))
+    if isinstance(value, dict):
+        return {str(key): _plain(item, parents) for key, item in value.items()}
+    return [_plain(item, parents) for item in value]
 
 
 # ---------------------------------------------------------------------------
@@ -372,7 +391,7 @@ def _run_list(args: argparse.Namespace, project_dir: Path) -> int:
                         "id": entry.id,
                         "bucket": entry.bucket,
                         "path": str(entry.path),
-                        "frontmatter": _with_string_keys(entry.frontmatter),
+                        "frontmatter": _plain(entry.frontmatter),
                     }
                     for entry in result.entries
                 ],
@@ -422,17 +441,6 @@ def _run_list(args: argparse.Namespace, project_dir: Path) -> int:
             f"{entry_id:<{id_width}}  {status:<{status_width}}  {priority:<2}  {title}"
         )
     return 0
-
-
-def _with_string_keys(value: Any) -> Any:
-    """Copy nested YAML data with every mapping key as a string: YAML allows
-    keys, such as dates, that json cannot encode or sort."""
-
-    if isinstance(value, dict):
-        return {str(key): _with_string_keys(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_with_string_keys(item) for item in value]
-    return value
 
 
 def _one_line(value: str) -> str:

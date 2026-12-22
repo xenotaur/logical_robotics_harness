@@ -193,6 +193,15 @@ class ListCliTest(BacklogFixture, unittest.TestCase):
             by_id["date-key"]["source"], {"1": "a", "b": {"2027-01-16": "c"}}
         )
 
+    def test_json_format_with_self_referencing_alias(self) -> None:
+        self._entry("loop", extra="source: &source {note: release, again: *source}\n")
+        code, out, _ = self._run("list", "--format", "json")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            json.loads(out)[0]["frontmatter"]["source"],
+            {"note": "release", "again": "..."},
+        )
+
     def test_text_format_keeps_one_line_per_entry(self) -> None:
         self._write(
             "backlog/open/folded.md",
@@ -291,6 +300,23 @@ class SearchTest(BacklogFixture, unittest.TestCase):
             with self.subTest(query=query):
                 self.assertEqual(self._search(query).matches[0].contexts, [context])
         self.assertEqual(self._search("datetime").matches, [])
+
+    def test_self_referencing_alias_does_not_stop_the_search(self) -> None:
+        self._entry(
+            "loop",
+            extra="source: &source {note: release, again: *source}\n"
+            "shared: [&item {a: 1}, *item]\n",
+        )
+        self._entry("plain", body="needle\n")
+        self.assertEqual([m.id for m in self._search("needle").matches], ["plain"])
+        self.assertEqual(
+            self._search("release").matches[0].contexts,
+            ["frontmatter.source: note: release, again: ..."],
+        )
+        self.assertEqual(
+            self._search("a: 1").matches[0].contexts,
+            ["frontmatter.shared: a: 1, a: 1"],
+        )
 
     def test_searches_every_status(self) -> None:
         self._seed()

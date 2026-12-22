@@ -31,6 +31,7 @@ work_items:
   - WI-LRH-STEWARD-SNAPSHOT-BUILD
   - WI-LRH-STEWARD-DASHBOARD-POLISH
   - WI-LRH-STEWARD-DASHBOARD-REFRESH
+  - WI-LRH-STEWARD-SNAPSHOT-REPORT
 exit_criteria:
   - "lrh steward init, start, status, handover, inbox add, log append, evidence and scan exist, with tests, and init is idempotent against the existing claude/triage store"
   - "lrh steward scan has been validated privately against the nine known cases in PROP-LRH-SESSION-STEWARD Decision 7 (three unapproved actions, three misjudged live sessions, three missed question phrasings) before any skill relies on it for triage"
@@ -162,11 +163,11 @@ step numbers that other work items cite stay stable.
 - **D6 Dashboard refresh spike** (`WI-LRH-STEWARD-DASHBOARD-REFRESH`): the
   `PROP-LRH-WORK-DASHBOARD` Decision 8 spike for a refresh button. After D2
   and D4.
-- **D7 Markdown report:** view code shared by the report and the page,
-  `lrh steward snapshot render --format markdown` with `--sections` and
-  `--scope`, one order for both, the snapshot fields it needs
-  (`steward_issues` and `ask.surface`), and hard stops taken from the judgment
-  as well as the scan. After D5.
+- **D7 Markdown report** (`WI-LRH-STEWARD-SNAPSHOT-REPORT`): view code shared by
+  the report and the page, `lrh steward snapshot render --format markdown` with
+  `--sections` and `--scope`, one order for both, the snapshot fields it needs
+  (`steward_issues`, `ask.surface`, `folder_status` and `scan_status`), and hard
+  stops taken from the judgment as well as the scan. After D5.
 - **D8 Carried judgments:** `snapshot build --carry-from`. After D7.
 
 D2, D4, D7 and D8 land before steps 6 and 7, whose skills write the snapshot and

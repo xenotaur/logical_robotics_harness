@@ -4,7 +4,7 @@ type: design_proposal
 title: "LRH Work Dashboard — Workflows, Threads and Sessions from a Steward Snapshot"
 status: proposed
 created_on: 2026-12-11
-updated_on: 2026-12-19
+updated_on: 2026-12-22
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -199,6 +199,12 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   session's `hard_stops` from the scan alone today, which loses
   `transcript_unidentified`, a stop only `/lrh-session-triage` can find. It
   keeps the judgment's own stops as well.
+- **Missing folders and transcripts** (amended 2026-12-22,
+  `WI-LRH-STEWARD-SNAPSHOT-REPORT`). Two optional session fields, `folder_status`
+  and `scan_status`, copy the evidence `folder_status` and the scan `status` as
+  reported. Without them the report cannot list a candidate that can't be woken
+  (Decision 5), nor tell a session with no hard stops from one whose hard stops
+  are unknown because it has no usable scan. An unknown is never read as none.
 - **Carried judgments** (amended 2026-12-19). `lrh steward snapshot build
   --carry-from <snapshot>` keeps the earlier judgment of each session that was
   not judged again, so a survey of one thread doesn't erase the others. A
@@ -378,14 +384,15 @@ one work item at a time:
    spike, brought into the workstream because the maintainer asked for a
    refresh button. Ends in a recommendation and a follow-up work item for the
    button. Depends on D2 and D4.
-8. **D7** (added 2026-12-19): the shared view code, the Markdown report with
-   `--sections` and `--scope`, the new order on the page (Decision 5), and the
-   two fields that order needs, `steward_issues` and `ask.surface`, and hard
-   stops from the judgment (Decision 4). Depends on D5.
+8. **D7 `WI-LRH-STEWARD-SNAPSHOT-REPORT`** (added 2026-12-19): the shared view
+   code, the Markdown report with `--sections` and `--scope`, the new order on
+   the page (Decision 5), and what they need in the snapshot (Decision 4):
+   `steward_issues`, `ask.surface`, hard stops from the judgment, and
+   `folder_status` and `scan_status`. Depends on D5.
 9. **D8** (added 2026-12-19): `snapshot build --carry-from` (Decision 4).
    Depends on D7.
 
-D7 and D8 have no work items yet.
+D8 has no work item yet.
 
 Phase 1 runs before D2 lands: the hand-run steward writes snapshots to this
 schema and publishes a prototype page that reads its embedded snapshot, which D2

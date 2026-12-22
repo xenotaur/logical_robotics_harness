@@ -119,9 +119,12 @@ until a push is confirmed. If it is untracked in `<project-root>` and the
 default branch has its own copy with different content, stop and report; with
 the same content, carry on with the worktree copy.
 
-If `project/agent_skills.yaml` is untracked in `<project-root>`, copy it into
-`<config-root>` too: its targets decide which installed skills the status read
-and the re-stamp watch. Never commit that copy.
+Treat an untracked `project/agent_skills.yaml` in `<project-root>` the same
+way, because its targets decide which installed skills the status read and the
+re-stamp watch: copy it into `<config-root>` only when it is absent there, and
+never commit that copy. If the default branch has its own copy with different
+content, stop and report; with the same content, use the worktree copy and copy
+nothing.
 
 ```bash
 lrh chain-defaults status --project-root <config-root> --format json
@@ -435,7 +438,8 @@ the worktree, with `<remote>` and `<default-branch>` where it says `origin` and
 - **Step H:** remove the worktree only after the push is confirmed or the pull
   request reads `MERGED`. Before removing it, re-read status from
   `<config-root>` for the report, do Step 4 if the user wants a consent grant,
-  and delete any copied `project/agent_skills.yaml`. Run
+  and delete `project/agent_skills.yaml` only if this run copied it in; never
+  delete a file the worktree already had. Run
   `git -C <project-root> worktree remove <worktree>`, without `--force`. When
   the push was declined or failed, keep the worktree and report its path and
   commit SHA; the next run uses a new name.
@@ -481,7 +485,7 @@ Report to the user:
   worktree left in place.
 
 If this run created a private worktree and committed nothing, remove it: delete
-any untracked file Step 1 copied in first, then
+the files Step 1 copied in first (never one the worktree already had), then
 `git -C <project-root> worktree remove <worktree>` without `--force`. If it
 refuses, report why.
 

@@ -169,6 +169,10 @@ class TestMetaSetUnsetCli(unittest.TestCase):
         env["PYTHONPATH"] = (
             str(src_path) if not existing else f"{src_path}{os.pathsep}{existing}"
         )
+        # Keep workspace resolution on cwd: these variables take precedence
+        # over it and would point the command at the developer's workspace.
+        for name in ("LRH_CONFIG", "LRH_WORKSPACE", "LRH_PROFILE"):
+            env.pop(name, None)
         return subprocess.run(
             [sys.executable, "-m", "lrh.cli.main", *args],
             check=False,
@@ -198,3 +202,67 @@ class TestMetaSetUnsetCli(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("unrecognized arguments", result.stderr)
+
+    def _register_demo(self, root: pathlib.Path) -> pathlib.Path:
+        repo = root / "repo"
+        (repo / "project").mkdir(parents=True)
+        workspace.init_workspace(
+            root, spec=workspace.MetaWorkspaceSpec(workspace_name="Demo")
+        )
+        workspace.register_project(
+            root,
+            spec=workspace.MetaRegisterSpec(repo_locator=str(repo), short_name="demo"),
+        )
+        return repo
+
+    def test_set_display_name_updates_project_record(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            self._register_demo(root)
+
+            result = self._run_lrh(
+                ["meta", "set", "demo", "--display-name", "Demo Two"], root
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            prefix = "Updated project record in "
+            record_lines = [
+                line for line in result.stdout.splitlines() if line.startswith(prefix)
+            ]
+            self.assertEqual(len(record_lines), 1, result.stdout)
+            record_path = pathlib.Path(record_lines[0][len(prefix) :])
+            self.assertTrue(
+                record_path.resolve().is_relative_to(root.resolve()), record_path
+            )
+            parsed = tomllib.loads(record_path.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["project"]["display_name"], "Demo Two")
+
+    def test_unset_local_repo_path_removes_existing_binding(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = pathlib.Path(tmp_dir)
+            repo = self._register_demo(root)
+            prefix = "Updated checkout binding in "
+
+            # Create the binding first: with none present, unset still exits 0.
+            set_result = self._run_lrh(
+                ["meta", "set", "demo", "--local-repo-path", str(repo)], root
+            )
+            self.assertEqual(
+                set_result.returncode, 0, set_result.stdout + set_result.stderr
+            )
+            self.assertIn(prefix, set_result.stdout)
+
+            unset_result = self._run_lrh(
+                ["meta", "unset", "demo", "--local-repo-path"], root
+            )
+            repeat_result = self._run_lrh(
+                ["meta", "unset", "demo", "--local-repo-path"], root
+            )
+
+            self.assertEqual(
+                unset_result.returncode, 0, unset_result.stdout + unset_result.stderr
+            )
+            self.assertIn(prefix, unset_result.stdout)
+            self.assertNotIn("No checkout binding found", unset_result.stdout)
+            self.assertEqual(repeat_result.returncode, 0)
+            self.assertIn("No checkout binding found to unset.", repeat_result.stdout)

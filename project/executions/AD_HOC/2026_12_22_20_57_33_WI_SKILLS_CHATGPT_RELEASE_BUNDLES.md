@@ -36,6 +36,13 @@ implementing it.
     a real tag.
   - The duplication verdict now says no workflow *or script* uses
     `gh release`.
+- After the PR opened, the human answered "Yes, add it" to the open question
+  about a rehearsal. The work item now requires `testpypi-rehearsal.yml` to
+  create, check and delete a draft GitHub Release through the same script as
+  the real job. That replaced the risk note above: the rehearsal can only run
+  on a tag that already contains it, so it happens while `publish-pypi` waits
+  for approval, not before the tag. A new risk note covers a leftover draft
+  blocking the real release job.
 - Prior art: no duplicate found. `PROP-TAG-PUSH-PYPI-PUBLISHING` §12 lists
   attaching release artifacts to GitHub Releases as an open choice; the work
   item settles it for ChatGPT bundles only.
@@ -56,6 +63,6 @@ implementing it.
 
 - Land PR #1003 before executing the work item; `/lrh-execute` checks that
   it is on `main`.
-- Two open questions remain in the work item: rehearsing the release job in
-  `testpypi-rehearsal.yml`, and whether the release carries notes.
+- One open question remains in the work item: whether the release carries
+  notes.
 - Replace `session_transcript: pending` at closeout.

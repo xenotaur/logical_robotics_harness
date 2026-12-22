@@ -37,9 +37,10 @@ acceptance:
   - 'On a vX.Y.Z tag push, the release workflow exports ChatGPT bundles from the tagged source in the build job, before any PyPI publish, and fails the release if the export fails'
   - 'After a successful PyPI publish, the workflow creates a GitHub Release for the tag with the per-skill ZIPs, one combined lrh-chatgpt-skills-vX.Y.Z.zip, and a SHA256SUMS file attached'
   - 'Release assets contain the default export set only; manual-only skills are not attached'
+  - 'testpypi-rehearsal.yml rehearses the release step on the same tag: it creates a draft GitHub Release through the same script as the real job, checks the uploaded assets against SHA256SUMS, and deletes the draft without deleting the tag'
   - 'The combined archive and checksum file are built by a script that is covered by tests and can be run locally'
   - 'docs/how-to/run-a-release.md describes and verifies the new step, and docs/how-to/use-lrh-with-agent-assistants.md §4 offers downloading bundles from the release, keeping lrh skills export for custom or manual-only sets'
-  - 'The first real release after merge is checked and recorded: the GitHub Release exists, its assets match the checksums, and one downloaded bundle uploads to ChatGPT'
+  - 'The first real release after merge is rehearsed before its PyPI approval, then checked and recorded: the rehearsal passed and left no draft, the GitHub Release exists, its assets match the checksums, and one downloaded bundle uploads to ChatGPT'
   - 'scripts/format --check --diff, scripts/lint, scripts/test, scripts/check-workflows, and lrh validate complete successfully'
 required_evidence:
   - manual_review
@@ -48,8 +49,10 @@ required_evidence:
   - validation_output
 artifacts_expected:
   - .github/workflows/release.yml
+  - .github/workflows/testpypi-rehearsal.yml
   - 'scripts/<chatgpt-release-bundle script>'
-  - 'tests/<test for that script>'
+  - 'scripts/<github-release script>'
+  - 'tests/<tests for those scripts>'
   - docs/how-to/run-a-release.md
   - docs/how-to/use-lrh-with-agent-assistants.md
   - 'project/executions/WI-SKILLS-CHATGPT-RELEASE-BUNDLES/<implementation-execution-record>.md'
@@ -113,6 +116,8 @@ and toolchain, so a committed-tree drift test could fail across machines.
   the release before PyPI if the export fails.
 - Create a GitHub Release per tag, after PyPI succeeds, with the bundles,
   a combined archive, and checksums attached.
+- Rehearse that step with a draft GitHub Release in the TestPyPI rehearsal
+  workflow, before the PyPI deployment is approved.
 - Document the step for maintainers and the download path for users.
 
 ## Required Changes
@@ -127,17 +132,34 @@ and toolchain, so a committed-tree drift test could fail across machines.
 3. Add a job after `publish-pypi` with `contents: write` only. It creates the
    GitHub Release for the tag and attaches the per-skill ZIPs, the combined
    archive, and `SHA256SUMS`. It must not run if PyPI publishing failed, and
-   must fail clearly if a release for the tag already exists.
-4. Update `docs/how-to/run-a-release.md`: what the new job does, the
-   permissions it needs, and how to verify the release and its checksums
-   after a tag push.
-5. Update `docs/how-to/use-lrh-with-agent-assistants.md` §4. Add "download
+   must fail clearly if a release for the tag already exists, including a
+   draft. Put the release creation in a script under `scripts/` with a draft
+   mode, so the rehearsal in step 4 runs the same code. Test its argument
+   handling and failure paths without contacting GitHub.
+4. In `.github/workflows/testpypi-rehearsal.yml`, build the same assets in
+   `build-check-smoke`, and add a job with `contents: write` only that:
+   - creates a draft GitHub Release for the tag through the script from step 3;
+   - downloads the draft's assets and checks them against `SHA256SUMS`;
+   - deletes the draft, even if an earlier step failed, and never deletes the
+     tag.
+
+   The job needs `build-check-smoke` but not `publish-testpypi`. TestPyPI
+   refuses a version it already has, and that must not stop a repeat
+   rehearsal of the release step.
+5. Update `docs/how-to/run-a-release.md`: what the new jobs do, the
+   permissions they need, and how to verify the release and its checksums
+   after a tag push. Add the draft rehearsal to "Rehearse-then-approve
+   sequencing", including a check that no draft is left before approving the
+   `pypi` deployment.
+6. Update `docs/how-to/use-lrh-with-agent-assistants.md` §4. Add "download
    the bundles from the latest GitHub Release" as the default path, keep
    `lrh skills export` for custom or manual-only sets, and note that release
    bundles match the PyPI version.
-6. After the first real release that includes this change, record in the
-   implementation execution record that the release exists, its assets match
-   `SHA256SUMS`, and one downloaded bundle uploads to ChatGPT.
+7. For the first real release that includes this change, run the rehearsal
+   before approving the `pypi` deployment. Afterwards, record in the
+   implementation execution record that the rehearsal passed and left no
+   draft, the release exists, its assets match `SHA256SUMS`, and one
+   downloaded bundle uploads to ChatGPT.
 
 ## Non-Goals
 
@@ -149,6 +171,8 @@ and toolchain, so a committed-tree drift test could fail across machines.
   Release in this item.
 - Do not change the release trigger, tag format, or PyPI publishing steps
   beyond adding the export and the release job.
+- Do not change how `testpypi-rehearsal.yml` is triggered or publishes to
+  TestPyPI.
 - Do not cut a release as part of implementing this item.
 
 ## Acceptance Criteria
@@ -161,15 +185,20 @@ and toolchain, so a committed-tree drift test could fail across machines.
   `lrh-chatgpt-skills-vX.Y.Z.zip`, and a `SHA256SUMS` file.
 - Release assets contain the default export set only. Manual-only skills are
   not attached.
+- `testpypi-rehearsal.yml` rehearses the release step on the same tag. It
+  creates a draft GitHub Release through the same script as the real job,
+  checks the uploaded assets against `SHA256SUMS`, and deletes the draft
+  without deleting the tag.
 - A script builds the combined archive and checksum file. It is covered by
   tests and can be run locally.
 - `docs/how-to/run-a-release.md` describes and verifies the new step.
   `docs/how-to/use-lrh-with-agent-assistants.md` §4 offers downloading
   bundles from the release, and keeps `lrh skills export` for custom or
   manual-only sets.
-- The first real release after merge is checked and recorded: the GitHub
-  Release exists, its assets match the checksums, and one downloaded bundle
-  uploads to ChatGPT.
+- The first real release after merge is rehearsed before its PyPI approval,
+  then checked and recorded: the rehearsal passed and left no draft, the
+  GitHub Release exists, its assets match the checksums, and one downloaded
+  bundle uploads to ChatGPT.
 - `scripts/format --check --diff`, `scripts/lint`, `scripts/test`,
   `scripts/check-workflows`, and `lrh validate` complete successfully.
 
@@ -185,21 +214,24 @@ and toolchain, so a committed-tree drift test could fail across machines.
 
 ## Open Questions
 
-- Should the release job also run in `testpypi-rehearsal.yml`, as a draft
-  GitHub Release, so the step can be rehearsed before a real tag?
 - Should the GitHub Release carry release notes, generated or hand-written,
   or only the assets?
 
 ## Risk Notes
 
-- This is the first workflow job with `contents: write`. Scope the permission
-  to that one job.
+- The release job and its rehearsal are the first workflow jobs with
+  `contents: write`. Scope the permission to those two jobs.
 - Publishing happens after PyPI succeeds. If the release job then fails,
   PyPI has the version but GitHub has no release. `run-a-release.md` should
   say how to re-run or create the release by hand.
-- `scripts/check-workflows` checks YAML syntax only, and nothing in CI runs
-  the new job before a real tag. A mistake in the release job would first
-  show up during a real release, after PyPI has published.
+- `scripts/check-workflows` checks YAML syntax only, and no pull request check
+  runs the new jobs. The rehearsal can only be dispatched on a tag that
+  already contains it, and pushing that tag also starts the real release. So
+  the earliest test is while `publish-pypi` waits for approval. A maintainer
+  who skips the rehearsal would first see a mistake after PyPI has published.
+- The rehearsal draft uses the same tag as the real release. A leftover draft
+  would make the release job fail after PyPI has published, so the rehearsal
+  must always clean up and the maintainer must check before approving.
 - Bundles are built on the CI runner. Users who re-export locally may get
   different ZIP bytes for the same skill, because determinism holds only on
   the same toolchain. The checksums cover the release assets only.

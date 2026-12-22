@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_19_58_50_WI_LRH_PROFILES_WIRING_IMPL
 prompt_id: PROMPT(WI-LRH-PROFILES-WIRING:WI_LRH_PROFILES_WIRING_IMPL)[2026-12-22T19:19:33+00:00]
 work_item: WI-LRH-PROFILES-WIRING
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/998
-commit:
+commit: e1f2bd82edc0e9941d740cfac51fe8020cf4b1bb
 created_at: 2026-12-22T19:58:50+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-PROFILES-WIRING.md

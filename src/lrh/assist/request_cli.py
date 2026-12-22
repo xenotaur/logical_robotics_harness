@@ -455,17 +455,21 @@ def run_templates_cli(
     template_dirs = args.template_dirs
 
     if args.templates_command == "list":
-        names = request_templates.request_template_names(
-            project_root=project_root,
-            template_dirs=template_dirs,
-        )
-        for name in names:
-            resolution = request_templates.resolve_template(
-                name,
+        try:
+            names = request_templates.request_template_names(
                 project_root=project_root,
                 template_dirs=template_dirs,
             )
-            print(_format_template_resolution(name, resolution))
+            for name in names:
+                resolution = request_templates.resolve_template(
+                    name,
+                    project_root=project_root,
+                    template_dirs=template_dirs,
+                )
+                print(_format_template_resolution(name, resolution))
+        except (FileNotFoundError, OSError, ValueError) as error:
+            print(str(error), file=sys.stderr)
+            return 2
         return 0
 
     logical_name = _request_logical_name(args.logical_template_name)

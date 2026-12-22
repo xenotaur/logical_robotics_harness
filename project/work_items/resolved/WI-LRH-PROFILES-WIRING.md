@@ -2,10 +2,10 @@
 id: "WI-LRH-PROFILES-WIRING"
 title: "Select LRH profiles with --profile and LRH_PROFILE"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: "Implemented and merged in PR #998: named profiles are selectable with --profile and LRH_PROFILE on lrh meta and lrh serve."
 owner: "anthony"
 contributors:
 - "anthony"
@@ -47,7 +47,9 @@ artifacts_expected:
 - "src/lrh/cli/main.py"
 - "src/lrh/serve.py"
 - "src/lrh/assist/template_resolver.py"
+- "src/lrh/assist/request_cli.py"
 - "src/lrh/dev/release_smoke.py"
+- "src/lrh/meta/paths.py"
 - "tests/meta_tests/profiles_test.py"
 ---
 
@@ -83,6 +85,16 @@ owner decided:
   win over `--profile`, and a warning says the profile is not in use.
 - An `LRH_CONFIG` that names the selected profile's own `config.toml` is that
   profile, not an override.
+
+Decided by the owner when this item was executed (2026-12-22):
+
+- `meta init` rejects `--mode local` or `hybrid` and a workspace root argument
+  under an ambient `LRH_PROFILE` too; Required Change 3 wins there.
+- `default` or an empty name selects no profile.
+- `--profile` with `--mode global` uses the profile.
+- A bad `LRH_PROFILE` is also a clean error in `lrh request` commands.
+- `serve` fails at startup on a bad profile; the not-in-use warning goes to
+  stderr.
 
 ### Duplication search
 

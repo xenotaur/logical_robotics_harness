@@ -59,7 +59,7 @@ from lrh.conversations import (
 from lrh.dependency_maps import snapshot as dependency_map_snapshot
 from lrh.dependency_maps import view as dependency_map_view
 from lrh.design import organize as design_organize
-from lrh.meta import workspace
+from lrh.meta import profiles, workspace
 from lrh.pii import config as pii_config
 from lrh.pii import layer2 as pii_layer2
 from lrh.pii import output as pii_output
@@ -125,6 +125,75 @@ def _run_check_id(
         raise SystemExit(3) from err
     print(planning_id_check.format_text_result(result), end="")
     raise SystemExit(result.exit_code)
+
+
+def _resolve_meta_workspace(args: argparse.Namespace) -> workspace.MetaWorkspace:
+    """Resolve the workspace for an ``lrh meta`` command's selection flags."""
+    active_workspace = workspace.resolve_meta_workspace(
+        cwd=Path.cwd(),
+        options=workspace.MetaWorkspaceResolveOptions(
+            workspace_path=(
+                Path(args.workspace).expanduser() if args.workspace else None
+            ),
+            config_path=Path(args.config).expanduser() if args.config else None,
+            mode=args.mode,
+            profile=args.profile,
+        ),
+    )
+    warning = workspace.profile_not_in_use_warning(active_workspace)
+    if warning is not None:
+        print(warning, file=sys.stderr)
+    return active_workspace
+
+
+def _run_meta_init(args: argparse.Namespace) -> None:
+    """Run ``lrh meta init`` and print what it created."""
+    spec = workspace.MetaWorkspaceSpec(workspace_name=args.name)
+    profile_name = profiles.selected_name(args.profile, dict(os.environ))
+    root_argument = args.workspace_root_flag or args.workspace_root
+    # A profile is always a global workspace; without one the default is hybrid.
+    mode = args.mode or ("global" if profile_name else "hybrid")
+    try:
+        if profile_name is not None:
+            if mode != "global":
+                raise workspace.MetaInitError(
+                    f"profile {profile_name!r} is global mode only; "
+                    f"remove --mode {mode}"
+                )
+            if root_argument:
+                raise workspace.MetaInitError(
+                    f"profile {profile_name!r} has its own directory; "
+                    "remove the workspace root argument"
+                )
+            result = workspace.init_profile_workspace(
+                profile_name, spec=spec, force=args.force
+            )
+            heading = f"Initialized LRH profile {profile_name!r}"
+        elif mode == "global":
+            result = workspace.init_global_workspace(spec=spec, force=args.force)
+            heading = "Initialized LRH global meta workspace"
+        else:
+            workspace_root = Path(root_argument or Path.cwd())
+            initialize = (
+                workspace.init_workspace
+                if mode == "local"
+                else workspace.init_hybrid_workspace
+            )
+            result = initialize(workspace_root, spec=spec, force=args.force)
+            heading = (
+                f"Initialized LRH {mode} meta workspace at "
+                f"{workspace_root.expanduser().resolve()}"
+            )
+    except workspace.MetaInitError as err:
+        print(f"error: {err}")
+        raise SystemExit(1) from err
+
+    print(heading)
+    print(
+        f"created={len(result.created)} "
+        f"updated={len(result.updated)} "
+        f"unchanged={len(result.unchanged)}"
+    )
 
 
 def main() -> None:
@@ -1422,13 +1491,15 @@ def main() -> None:
         description=(
             "Manage LRH meta workspaces and project registry records. "
             "Workspace resolution precedence: flags, LRH_CONFIG, LRH_WORKSPACE, "
-            "local discovery, then global discovery/defaults."
+            "local discovery, then global discovery/defaults. A profile "
+            "(--profile or LRH_PROFILE) replaces only the global step."
         ),
         epilog=(
             "Global defaults when XDG variables are unset:\n"
             "  config: ~/.config/lrh/config.toml\n"
             "  state: ~/.local/state/lrh/\n"
-            "  cache: ~/.cache/lrh/"
+            "  cache: ~/.cache/lrh/\n"
+            "  profiles: ~/.config/lrh/profiles/<name>/"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1452,6 +1523,13 @@ def main() -> None:
             choices=("hybrid", "local", "global"),
             help="workspace mode override for resolution",
         )
+        target_parser.add_argument(
+            "--profile",
+            help=(
+                "named profile to use in place of the global workspace "
+                "(default: LRH_PROFILE)"
+            ),
+        )
 
     meta_init_parser = meta_subparsers.add_parser(
         "init",
@@ -1469,7 +1547,8 @@ def main() -> None:
             "Global defaults when XDG variables are unset:\n"
             "  config: ~/.config/lrh/config.toml\n"
             "  state: ~/.local/state/lrh/\n"
-            "  cache: ~/.cache/lrh/"
+            "  cache: ~/.cache/lrh/\n"
+            "  profiles: ~/.config/lrh/profiles/<name>/"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1481,8 +1560,14 @@ def main() -> None:
     meta_init_parser.add_argument(
         "--mode",
         choices=("hybrid", "global", "local"),
-        default="hybrid",
-        help="initialization mode (default: hybrid)",
+        help="initialization mode (default: hybrid; global with a profile)",
+    )
+    meta_init_parser.add_argument(
+        "--profile",
+        help=(
+            "create a named profile (default: LRH_PROFILE); a profile is "
+            "self-contained and global mode only"
+        ),
     )
     meta_init_parser.add_argument(
         "workspace_root",
@@ -2380,78 +2465,14 @@ def main() -> None:
         if args.meta_command == "init":
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
-            spec = workspace.MetaWorkspaceSpec(workspace_name=args.name)
-            try:
-                if args.mode == "local":
-                    result = workspace.init_workspace(
-                        Path(
-                            args.workspace_root_flag
-                            or args.workspace_root
-                            or Path.cwd()
-                        ),
-                        spec=spec,
-                        force=args.force,
-                    )
-                elif args.mode == "hybrid":
-                    result = workspace.init_hybrid_workspace(
-                        Path(
-                            args.workspace_root_flag
-                            or args.workspace_root
-                            or Path.cwd()
-                        ),
-                        spec=spec,
-                        force=args.force,
-                    )
-                else:
-                    result = workspace.init_global_workspace(
-                        spec=spec,
-                        force=args.force,
-                    )
-            except workspace.MetaInitError as err:
-                print(f"error: {err}")
-                raise SystemExit(1) from err
-
-            if args.mode == "local":
-                workspace_root = (
-                    Path(args.workspace_root_flag or args.workspace_root or Path.cwd())
-                    .expanduser()
-                    .resolve()
-                )
-                print("Initialized LRH local meta workspace at", workspace_root)
-            elif args.mode == "hybrid":
-                workspace_root = (
-                    Path(args.workspace_root_flag or args.workspace_root or Path.cwd())
-                    .expanduser()
-                    .resolve()
-                )
-                print("Initialized LRH hybrid meta workspace at", workspace_root)
-            else:
-                print("Initialized LRH global meta workspace")
-            print(
-                f"created={len(result.created)} "
-                f"updated={len(result.updated)} "
-                f"unchanged={len(result.unchanged)}"
-            )
+            _run_meta_init(args)
             raise SystemExit(0)
 
         if args.meta_command == "list":
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
                 records = workspace.list_registered_projects_in_workspace(
                     active_workspace
                 )
@@ -2469,20 +2490,7 @@ def main() -> None:
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
             except (
                 workspace.MetaWorkspaceResolutionError,
                 workspace.MetaRegistryError,
@@ -2514,20 +2522,7 @@ def main() -> None:
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
                 command = args.meta_config_command
                 if command == "list":
                     values = workspace.read_meta_config(active_workspace)
@@ -2568,20 +2563,7 @@ def main() -> None:
                 display_name=args.display_name,
             )
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
                 result = workspace.register_project_in_workspace(
                     active_workspace,
                     spec=spec,
@@ -2603,20 +2585,7 @@ def main() -> None:
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
                 result = workspace.refresh_project_observations_in_workspace(
                     active_workspace, selector=args.project
                 )
@@ -2634,20 +2603,7 @@ def main() -> None:
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
                 inspect_result = workspace.inspect_registered_project_in_workspace(
                     active_workspace,
                     selector=args.project,
@@ -2664,20 +2620,7 @@ def main() -> None:
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
                 result = workspace.set_project_fields_in_workspace(
                     active_workspace,
                     selector=args.project,
@@ -2702,20 +2645,7 @@ def main() -> None:
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
             try:
-                active_workspace = workspace.resolve_meta_workspace(
-                    cwd=Path.cwd(),
-                    options=workspace.MetaWorkspaceResolveOptions(
-                        workspace_path=(
-                            Path(args.workspace).expanduser()
-                            if args.workspace
-                            else None
-                        ),
-                        config_path=(
-                            Path(args.config).expanduser() if args.config else None
-                        ),
-                        mode=args.mode,
-                    ),
-                )
+                active_workspace = _resolve_meta_workspace(args)
                 result = workspace.unset_project_fields_in_workspace(
                     active_workspace,
                     selector=args.project,

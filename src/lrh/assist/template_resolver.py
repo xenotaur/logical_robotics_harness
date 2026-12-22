@@ -5,6 +5,8 @@ import importlib.resources as resources
 import os
 import pathlib
 
+from lrh.meta import paths, profiles
+
 _PACKAGE_TEMPLATE_RESOURCE = "lrh.assist.templates"
 
 
@@ -104,13 +106,27 @@ class TemplateResolver:
         if self._project_root is not None:
             sources.append(("project", self._project_root / ".lrh" / "templates"))
 
-        user_config_dir = _user_config_template_dir(
-            self._environ,
-            use_process_home_fallback=self._use_process_home_fallback,
-        )
+        user_config_dir = self._user_template_dir()
         if user_config_dir is not None:
             sources.append(("user", user_config_dir))
         return sources
+
+    def _user_template_dir(self) -> pathlib.Path | None:
+        """Return the user template directory, honoring a selected profile.
+
+        Raises:
+          ValueError: if ``LRH_PROFILE`` names an unusable profile.
+        """
+        name = profiles.selected_name(None, self._environ)
+        if name is None:
+            return paths.user_config_template_dir(
+                self._environ,
+                use_process_home_fallback=self._use_process_home_fallback,
+            )
+        try:
+            return profiles.resolve_profile(name, self._environ).templates_dir
+        except profiles.MetaProfileError as error:
+            raise ValueError(str(error)) from error
 
 
 def normalize_logical_name(logical_name: str) -> str:
@@ -199,21 +215,3 @@ def _resource_logical_names(
         if child.is_file() and child.name.endswith(".md"):
             names.add(child_name)
     return names
-
-
-def _user_config_template_dir(
-    environ: dict[str, str],
-    *,
-    use_process_home_fallback: bool,
-) -> pathlib.Path | None:
-    """Return the default user-global assist template directory, if configured."""
-    xdg_config_home = environ.get("XDG_CONFIG_HOME")
-    if xdg_config_home:
-        return pathlib.Path(xdg_config_home) / "lrh" / "templates"
-
-    home = environ.get("HOME")
-    if home:
-        return pathlib.Path(home) / ".config" / "lrh" / "templates"
-    if use_process_home_fallback:
-        return pathlib.Path.home() / ".config" / "lrh" / "templates"
-    return None

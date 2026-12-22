@@ -196,12 +196,14 @@ class SurveyLocalBranchesEndToEndTest(unittest.TestCase):
                         "number": 10,
                         "headRefName": "squash-landed",
                         "state": "MERGED",
+                        "baseRefName": "main",
                         "headRefOid": squash_tip,
                     },
                     {
                         "number": 11,
                         "headRefName": "open-feature",
                         "state": "OPEN",
+                        "baseRefName": "main",
                         "headRefOid": open_pr_tip,
                     },
                 ]
@@ -300,21 +302,50 @@ class SurveyLocalBranchesEndToEndTest(unittest.TestCase):
                     self.assertIn(quoted, line)
 
 
-class ListLocalBranchesRealUpstreamTest(unittest.TestCase):
-    def test_reports_real_tip_and_upstream_presence(self) -> None:
+class OnRemoteAndTipGuardRealGitTest(unittest.TestCase):
+    def _commit(self, root: pathlib.Path, branch: str, name: str) -> str:
+        _run(["git", "checkout", "-q", branch], root)
+        (root / name).write_text(name)
+        _run(["git", "add", "-A"], root)
+        _run(["git", "commit", "-q", "-m", name], root)
+        tip = _run(["git", "rev-parse", "HEAD"], root).stdout.strip()
+        _run(["git", "checkout", "-q", "main"], root)
+        return tip
+
+    def test_tracking_main_is_not_evidence_of_a_push(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = _init_repo_with_origin(pathlib.Path(tmp))
-            pushed_tip = _make_branch(root, "pushed", push=True)
-            local_tip = _make_branch(root, "local-only")
+            _run(["git", "branch", "--track", "tracks", "origin/main"], root)
+            local_tip = self._commit(root, "tracks", "t.txt")
             git_runner = branch_hygiene.default_git_runner(str(root))
-            by_name = {
-                b.name: b for b in branch_hygiene.list_local_branches(git_runner)
-            }
-            self.assertEqual(by_name["pushed"].tip, pushed_tip)
-            self.assertTrue(by_name["pushed"].has_upstream)
-            self.assertEqual(by_name["local-only"].tip, local_tip)
-            self.assertFalse(by_name["local-only"].has_upstream)
-            self.assertTrue(by_name["main"].has_upstream)
+            self.assertFalse(branch_hygiene._is_on_a_remote(git_runner, local_tip))
+            _run(["git", "push", "-q", "origin", "tracks"], root)
+            self.assertTrue(branch_hygiene._is_on_a_remote(git_runner, local_tip))
+
+    def test_generated_capital_d_line_skips_a_moved_branch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _init_repo_with_origin(pathlib.Path(tmp))
+            name = "weird/$(touch-PWN);x"
+            _make_branch(root, name)
+            surveyed = self._commit(root, name, "a.log")
+            info = branch_hygiene.BranchInfo(
+                name=name,
+                branch_class=branch_hygiene.BranchClass.SQUASH_MERGED,
+                reason="r",
+                on_remote=False,
+                tip=surveyed,
+            )
+            line = branch_hygiene.render_delete_command(info)
+            assert line is not None
+            self._commit(root, name, "b.log")
+            skipped = _run(["sh", "-c", line], root)
+            self.assertIn("moved since the survey", skipped.stderr)
+            _run(["git", "rev-parse", "--verify", f"refs/heads/{name}"], root)
+            _run(["git", "update-ref", f"refs/heads/{name}", surveyed], root)
+            _run(["sh", "-c", line], root)
+            refs = _run(["git", "for-each-ref", "refs/heads"], root).stdout
+            self.assertNotIn(name, refs)
+            self.assertFalse((root / "touch-PWN").exists())
 
     def test_same_named_tag_does_not_change_the_tip_lookup(self) -> None:
         # A bare "release" resolves to the tag when both exist; the

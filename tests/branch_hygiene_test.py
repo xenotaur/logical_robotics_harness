@@ -30,7 +30,7 @@ class QuoteAndRenderTest(unittest.TestCase):
             name="-rf",
             branch_class=branch_hygiene.BranchClass.MERGED_OR_EMPTY,
             reason="ancestor",
-            has_upstream=True,
+            on_remote=True,
         )
         command = branch_hygiene.render_delete_command(info)
         self.assertIsNotNone(command)
@@ -43,7 +43,7 @@ class QuoteAndRenderTest(unittest.TestCase):
             name="wip",
             branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
             reason="ambiguous",
-            has_upstream=False,
+            on_remote=False,
         )
         self.assertIsNone(branch_hygiene.render_delete_command(info))
 
@@ -52,12 +52,12 @@ class QuoteAndRenderTest(unittest.TestCase):
             name="squashed",
             branch_class=branch_hygiene.BranchClass.SQUASH_MERGED,
             reason="tip matches merged PR head",
-            has_upstream=True,
+            on_remote=True,
             merged_pr_number=42,
         )
         command = branch_hygiene.render_delete_command(info)
         assert command is not None
-        self.assertTrue(command.startswith("git branch -D -- "))
+        self.assertIn("then git branch -D -- ", command)
 
 
 class ClassifyBranchPrecedenceTest(unittest.TestCase):
@@ -67,9 +67,10 @@ class ClassifyBranchPrecedenceTest(unittest.TestCase):
             is_default=False,
             in_worktree=False,
             is_ancestor_of_default=False,
-            has_upstream=True,
+            on_remote=True,
             tip="deadbeef",
             prs=(),
+            default_branch="main",
         )
         defaults.update(overrides)
         return branch_hygiene.classify_branch(**defaults)  # type: ignore[arg-type]
@@ -90,12 +91,16 @@ class ClassifyBranchPrecedenceTest(unittest.TestCase):
         self.assertIsNone(info.delete_flag)
 
     def test_in_worktree_beats_squash_merged(self) -> None:
-        pr = branch_hygiene._PrRecord(number=1, state="MERGED", head_ref_oid="deadbeef")
+        pr = branch_hygiene._PrRecord(
+            number=1, state="MERGED", head_ref_oid="deadbeef", base_ref_name="main"
+        )
         info = self._classify(in_worktree=True, prs=(pr,))
         self.assertEqual(info.branch_class, branch_hygiene.BranchClass.IN_WORKTREE)
 
     def test_open_pr_beats_merged_or_empty(self) -> None:
-        pr = branch_hygiene._PrRecord(number=2, state="OPEN", head_ref_oid="other")
+        pr = branch_hygiene._PrRecord(
+            number=2, state="OPEN", head_ref_oid="other", base_ref_name="main"
+        )
         info = self._classify(is_ancestor_of_default=True, prs=(pr,))
         self.assertEqual(info.branch_class, branch_hygiene.BranchClass.OPEN_PR)
         self.assertEqual(info.open_pr_numbers, (2,))
@@ -106,7 +111,9 @@ class ClassifyBranchPrecedenceTest(unittest.TestCase):
         self.assertEqual(info.delete_flag, "-d")
 
     def test_squash_merged_requires_tip_match(self) -> None:
-        pr = branch_hygiene._PrRecord(number=3, state="MERGED", head_ref_oid="deadbeef")
+        pr = branch_hygiene._PrRecord(
+            number=3, state="MERGED", head_ref_oid="deadbeef", base_ref_name="main"
+        )
         info = self._classify(tip="deadbeef", prs=(pr,))
         self.assertEqual(info.branch_class, branch_hygiene.BranchClass.SQUASH_MERGED)
         self.assertEqual(info.delete_flag, "-D")
@@ -114,9 +121,9 @@ class ClassifyBranchPrecedenceTest(unittest.TestCase):
 
     def test_merged_pr_with_different_tip_does_not_match(self) -> None:
         pr = branch_hygiene._PrRecord(
-            number=3, state="MERGED", head_ref_oid="unrelated"
+            number=3, state="MERGED", head_ref_oid="unrelated", base_ref_name="main"
         )
-        info = self._classify(tip="deadbeef", prs=(pr,), has_upstream=True)
+        info = self._classify(tip="deadbeef", prs=(pr,), on_remote=True)
         # No ancestor, no tip match, has upstream, has PR history (closed
         # analog via non-matching merged record) -> review-first, not a
         # guessed delete.
@@ -124,12 +131,12 @@ class ClassifyBranchPrecedenceTest(unittest.TestCase):
         self.assertIsNone(info.delete_flag)
 
     def test_never_pushed_no_pr_is_review_first(self) -> None:
-        info = self._classify(has_upstream=False)
+        info = self._classify(on_remote=False)
         self.assertEqual(info.branch_class, branch_hygiene.BranchClass.REVIEW_FIRST)
         self.assertIsNone(info.delete_flag)
 
     def test_pushed_no_pr_history_is_unique_work(self) -> None:
-        info = self._classify(has_upstream=True, prs=())
+        info = self._classify(on_remote=True, prs=())
         self.assertEqual(info.branch_class, branch_hygiene.BranchClass.UNIQUE_WORK)
         self.assertIsNone(info.delete_flag)
 
@@ -140,13 +147,13 @@ class RenderDeleteCommandsFileTest(unittest.TestCase):
             name="main",
             branch_class=branch_hygiene.BranchClass.DEFAULT,
             reason="default",
-            has_upstream=True,
+            on_remote=True,
         )
         other = branch_hygiene.BranchInfo(
             name="stale",
             branch_class=branch_hygiene.BranchClass.MERGED_OR_EMPTY,
             reason="ancestor",
-            has_upstream=True,
+            on_remote=True,
         )
         content = branch_hygiene.render_delete_commands_file([default_info, other])
         self.assertNotIn("main", content)
@@ -164,7 +171,7 @@ class RenderDeleteCommandsFileTest(unittest.TestCase):
             name="main",
             branch_class=branch_hygiene.BranchClass.DEFAULT,
             reason="discovered repository default branch; never delete-eligible",
-            has_upstream=True,
+            on_remote=True,
         )
         content = branch_hygiene.render_delete_commands_file([default_info])
         self.assertNotIn("git branch -d", content)
@@ -176,7 +183,7 @@ class RenderDeleteCommandsFileTest(unittest.TestCase):
             name="wip",
             branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
             reason="ambiguous",
-            has_upstream=False,
+            on_remote=False,
         )
         content = branch_hygiene.render_delete_commands_file([info])
         self.assertIn("# git branch -d -- wip", content)
@@ -187,7 +194,7 @@ class RenderDeleteCommandsFileTest(unittest.TestCase):
             name=hostile,
             branch_class=branch_hygiene.BranchClass.MERGED_OR_EMPTY,
             reason="ancestor",
-            has_upstream=True,
+            on_remote=True,
         )
         content = branch_hygiene.render_delete_commands_file([info])
         self.assertNotIn(f" {hostile} ", content)
@@ -251,29 +258,25 @@ class ListLocalBranchesParsingTest(unittest.TestCase):
 
         def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
             calls.append(args)
-            return _completed(
-                stdout=("main\taaaa\trefs/remotes/origin/main\n" "local-only\tbbbb\t\n")
-            )
+            return _completed(stdout=("main\taaaa\n" "local-only\tbbbb\n"))
 
         branches = branch_hygiene.list_local_branches(runner)
         self.assertEqual(
             branches,
             (
-                branch_hygiene.LocalBranch("main", "aaaa", True),
-                branch_hygiene.LocalBranch("local-only", "bbbb", False),
+                branch_hygiene.LocalBranch("main", "aaaa"),
+                branch_hygiene.LocalBranch("local-only", "bbbb"),
             ),
         )
-        # One call supplies all three fields, scoped to local branches,
-        # and asks git for the upstream rather than probing it per branch.
+        # One call supplies both fields, scoped to local branches.
         self.assertEqual(len(calls), 1)
         self.assertIn("refs/heads", calls[0])
-        self.assertTrue(any("%(upstream)" in arg for arg in calls[0]))
         self.assertTrue(any("%(refname:lstrip=2)" in arg for arg in calls[0]))
         self.assertFalse(any("%(refname:short)" in arg for arg in calls[0]))
 
     def test_malformed_line_raises_instead_of_guessing(self) -> None:
         def runner(args: list[str]) -> subprocess.CompletedProcess[str]:
-            return _completed(stdout="only-two-fields\taaaa\n")
+            return _completed(stdout="a\tb\tc\n")
 
         with self.assertRaises(branch_hygiene.BranchHygieneError):
             branch_hygiene.list_local_branches(runner)
@@ -316,7 +319,7 @@ class MarkdownEscapingTest(unittest.TestCase):
             name="weird|name",
             branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
             reason="ambiguous",
-            has_upstream=False,
+            on_remote=False,
         )
         report = branch_hygiene.render_report_markdown([info])
         # Exactly one data row: 4 columns means 5 unescaped pipes
@@ -333,7 +336,7 @@ class MarkdownEscapingTest(unittest.TestCase):
             name="weird`name",
             branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
             reason="ambiguous",
-            has_upstream=False,
+            on_remote=False,
         )
         report = branch_hygiene.render_report_markdown([info])
         self.assertIn("weird\\`name", report)
@@ -360,7 +363,7 @@ class _FakeGit:
         ancestors: frozenset[str] = frozenset(),
     ) -> None:
         self.default = default
-        self.branches = branches  # (name, tip, upstream-ref-or-empty)
+        self.branches = branches  # (name, tip, remote-ref-or-empty)
         self.worktree_branches = worktree_branches
         self.ancestors = ancestors
         self.calls: list[list[str]] = []
@@ -380,8 +383,12 @@ class _FakeGit:
             ]
             return _completed(stdout="\n".join(blocks))
         if verb == "for-each-ref":
+            if "--contains" in args:
+                tip = args[args.index("--contains") + 1]
+                refs = [r for _, t, r in self.branches if t == tip and r]
+                return _completed(stdout="".join(f"{r}\n" for r in refs))
             return _completed(
-                stdout="".join(f"{n}\t{t}\t{u}\n" for n, t, u in self.branches)
+                stdout="".join(f"{n}\t{t}\n" for n, t, _ in self.branches)
             )
         # merge-base --is-ancestor refs/heads/<name> refs/remotes/origin/<default>
         branch_ref = args[2]
@@ -445,8 +452,11 @@ class SurveyWithFakeGitTest(unittest.TestCase):
         )
         return {info.name: info for info in infos}
 
-    def _pr(self, number: int, branch: str, state: str, oid: str) -> dict[str, object]:
+    def _pr(
+        self, number: int, branch: str, state: str, oid: str, base: str = "main"
+    ) -> dict[str, object]:
         return {
+            "baseRefName": base,
             "number": number,
             "headRefName": branch,
             "state": state,
@@ -490,6 +500,33 @@ class SurveyWithFakeGitTest(unittest.TestCase):
         self.assertEqual({n: i.branch_class for n, i in by_name.items()}, expected)
         for name in ("main", "open-feature", "worktree-and-merged"):
             self.assertIsNone(by_name[name].delete_flag)
+
+    def test_merge_into_a_non_default_branch_is_not_delete_eligible(self) -> None:
+        fake, _ = self._scenario()
+        prs = [self._pr(12, "squash-landed", "MERGED", "t-squash", "parent")]
+        info = self._survey(fake, prs)["squash-landed"]
+        self.assertEqual(info.branch_class, branch_hygiene.BranchClass.REVIEW_FIRST)
+        self.assertIsNone(info.delete_flag)
+        self.assertIn("merged into parent", info.reason)
+
+    def test_configured_upstream_without_the_commits_is_not_pushed(self) -> None:
+        # Tracks origin/main but its own commit is on no remote ref.
+        fake = _FakeGit(branches=(("tracks-main", "t-local", ""),))
+        info = self._survey(fake)["tracks-main"]
+        self.assertEqual(info.branch_class, branch_hygiene.BranchClass.REVIEW_FIRST)
+        self.assertNotIn("pushed, ahead", info.reason)
+
+    def test_capital_d_line_is_guarded_by_the_surveyed_tip(self) -> None:
+        fake, prs = self._scenario()
+        infos = branch_hygiene.survey_local_branches(
+            git_runner=fake, gh_runner=_gh_returning(prs)
+        )
+        line = next(
+            x
+            for x in branch_hygiene.render_delete_commands_file(infos).splitlines()
+            if "git branch -D" in x
+        )
+        self.assertIn('refs/heads/squash-landed)" = t-squash ]; then', line)
 
     def test_survey_issues_only_read_only_git_calls(self) -> None:
         fake, prs = self._scenario()

@@ -35,7 +35,7 @@ def _run_survey(args: argparse.Namespace) -> int:
                 "class": info.branch_class.value,
                 "delete_flag": info.delete_flag,
                 "reason": info.reason,
-                "has_upstream": info.has_upstream,
+                "on_remote": info.on_remote,
                 "open_pr_numbers": list(info.open_pr_numbers),
                 "merged_pr_number": info.merged_pr_number,
             }

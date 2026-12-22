@@ -28,9 +28,9 @@ Each branch receives exactly one class, in this fixed precedence order:
 2. `in_worktree` — checked out in any local worktree, including the primary checkout.
 3. `open_pr` — has at least one open pull request.
 4. `merged_or_empty` — an ancestor of the default branch; nothing unique. Delete-eligible with `-d`.
-5. `squash_merged` — the branch's own tip exactly matches the head commit of a merged pull request with the same branch name. `git branch --merged` alone cannot detect this, since a squash merge breaks direct ancestry. Delete-eligible with `-D`.
-6. `review_first` — ambiguous or unknown: never pushed with no PR, or pushed with PR history that is neither open nor a tip-matching merge. Never delete-eligible.
-7. `unique_work` — pushed, ahead of the default branch, with no associated PR at all. Never delete-eligible.
+5. `squash_merged` — the branch's own tip exactly matches the head commit of a pull request with the same branch name that was merged into the default branch. `git branch --merged` alone cannot detect this, since a squash merge breaks direct ancestry. Delete-eligible with `-D`.
+6. `review_first` — ambiguous or unknown: commits on no remote-tracking branch, a pull request merged into some other branch, or PR history that is neither open nor a tip-matching merge. Never delete-eligible.
+7. `unique_work` — the tip is on a remote-tracking branch (as of the last fetch; a configured upstream alone does not count), ahead of the default branch, with no associated PR at all. Never delete-eligible.
 
 A branch that could match more than one class always receives the earliest-checked class above — for example, a branch that is both checked out in a worktree and an ancestor of the default branch is `in_worktree`, not `merged_or_empty`.
 
@@ -38,7 +38,8 @@ A branch that could match more than one class always receives the earliest-check
 
 `--write-delete-commands` renders one line per non-default branch:
 
-- `merged_or_empty` and `squash_merged` branches get a live, ready-to-run `git branch <flag> -- <name>` line.
+- `merged_or_empty` branches get a live `git branch -d -- <name>` line.
+- `squash_merged` branches get a live `git branch -D` line that runs only if the branch tip still equals the surveyed commit; otherwise it reports the skip.
 - Every other class gets the same line, commented out, for review.
 - The default branch never appears in the file at all.
 

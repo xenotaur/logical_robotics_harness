@@ -43,7 +43,7 @@ class LrhBranchesCliTest(unittest.TestCase):
             name="stale",
             branch_class=branch_hygiene.BranchClass.MERGED_OR_EMPTY,
             reason="ancestor",
-            has_upstream=True,
+            on_remote=True,
         )
         with tempfile.TemporaryDirectory() as tmp:
             out_path = pathlib.Path(tmp) / "delete.sh"

@@ -94,7 +94,8 @@ class BranchInfo:
     name: str
     branch_class: BranchClass
     reason: str
-    has_upstream: bool
+    on_remote: bool
+    tip: str = ""
     open_pr_numbers: tuple[int, ...] = ()
     merged_pr_number: int | None = None
 
@@ -129,7 +130,18 @@ def render_delete_command(info: BranchInfo) -> str | None:
     flag = info.delete_flag
     if flag is None:
         return None
-    return f"git branch {flag} -- {quote_branch_name(info.name)}"
+    command = f"git branch {flag} -- {quote_branch_name(info.name)}"
+    if flag != "-D":
+        return command
+    # ``-D`` checks nothing, so only delete if the branch has not moved
+    # since the survey.
+    ref = quote_branch_name(f"refs/heads/{info.name}")
+    moved = quote_branch_name(f"skipped, moved since the survey: {info.name}")
+    return (
+        f'if [ "$(git rev-parse -q --verify {ref})" = '
+        f"{quote_branch_name(info.tip)} ]; then {command}; "
+        f"else echo {moved} >&2; fi"
+    )
 
 
 def default_git_runner(project_root: str = ".") -> GitRunner:
@@ -217,37 +229,21 @@ class LocalBranch:
 
     name: str
     tip: str
-    has_upstream: bool
 
 
 def list_local_branches(git_runner: GitRunner) -> tuple[LocalBranch, ...]:
-    """List every local branch with its tip and whether an upstream is set.
+    """List every local branch with its tip, from one ``for-each-ref`` call.
 
-    One ``for-each-ref`` call supplies all three fields, for two reasons
-    that each came from a review finding:
-
-    - ``%(refname:lstrip=2)`` strips exactly the two leading path
-      components ("refs", "heads"), giving the exact branch name.
-      ``%(refname:short)`` instead computes the *shortest unambiguous*
-      form across every ref in the repository, not just the ones this
-      query iterates -- so a branch that shares a name with a tag (for
-      example both named "release") comes back as "heads/release" even
-      though the query is already scoped to ``refs/heads``, silently
-      mangling the name every later lookup (worktree match, PR match,
-      tip comparison) depends on.
-    - ``%(upstream)`` is the configured upstream ref, empty when none is
-      set. Asking ``git rev-parse <branch>@{upstream}`` instead exits
-      128 both for "no upstream configured" and for a real failure, so
-      an exit code alone cannot tell them apart; this query fails
-      loudly on a real failure and returns an empty field for "none".
-
-    Fields are tab-separated; a tab cannot appear in a valid ref name.
+    ``%(refname:lstrip=2)`` strips exactly the two leading path components,
+    giving the exact branch name. ``%(refname:short)`` instead returns
+    "heads/release" when a tag shares the branch's name. Fields are
+    tab-separated; a tab cannot appear in a valid ref name.
     """
     output = _run_git_or_raise(
         git_runner,
         [
             "for-each-ref",
-            "--format=%(refname:lstrip=2)%09%(objectname)%09%(upstream)",
+            "--format=%(refname:lstrip=2)%09%(objectname)",
             "refs/heads",
         ],
         context="listing local branches",
@@ -257,11 +253,25 @@ def list_local_branches(git_runner: GitRunner) -> tuple[LocalBranch, ...]:
         if not line:
             continue
         parts = line.split("\t")
-        if len(parts) != 3:
+        if len(parts) != 2:
             raise BranchHygieneError(f"unexpected for-each-ref output line: {line!r}")
-        name, tip, upstream = parts
-        branches.append(LocalBranch(name=name, tip=tip, has_upstream=bool(upstream)))
+        name, tip = parts
+        branches.append(LocalBranch(name=name, tip=tip))
     return tuple(branches)
+
+
+def _is_on_a_remote(git_runner: GitRunner, tip: str) -> bool:
+    """Whether any remote-tracking ref contains ``tip`` (as of last fetch).
+
+    A configured upstream is not evidence of a push: a branch created with
+    ``--track origin/main`` has one while its commits exist only locally.
+    """
+    output = _run_git_or_raise(
+        git_runner,
+        ["for-each-ref", "--contains", tip, "--format=%(refname)", "refs/remotes"],
+        context=f"checking whether {tip} is on a remote",
+    )
+    return bool(output.strip())
 
 
 def _is_ancestor_of_default(
@@ -300,6 +310,7 @@ class _PrRecord:
     number: int
     state: str
     head_ref_oid: str
+    base_ref_name: str
 
 
 def _fetch_prs_by_branch(gh_runner: GhRunner) -> dict[str, list[_PrRecord]]:
@@ -313,7 +324,7 @@ def _fetch_prs_by_branch(gh_runner: GhRunner) -> dict[str, list[_PrRecord]]:
                 "--limit",
                 str(_MAX_PRS_TO_SCAN),
                 "--json",
-                "number,headRefName,state,headRefOid",
+                "number,headRefName,state,headRefOid,baseRefName",
             ]
         )
     except RuntimeError as error:
@@ -331,6 +342,7 @@ def _fetch_prs_by_branch(gh_runner: GhRunner) -> dict[str, list[_PrRecord]]:
                 number=int(entry["number"]),
                 state=str(entry["state"]),
                 head_ref_oid=str(entry["headRefOid"]),
+                base_ref_name=str(entry["baseRefName"]),
             )
             head_ref_name = str(entry["headRefName"])
         except (KeyError, TypeError, ValueError) as error:
@@ -347,14 +359,18 @@ def classify_branch(
     is_default: bool,
     in_worktree: bool,
     is_ancestor_of_default: bool,
-    has_upstream: bool,
+    on_remote: bool,
     tip: str,
     prs: typing.Sequence[_PrRecord],
+    default_branch: str,
 ) -> BranchInfo:
     """Assign exactly one class to a branch by documented precedence."""
     open_pr_numbers = tuple(pr.number for pr in prs if pr.state == "OPEN")
+    tip_matches = [pr for pr in prs if pr.state == "MERGED" and pr.head_ref_oid == tip]
+    # Only a merge into the default branch shows the work landed there: a
+    # stacked PR merged into a parent that was later abandoned did not.
     merged_match = next(
-        (pr for pr in prs if pr.state == "MERGED" and pr.head_ref_oid == tip), None
+        (pr for pr in tip_matches if pr.base_ref_name == default_branch), None
     )
 
     if is_default:
@@ -362,7 +378,7 @@ def classify_branch(
             name=name,
             branch_class=BranchClass.DEFAULT,
             reason="discovered repository default branch; never delete-eligible",
-            has_upstream=has_upstream,
+            on_remote=on_remote,
             open_pr_numbers=open_pr_numbers,
         )
     if in_worktree:
@@ -370,7 +386,7 @@ def classify_branch(
             name=name,
             branch_class=BranchClass.IN_WORKTREE,
             reason="checked out in a local worktree",
-            has_upstream=has_upstream,
+            on_remote=on_remote,
             open_pr_numbers=open_pr_numbers,
         )
     if open_pr_numbers:
@@ -378,7 +394,7 @@ def classify_branch(
             name=name,
             branch_class=BranchClass.OPEN_PR,
             reason=f"has an open PR: {', '.join(f'#{n}' for n in open_pr_numbers)}",
-            has_upstream=has_upstream,
+            on_remote=on_remote,
             open_pr_numbers=open_pr_numbers,
         )
     if is_ancestor_of_default:
@@ -386,39 +402,52 @@ def classify_branch(
             name=name,
             branch_class=BranchClass.MERGED_OR_EMPTY,
             reason="an ancestor of the default branch; nothing unique",
-            has_upstream=has_upstream,
+            on_remote=on_remote,
         )
     if merged_match is not None:
         return BranchInfo(
             name=name,
             branch_class=BranchClass.SQUASH_MERGED,
             reason=f"tip matches the head of merged PR #{merged_match.number}",
-            has_upstream=has_upstream,
+            on_remote=on_remote,
             merged_pr_number=merged_match.number,
+            tip=tip,
         )
-    if not has_upstream:
+    if tip_matches:
+        other = tip_matches[0]
         return BranchInfo(
             name=name,
             branch_class=BranchClass.REVIEW_FIRST,
-            reason="never pushed anywhere, no associated PR",
-            has_upstream=has_upstream,
+            reason=(
+                f"PR #{other.number} was merged into {other.base_ref_name}, "
+                "not the default branch"
+            ),
+            on_remote=on_remote,
+        )
+    if not on_remote:
+        return BranchInfo(
+            name=name,
+            branch_class=BranchClass.REVIEW_FIRST,
+            reason=(
+                "has commits that are on no remote-tracking branch"
+                if prs
+                else "never pushed (tip on no remote-tracking branch), no PR"
+            ),
+            on_remote=on_remote,
         )
     if prs:
-        # Pushed, has PR history, but none of it is OPEN or a tip-matching
-        # MERGED record -- e.g. every associated PR was CLOSED without a
-        # merge. Not provably safe to delete; surface for review rather
-        # than guess.
+        # On a remote, has PR history, but none open or merged at this tip.
         return BranchInfo(
             name=name,
             branch_class=BranchClass.REVIEW_FIRST,
             reason="pushed, has PR history, but no open or tip-matching merged PR",
-            has_upstream=has_upstream,
+            on_remote=on_remote,
         )
     return BranchInfo(
         name=name,
         branch_class=BranchClass.UNIQUE_WORK,
         reason="pushed, ahead of the default branch, no associated PR",
-        has_upstream=has_upstream,
+        on_remote=on_remote,
     )
 
 
@@ -450,15 +479,17 @@ def survey_local_branches(
             else _is_ancestor_of_default(git_runner, name, default_branch)
         )
         prs = prs_by_branch.get(name, [])
+        on_remote = ancestor or _is_on_a_remote(git_runner, branch.tip)
         infos.append(
             classify_branch(
                 name,
                 is_default=is_default,
                 in_worktree=in_worktree,
                 is_ancestor_of_default=ancestor,
-                has_upstream=branch.has_upstream,
+                on_remote=on_remote,
                 tip=branch.tip,
                 prs=prs,
+                default_branch=default_branch,
             )
         )
     return sorted(infos, key=lambda info: (info.branch_class.value, info.name))
@@ -517,9 +548,8 @@ def render_delete_commands_file(infos: typing.Sequence[BranchInfo]) -> str:
         if command is not None:
             lines.append(f"{command}  # {info.reason}")
         else:
-            flag = "-D" if info.branch_class is BranchClass.SQUASH_MERGED else "-d"
             lines.append(
-                f"# git branch {flag} -- {quote_branch_name(info.name)}"
+                f"# git branch -d -- {quote_branch_name(info.name)}"
                 f"  # {info.branch_class.value}: {info.reason}"
             )
     lines.append("")

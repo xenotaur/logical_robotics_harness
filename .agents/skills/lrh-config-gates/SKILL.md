@@ -51,9 +51,71 @@ pre-selected field.
 
 ### Step 1 — Read status
 
+**First decide where this run reads and writes, called `<config-root>`.**
+Derive the remote, the default branch, the current branch and the project's
+path inside the repository:
+
 ```bash
-lrh chain-defaults status --project-root <project-root> --format json
+REMOTE=$(git -C <project-root> remote | grep -qx origin && echo origin || git -C <project-root> remote | head -1)
+DEFAULT_BRANCH=$(git -C <project-root> symbolic-ref "refs/remotes/$REMOTE/HEAD" 2>/dev/null | sed "s@^refs/remotes/$REMOTE/@@")
+echo "remote=$REMOTE default=$DEFAULT_BRANCH branch=$(git -C <project-root> branch --show-current) prefix=$(git -C <project-root> rev-parse --show-prefix)"
 ```
+
+- **Feature branch already tied to an open PR:** the branch is neither empty
+  nor the default branch, and this prints a PR, run from `<project-root>` so
+  that `gh` asks about that repository:
+
+  ```bash
+  cd <project-root> && gh pr list --head <branch> --state open --json number
+  ```
+
+  Then `<config-root>` is `<project-root>`. Nothing else changes for this path.
+  If the command fails, ask the user which path applies.
+- **Otherwise** (the default branch, a detached `HEAD`, or no open PR):
+  `<config-root>` is a private detached worktree at the freshly fetched default
+  branch, so the status shown, the diff and the pushed file are the same copy.
+  The session checkout is never switched and no local branch is created.
+
+If `<project-root>` is not a git repository, the remote or default branch is
+empty (`git remote set-head <remote> --auto` fixes a missing `HEAD`), or the
+block below fails, read status from `<project-root>`, say that a change cannot
+be pushed from here, and ask which remote and branch to use before changing
+anything. If the user wants only a local edit, `<config-root>` is
+`<project-root>` and nothing is committed or pushed.
+
+Create the worktree. The timestamp keeps the name unique, so a worktree kept
+from an earlier declined or failed push never blocks this run:
+
+```bash
+tag="config-gates-$(date -u +%Y%m%dT%H%M%SZ)"
+wt="$(git -C <project-root> rev-parse --show-toplevel)-closeout-$tag"
+git -C <project-root> fetch <remote> <default-branch> --quiet &&
+  git -C <project-root> worktree add --detach "$wt" <remote>/<default-branch> &&
+  git -C "$wt" rev-parse HEAD > "$(git -C "$wt" rev-parse --git-dir)/lrh-closeout-base-$tag" &&
+  echo "tag=$tag worktree=$wt"
+```
+
+`<tag>` is the printed tag. `<config-root>` is the printed worktree path, or
+`<worktree>/<prefix>` when the printed prefix is not empty. Write them out
+literally; shell variables do not carry between calls. **Any stop after this
+point** first removes the worktree if nothing was committed (Step 6), or
+reports its path and commit SHA if something was.
+
+If `project/config/chain-defaults.yaml` is untracked in `<project-root>` and
+absent from `<config-root>`, copy it there and leave the original in place
+until a push is confirmed. If it is untracked in `<project-root>` and the
+default branch has its own copy with different content, stop and report; with
+the same content, carry on with the worktree copy.
+
+If `project/agent_skills.yaml` is untracked in `<project-root>`, copy it into
+`<config-root>` too: its targets decide which installed skills the status read
+and the re-stamp watch. Never commit that copy.
+
+```bash
+lrh chain-defaults status --project-root <config-root> --format json
+```
+
+Say which copy was read.
 
 Parse the structured output. Do not read `project/config/chain-defaults.yaml`
 directly, run `git config --get`, or run `git hash-object` by hand --
@@ -64,7 +126,8 @@ own worktree-`.git/` capture bug is the concrete precedent).
 
 If `profile_exists` is `false`, present that plainly: no
 `chain-defaults.yaml` exists yet at this project root, so there is nothing
-to inspect or change here. Stop -- do not offer to create the file; that is
+to inspect or change here. Remove a private worktree this run created (Step 6),
+then stop -- do not offer to create the file; that is
 `/lrh-land`'s or `/lrh-execute`'s own first-encounter propose-and-confirm
 flow (`chain-defaults.md`), not this skill's job.
 
@@ -131,21 +194,24 @@ permissive reading -- inferring action-authorization from an ambiguous
 reply is a documented anti-pattern in this project's own session history.
 <!-- /GATE-DEFINITION -->
 
-Once confirmed, edit `<project-root>/project/config/chain-defaults.yaml`
+Once confirmed, first check the session checkout on the private-worktree path:
+if `git -C <project-root> status --short --untracked-files=no` shows any
+change, stop and report, because the pushed commit would not include it. Then
+edit `<config-root>/project/config/chain-defaults.yaml`
 with only the confirmed field changes (leave `confirmed_commit`/
 `confirmed_at` and `closeout_with_merge` untouched here -- this step never
 re-stamps confirmation state or touches the read-only field). **Always
-edit the file under `<project-root>`, never a bare relative path** --
-`<project-root>` may differ from the current directory, and editing the
+edit the file under `<config-root>`, never a bare relative path** --
+`<config-root>` may differ from the current directory, and editing the
 wrong clone's file both misses the intended change and can leave a stale
 edit behind in whatever directory happens to be current. Then:
 
 ```bash
-lrh validate --project-dir <project-root>/project
+lrh validate --project-dir <config-root>/project
 ```
 
 (`lrh validate` takes `--project-dir`, not `--project-root` -- point it at
-`<project-root>/project`, not the bare repo root.)
+`<config-root>/project`, not the bare repo root.)
 
 Fix any error before proceeding to Step 5's commit.
 
@@ -154,7 +220,7 @@ them. A field-value change made here will show as stale (or, if
 `chain_init_confirmation` was just set to `skip_if_opted_in` for the first
 time, as no-prior-confirmation) until a human re-confirms -- either live at
 the next `/lrh-land`/`/lrh-execute` chain gate, or in Step 3b below once
-the change has landed on `main`.
+the change has landed on the default branch.
 
 **Valid replies** (Step 3 gate; shown per Gate presentation below):
 "Apply change" · "Keep as is".
@@ -165,8 +231,8 @@ Recommend this step when Step 2 showed `stale: true`; otherwise offer it as
 optional, or skip it if the user has no interest. Ask it as its own
 question -- never combined with Step 3's or Step 4's ask.
 
-If Step 3 made field changes in this run that are not yet on `main`, do not
-offer this step now: the stamp must cover the values on `main`. Say so, and
+If Step 3 made field changes in this run that are not yet on the default
+branch, do not offer this step now: the stamp must cover the values there. Say so, and
 tell the user to re-confirm after those changes land.
 
 Before the first `chain-defaults` call in this skill, run the CLI/skill
@@ -177,15 +243,21 @@ file changed. Also read the `coverage` block: a clean result verifies only the
 configured targets, and any `unwatched_installations` (e.g. Codex's
 `~/.agents/skills`) are not verified until added to `targets:`.
 
-The re-stamp always lands on `main` through Step 5's `main` path, never on a
-feature branch: a stamp committed onto a PR branch would name a commit that
-is not on `main` and mix policy state into an unrelated PR. So, scoped to
-`<project-root>`, create the tmp branch from `origin/main` first (Step 5's
-`main`-path commands, up to the edit), and run everything below there.
+The re-stamp always lands on the default branch through Step 5's
+private-worktree path, never on a feature branch: a stamp committed onto a PR
+branch would name a commit that is not on the default branch and mix policy
+state into an unrelated PR. So, if Step 1 used `<project-root>` as
+`<config-root>`, create the private worktree now (Step 1's commands), re-read
+status there, and use it for everything below. Check for uncommitted tracked
+changes as Step 3 does.
 
 ```bash
-lrh chain-defaults restamp --project-root <project-root> --dry-run
+lrh chain-defaults restamp --project-root <config-root> --dry-run
 ```
+
+The dry run sees only what the worktree holds. If it reports a project-scope
+installed target as missing only because that copy is untracked in
+`<project-root>`, stop and report.
 
 Keep the `plan_digest` it prints. The real run below passes it back with
 `--expect-digest` and refuses if the plan changed in between (e.g. an
@@ -214,10 +286,10 @@ Wait for explicit confirmation before running the re-stamp. A confirm here
 covers only the re-stamp -- never the consent grant.
 <!-- /GATE-DEFINITION -->
 
-Run, on the tmp branch:
+Run, against the private worktree:
 
 ```bash
-lrh chain-defaults restamp --project-root <project-root> --expect-digest <plan_digest>
+lrh chain-defaults restamp --project-root <config-root> --expect-digest <plan_digest>
 ```
 
 If it exits 2, report the error verbatim and stop this step -- nothing was
@@ -225,31 +297,19 @@ written. That covers an unresolved, missing, or unreadable installed
 target, a failed staleness check, an identical stamp, and a plan that no
 longer matches the approved digest; in the last case, offer to start this
 step again from the dry run. Otherwise commit
-the profile change and continue through Step 5's `main` path (including its
-explicit push confirmation). If the user declines the push, say plainly
-that `main`'s profile is unchanged; the fingerprint store was already
-written to the clone's git common dir, but it is bound to a stamp no
-committed profile carries, so it is ignored (user-scope targets keep
-failing closed) until a re-stamp lands. Return to the original branch and
-leave the tmp branch for the user to delete; skip the rest of this step.
+the profile change and continue through Step 5's private-worktree path
+(including its explicit push confirmation). If the user declines the push, say
+plainly that the default branch's profile is unchanged; the fingerprint store
+was already written to the clone's git common dir, but it is bound to a stamp
+no committed profile carries, so it is ignored (user-scope targets keep
+failing closed) until a re-stamp lands. Keep the worktree, report its path and
+commit SHA, and skip the rest of this step.
 
-After the push, return to the original branch. If that branch is `main`,
-fast-forward it so its profile carries the new stamp:
-
-```bash
-git -C <project-root> merge --ff-only origin/main
-```
-
-(after a `git -C <project-root> fetch origin main --quiet`). If the
-fast-forward fails, report it and do not offer Step 4. Then re-read status. Report
-the staleness result honestly. Offer Step 4's consent grant only if
-`<project-root>`'s checked-out `chain-defaults.yaml` now carries the new
-stamp (e.g. a `main` checkout fast-forwarded to `origin/main`). If it
-doesn't -- notably on a PR branch -- do not offer the grant: Step 4 hashes
-the checked-out file, so a grant there would be bound to the old profile
-and could never match. Tell the user to run `/lrh-config-gates` from a
-checkout with the new profile (e.g. `main`, or the PR branch after it
-merges `main`) to grant consent.
+After a confirmed push, re-read status from `<config-root>` before Step 5's
+removal of the worktree, and report the staleness result honestly. Offer Step
+4's consent grant after the push is confirmed, or the pull request is opened,
+and before the worktree is removed: Step 4 hashes the file in the worktree,
+which is the content that was pushed.
 
 **Valid replies** (Step 3b gate; shown per Gate presentation below):
 "Re-stamp" · "Not now". This reply never grants skip consent.
@@ -260,6 +320,20 @@ Ask, as its own distinct question -- never combined with Step 3's ask --
 whether the user wants to grant or regrant local skip-consent for
 `chain_init_confirmation: skip_if_opted_in`. Skip this step entirely if the
 user has no interest in it this run.
+
+**Order:** when this run changed the profile on the private-worktree path, do
+Step 5's commit and push first, then ask this, before the worktree is removed.
+
+**`<grant-root>`** is chosen like this:
+
+- this run pushed a profile change, or opened its pull request, from the
+  private worktree: `<config-root>`;
+- otherwise: `<project-root>` (including the feature-branch path). Read status
+  there and show that copy's values before asking.
+
+If `project/config/chain-defaults.yaml` does not exist under `<grant-root>`,
+stop this step and say so: the command below would exit successfully and
+overwrite any existing consent with an empty value.
 
 If yes:
 
@@ -273,20 +347,22 @@ If yes:
   granted here transferred to a different checkout.
 - The command to be run:
   ```bash
-  git -C <project-root> config --local lrh.chainDefaults.skipConsentHash "$(git -C <project-root> hash-object project/config/chain-defaults.yaml)"
+  git -C <grant-root> config --local lrh.chainDefaults.skipConsentHash "$(git -C <grant-root> hash-object project/config/chain-defaults.yaml)"
   ```
-  **Always run this with `git -C <project-root>`, never a bare `git`
-  invocation from the current directory.** `<project-root>` may differ
-  from the current directory (it is an explicit skill input, per Step 1);
+  **Always run this with `git -C <grant-root>`, never a bare `git`
+  invocation from the current directory.** `<grant-root>` may differ
+  from the current directory (`<project-root>` is an explicit skill input,
+  per Step 1, and the private worktree is elsewhere);
   a bare `git config --local` and `git hash-object` operate on whatever
   clone the current directory happens to be in, which can silently grant
   consent in the wrong clone while leaving the requested `<project-root>`
   clone's consent untouched -- a real P1 finding on this skill's own
   filing PR (`AGENTS.md:24-27`'s "operate on the resolved target, not an
   assumed cwd" principle).
-- This binds consent to the **current on-disk file's content** at the
-  moment the command runs. If Step 3 just edited the file in this same
-  session, that edit is already reflected -- but if the file changes again
+- This binds consent to the **on-disk content of the file under
+  `<grant-root>`** at the moment the command runs, so an edit this run made and
+  pushed is covered. A checkout that does not carry that content yet reads the
+  consent as not valid until it does -- but if the file changes again
   after this grant (including a later `confirmed_commit` re-stamp, e.g. from
   Step 3b or a chain gate), this grant is invalidated and must be re-run; this skill does not
   automatically detect and silently re-grant that later.
@@ -295,7 +371,7 @@ Wait for explicit confirmation before running the command.
 <!-- /GATE-DEFINITION -->
 
 Run the confirmed command, then re-read status
-(`lrh chain-defaults status --project-root <project-root> --format json`)
+(`lrh chain-defaults status --project-root <grant-root> --format json`)
 and confirm `consent.valid` is now `true` before reporting success. If it
 is not (e.g. the file changed between the confirm and the command), report
 the mismatch plainly rather than claiming success -- this is the same
@@ -309,35 +385,68 @@ granting consent for `WI-SKILLS-LRH-CONFIG-GATES` itself.
 
 Skip this step if neither Step 3 nor Step 3b changed anything (a consent
 grant alone, from Step 4, is a local-only git-config write with nothing to
-commit). A Step 3b re-stamp always takes the `main` path below, even when
-the current branch is tied to an open PR.
+commit). A Step 3b re-stamp always takes the private-worktree path below, even
+when the current branch is tied to an open PR.
 
-Determine the current branch, scoped to `<project-root>` like every other
-git operation in this skill:
+**Feature-branch path** (Step 3 field changes only, on a branch already tied to
+an open PR): commit and push as an additional commit to that branch, same as
+any other config change mid-PR -- `git -C <project-root> add ...`,
+`git -C <project-root> commit ...`, `git -C <project-root> push`.
+
+**Private-worktree path:** pushing directly to the default branch always
+requires its own explicit confirmation, even for a small change -- this is a
+standing project constraint, not specific to this skill. Follow
+`lrh-closeout/references/closeout-private-worktree.md` Steps D to H from inside
+the worktree, with `<remote>` and `<default-branch>` where it says `origin` and
+`<base>`, and these differences for a config run:
+
+- **Commit:** stage only `<prefix>project/config/chain-defaults.yaml`, with a
+  message such as `chore(config): update chain-defaults gate policy`.
+- **Step D:** that file is the only path allowed; the closeout path set does
+  not apply.
+- **Step E:** read the protection of the repository behind the remote being
+  pushed to, not `gh`'s default repository:
+
+  ```bash
+  url=$(git remote get-url --push <remote>)
+  gh repo view "$url" --json url --jq .url    # https://<host>/<owner>/<repo>
+  ```
+
+  Pass `--hostname <host>` to each `gh api` call and use `<owner>/<repo>` as
+  `$repo`. If this cannot be read, including for a remote that is not on
+  GitHub, stop and report: no direct push.
+- **Step F:** ask before the push. Its "Do not ask the human again" refers to
+  closeout's earlier approval and does not apply here. After any rebase, show
+  the new SHA and ask again.
+- **Step G:** pass `--repo <host>/<owner>/<repo>` to `gh pr create`, with a
+  `chore(config): ...` title; there is no PR number to put in it.
+- **Step H:** remove the worktree only after the push is confirmed or the pull
+  request reads `MERGED`. Before removing it, re-read status from
+  `<config-root>` for the report, do Step 4 if the user wants a consent grant,
+  and delete any copied `project/agent_skills.yaml`. Run
+  `git -C <project-root> worktree remove <worktree>`, without `--force`. When
+  the push was declined or failed, keep the worktree and report its path and
+  commit SHA; the next run uses a new name.
+
+**An untracked `project/config/chain-defaults.yaml` copied in Step 1.** After a confirmed push (or
+once the closeout pull request reads `MERGED`), and only if the original still
+has the content you copied:
+
+- `<project-root>` has the default branch checked out: delete the original,
+  then fast-forward. If the fast-forward fails, write the pushed file back
+  with `git -C <project-root> show <sha>:<prefix>project/config/chain-defaults.yaml` and report it.
+- Otherwise: overwrite the original with the pushed content, from the same
+  command, so this checkout does not keep the old profile.
 
 ```bash
-git -C <project-root> branch --show-current
+git -C <project-root> fetch <remote> <default-branch> --quiet
+git -C <project-root> merge --ff-only <remote>/<default-branch>
 ```
 
-**If on a feature branch already tied to an open PR (Step 3 field changes
-only):** commit and push as an additional commit to that branch, same as any other config change
-mid-PR -- `git -C <project-root> add ...`, `git -C <project-root> commit
-...`, `git -C <project-root> push`.
+Run those two commands whenever `<project-root>` has the default branch checked
+out, so it carries the pushed file. If the original changed since the copy,
+leave it and tell the user.
 
-**If on `main` (or no open PR context):** pushing directly to `main`
-always requires its own explicit confirmation, even for a small change --
-this is a standing project constraint, not specific to this skill. Use the
-main-worktree-lock tmp-branch workaround this codebase's other skills use
-when the primary worktree has `main` checked out elsewhere, every command
-scoped to `<project-root>`:
-
-```bash
-git -C <project-root> fetch origin main --quiet
-git -C <project-root> checkout -b tmp-config-gates-<slug> origin/main
-# edit + commit here, still under <project-root>
-git -C <project-root> push origin tmp-config-gates-<slug>:main
-git -C <project-root> checkout <original-branch>
-```
 
 State the exact commit(s) about to be pushed and wait for explicit
 confirmation before the push, whichever path applies.
@@ -349,13 +458,20 @@ confirmation before the push, whichever path applies.
 
 Report to the user:
 
-- The full status table as it now stands (re-read after any change).
+- The full status table as it now stands: the last re-read from
+  `<config-root>`, taken before the worktree was removed.
 - Which fields changed, if any (Step 3).
 - Whether gates were re-confirmed (Step 3b): the new stamp, the
   fingerprint plan that was recorded, and the resulting staleness.
 - Whether consent was granted/regranted, and its resulting validity (Step
   4).
-- The commit(s) pushed, if any (Step 5).
+- The commit(s) pushed, if any (Step 5), and the path and commit SHA of any
+  worktree left in place.
+
+If this run created a private worktree and committed nothing, remove it: delete
+any untracked file Step 1 copied in first, then
+`git -C <project-root> worktree remove <worktree>` without `--force`. If it
+refuses, report why.
 
 ---
 
@@ -398,6 +514,7 @@ may answer it.
   only other sanctioned re-stamp point is a live chain-authorization reply
   at `/lrh-land`/`/lrh-execute` Step 2 (`chain-defaults.md`).
 - Does not commit a re-stamp onto a feature or PR branch.
+- Does not switch the session checkout or create a local branch.
 - Does not bundle the skip-consent grant into the field-value confirm, or
   infer consent-granting intent from an ambiguous reply.
 - Does not claim git-config consent transfers across independent clones.

@@ -54,9 +54,73 @@ argument -- this skill always starts from a full status read.
 
 ### Step 1 — Read status
 
+**First decide where this run reads and writes, called `<config-root>`.**
+**Do not assume `origin`/`main`** -- unlike `/lrh-land`, this skill is
+explicitly meant to run against an arbitrary `<project-root>` (any client repo
+`lrh` is installed into), which may use a different remote name or default
+branch (`master`, `trunk`, etc.).
+
+Derive the remote, the default branch, the current branch and the project's
+path inside the repository:
+
 ```bash
-lrh agent-skills status --project-root <project-root> --format json
+REMOTE=$(git -C <project-root> remote | grep -qx origin && echo origin || git -C <project-root> remote | head -1)
+DEFAULT_BRANCH=$(git -C <project-root> symbolic-ref "refs/remotes/$REMOTE/HEAD" 2>/dev/null | sed "s@^refs/remotes/$REMOTE/@@")
+echo "remote=$REMOTE default=$DEFAULT_BRANCH branch=$(git -C <project-root> branch --show-current) prefix=$(git -C <project-root> rev-parse --show-prefix)"
 ```
+
+- **Feature branch already tied to an open PR:** the branch is neither empty
+  nor the default branch, and this prints a PR, run from `<project-root>` so
+  that `gh` asks about that repository:
+
+  ```bash
+  cd <project-root> && gh pr list --head <branch> --state open --json number
+  ```
+
+  Then `<config-root>` is `<project-root>`. Nothing else changes for this path.
+  If the command fails, ask the user which path applies.
+- **Otherwise** (the default branch, a detached `HEAD`, or no open PR):
+  `<config-root>` is a private detached worktree at the freshly fetched default
+  branch, so the status shown, the diff and the pushed file are the same copy.
+  The session checkout is never switched and no local branch is created.
+
+If `<project-root>` is not a git repository, the remote or default branch is
+empty (`git remote set-head <remote> --auto` fixes a missing `HEAD`), or the
+block below fails, read status from `<project-root>`, say that a change cannot
+be pushed from here, and ask which remote and branch to use before changing
+anything. If the user wants only a local edit, `<config-root>` is
+`<project-root>` and nothing is committed or pushed.
+
+Create the worktree. The timestamp keeps the name unique, so a worktree kept
+from an earlier declined or failed push never blocks this run:
+
+```bash
+tag="config-skills-$(date -u +%Y%m%dT%H%M%SZ)"
+wt="$(git -C <project-root> rev-parse --show-toplevel)-closeout-$tag"
+git -C <project-root> fetch <remote> <default-branch> --quiet &&
+  git -C <project-root> worktree add --detach "$wt" <remote>/<default-branch> &&
+  git -C "$wt" rev-parse HEAD > "$(git -C "$wt" rev-parse --git-dir)/lrh-closeout-base-$tag" &&
+  echo "tag=$tag worktree=$wt"
+```
+
+`<tag>` is the printed tag. `<config-root>` is the printed worktree path, or
+`<worktree>/<prefix>` when the printed prefix is not empty. Write them out
+literally; shell variables do not carry between calls. **Any stop after this
+point** first removes the worktree if nothing was committed (Step 5), or
+reports its path and commit SHA if something was.
+
+If `project/agent_skills.yaml` is untracked in `<project-root>` and absent
+from `<config-root>`, copy it there, so its existing keys are preserved, and
+leave the original in place until a push is confirmed. If it is untracked in
+`<project-root>` and the default branch has its own copy with different
+content, stop and report; with the same content, carry on with the worktree
+copy.
+
+```bash
+lrh agent-skills status --project-root <config-root> --format json
+```
+
+Say which copy was read.
 
 Parse the structured output. Do not read `project/agent_skills.yaml`
 directly or re-derive CLI-over-config-over-default precedence by hand --
@@ -92,8 +156,8 @@ other gate in this codebase follows.
 ### Step 3 — Offer field-value changes (its own confirm)
 
 Ask the user whether they want to change any of the 3 editable fields
-(`sources`, `targets`, `scope`). If not, stop -- there is nothing else
-this skill does.
+(`sources`, `targets`, `scope`). If not, remove any private worktree this run
+created (Step 5) and stop -- there is nothing else this skill does.
 
 If yes, collect the desired new value(s). Valid values (also documented in
 the optional LRH schema reference) are:
@@ -114,9 +178,12 @@ and wait for explicit confirmation before writing anything. Never write
 `project/agent_skills.yaml` on an inferred or assumed "yes."
 <!-- /GATE-DEFINITION -->
 
-Once confirmed, write `<project-root>/project/agent_skills.yaml` with
-only the confirmed field changes. **Always write under `<project-root>`,
-never a bare relative path** -- `<project-root>` may differ from the
+Once confirmed, first check the session checkout on the private-worktree path:
+if `git -C <project-root> status --short --untracked-files=no` shows any
+change, stop and report, because the pushed commit would not include it. Then
+write `<config-root>/project/agent_skills.yaml` with
+only the confirmed field changes. **Always write under `<config-root>`,
+never a bare relative path** -- `<config-root>` may differ from the
 current directory. If the file does not yet exist, create it fresh with
 `schema_version: 1` plus only the confirmed fields -- do not invent
 values for fields the user didn't confirm; an omitted field falls back
@@ -129,11 +196,11 @@ else (including any `install.overwrite` value already present)
 untouched. Then:
 
 ```bash
-lrh validate --project-dir <project-root>/project
+lrh validate --project-dir <config-root>/project
 ```
 
 (`lrh validate` takes `--project-dir`, not `--project-root` -- point it
-at `<project-root>/project`, not the bare repo root.)
+at `<config-root>/project`, not the bare repo root.)
 
 **`lrh validate` does not load or check `project/agent_skills.yaml` at
 all** -- it validates work items and other control artifacts
@@ -145,7 +212,7 @@ to confirm the file this skill just wrote still parses and resolves as
 intended, before committing:
 
 ```bash
-lrh agent-skills status --project-root <project-root> --format json
+lrh agent-skills status --project-root <config-root> --format json
 ```
 
 If this raises an error, the edit was malformed -- fix it and re-run
@@ -157,46 +224,63 @@ the printed effective values match what was just confirmed in Step 3.
 
 ### Step 4 — Commit and push
 
-Determine the current branch, scoped to `<project-root>`:
-
-```bash
-git -C <project-root> branch --show-current
-```
-
-**If on a feature branch already tied to an open PR:** commit and push as
-an additional commit to that branch -- `git -C <project-root> add ...`,
+**Feature-branch path** (a branch already tied to an open PR): commit and push
+as an additional commit to that branch -- `git -C <project-root> add ...`,
 `git -C <project-root> commit ...`, `git -C <project-root> push`.
 
-**If on the default branch (or no open PR context):** pushing directly to
-it always requires its own explicit confirmation, even for a small
-change -- this is a standing project constraint, not specific to this
-skill. **Do not assume `origin`/`main`** -- unlike `/lrh-land`, this
-skill is explicitly meant to run against an arbitrary `<project-root>`
-(any client repo `lrh` is installed into), which may use a different
-remote name or default branch (`master`, `trunk`, etc.). Derive both
-first:
+**Private-worktree path:** pushing directly to the default branch always
+requires its own explicit confirmation, even for a small change -- this is a
+standing project constraint, not specific to this skill. Follow
+`lrh-closeout/references/closeout-private-worktree.md` Steps D to H from inside
+the worktree, with `<remote>` and `<default-branch>` where it says `origin` and
+`<base>`, and these differences for a config run:
+
+- **Commit:** stage only `<prefix>project/agent_skills.yaml`, with a message
+  such as `chore(config): update agent-skills install policy`.
+- **Step D:** that file is the only path allowed; the closeout path set does
+  not apply.
+- **Step E:** read the protection of the repository behind the remote being
+  pushed to, not `gh`'s default repository:
+
+  ```bash
+  url=$(git remote get-url --push <remote>)
+  gh repo view "$url" --json url --jq .url    # https://<host>/<owner>/<repo>
+  ```
+
+  Pass `--hostname <host>` to each `gh api` call and use `<owner>/<repo>` as
+  `$repo`. If this cannot be read, including for a remote that is not on
+  GitHub, stop and report: no direct push.
+- **Step F:** ask before the push. Its "Do not ask the human again" refers to
+  closeout's earlier approval and does not apply here. After any rebase, show
+  the new SHA and ask again.
+- **Step G:** pass `--repo <host>/<owner>/<repo>` to `gh pr create`, with a
+  `chore(config): ...` title; there is no PR number to put in it.
+- **Step H:** remove the worktree only after the push is confirmed or the pull
+  request reads `MERGED`. Before removing it, re-read status from
+  `<config-root>` for the report. Run
+  `git -C <project-root> worktree remove <worktree>`, without `--force`. When
+  the push was declined or failed, keep the worktree and report its path and
+  commit SHA; the next run uses a new name.
+
+**An untracked `project/agent_skills.yaml` copied in Step 1.** After a confirmed push (or
+once the closeout pull request reads `MERGED`), and only if the original still
+has the content you copied:
+
+- `<project-root>` has the default branch checked out: delete the original,
+  then fast-forward. If the fast-forward fails, write the pushed file back
+  with `git -C <project-root> show <sha>:<prefix>project/agent_skills.yaml` and report it.
+- Otherwise: overwrite the original with the pushed content, from the same
+  command, so this checkout does not keep the old policy.
 
 ```bash
-REMOTE=$(git -C <project-root> remote | grep -qx origin && echo origin || git -C <project-root> remote | head -1)
-DEFAULT_BRANCH=$(git -C <project-root> symbolic-ref "refs/remotes/$REMOTE/HEAD" 2>/dev/null | sed "s@^refs/remotes/$REMOTE/@@")
+git -C <project-root> fetch <remote> <default-branch> --quiet
+git -C <project-root> merge --ff-only <remote>/<default-branch>
 ```
 
-If `$REMOTE` or `$DEFAULT_BRANCH` comes back empty (no remote configured,
-or the remote's `HEAD` symref was never set locally -- `git remote set-
-head "$REMOTE" --auto` fixes the latter), stop and ask the user which
-remote/branch to target rather than guessing `origin`/`main`. Otherwise,
-use the main-worktree-lock tmp-branch workaround this codebase's other
-skills use when the primary worktree has the default branch checked out
-elsewhere, every command scoped to `<project-root>` and using the
-derived values:
+Run those two commands whenever `<project-root>` has the default branch checked
+out, so it carries the pushed file. If the original changed since the copy,
+leave it and tell the user.
 
-```bash
-git -C <project-root> fetch "$REMOTE" "$DEFAULT_BRANCH" --quiet
-git -C <project-root> checkout -b tmp-config-skills-<slug> "$REMOTE/$DEFAULT_BRANCH"
-# edit + commit here, still under <project-root>
-git -C <project-root> push "$REMOTE" "tmp-config-skills-<slug>:$DEFAULT_BRANCH"
-git -C <project-root> checkout <original-branch>
-```
 
 State the exact commit(s) about to be pushed and wait for explicit
 confirmation before the push, whichever path applies.
@@ -208,10 +292,17 @@ confirmation before the push, whichever path applies.
 
 Report to the user:
 
-- The full status table as it now stands (re-read after any change).
+- The full status table as it now stands: the last re-read from
+  `<config-root>`, taken before any worktree was removed.
 - Which fields changed, if any, and whether `project/agent_skills.yaml`
   was created fresh or edited.
-- The commit(s) pushed, if any.
+- The commit(s) pushed, if any, and the path and commit SHA of any worktree
+  left in place.
+
+If this run created a private worktree and committed nothing, remove it: delete
+the copy of an untracked file first if Step 1 made one, then
+`git -C <project-root> worktree remove <worktree>` without `--force`. If it
+refuses, report why.
 
 ---
 

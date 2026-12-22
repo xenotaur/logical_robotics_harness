@@ -4,14 +4,18 @@ type: design_proposal
 title: "Conversation Export Manifest Taxonomy"
 status: adopted
 created_on: 2026-09-25
-updated_on: 2026-12-14
-implementation_status: partial
+updated_on: 2026-12-22
+implementation_status: implemented
+implemented_by:
+  - WI-CONVERSATIONS-EXPORT-MANIFEST-KIND-VALIDATION
+  - WI-SESSION-SYNC-JULES-INGESTION
+  - WI-CONVERSATIONS-FAMILY2-ARCHIVE-INGESTION-CONTRACT
 parent: "PROP-LRH-CONVERSATIONS-STORAGE-INTEROP"
 related_design:
   - "project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md"
   - "project/design/proposals/proposed/lrh-conversations-storage-interop/01_chatgpt_pdf_import.md"
   - "project/design/backlog.md"
-  - "project/work_items/proposed/WI-SESSION-SYNC-JULES-INGESTION.md"
+  - "project/work_items/resolved/WI-SESSION-SYNC-JULES-INGESTION.md"
 supersedes: []
 superseded_by: null
 ---
@@ -25,6 +29,14 @@ conversation-export/transcript metadata shapes. It also ratifies, with a
 rationale, the per-tool `kind` literals already used by the shared-manifest
 family, and defers enforcement tooling in favor of a discoverable, concrete
 trigger for revisiting that decision later.
+
+**Implementation status (2026-12-22):** all four Implementation Plan steps are
+done. The text below records the decision as it was made, so its "planned" and
+"not yet implemented" wording is historical. The Family 2 contract landed in
+`src/lrh/conversations/archive_ingestion.py`. It settles the Open Questions
+reconciliation by keeping `started_at`/`updated_at`, requiring `imported_at` on
+imports only, and writing `schema_version` 2 with `attempt_key`, `privacy` and
+`authority`; version 1 records stay readable without migration.
 
 ## Background / Motivation
 

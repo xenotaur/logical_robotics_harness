@@ -3,7 +3,7 @@ execution_id: 2026_12_22_19_33_04_WI_SKILLS_ARGUMENT_SUBSTITUTION_SAFE_SNIPPETS_
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_ARGUMENT_SUBSTITUTION_SAFE_SNIPPETS_CONFIRM)[2026-12-22T19:33:04+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
+rerun_of: 2026_12_22_07_48_37_WI_SKILLS_ARGUMENT_SUBSTITUTION_SAFE_SNIPPETS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/994
 commit:
 created_at: 2026-12-22T19:33:04+00:00

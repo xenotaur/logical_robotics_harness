@@ -14,7 +14,7 @@ related_focus: []
 related_roadmap: []
 related_workstreams: []
 related_design:
-  - project/design/audits/meta-tests-layout-audit.md
+  - project/audits/2026-12-20-meta-tests-layout-audit.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -28,7 +28,7 @@ forbidden_actions:
 acceptance:
   - "STYLE.md section Test Tree Layout gains one short paragraph saying tests/meta_tests/ groups tests by lrh meta subcommand alongside its module mirrors"
   - "The paragraph says a subcommand's file usually pairs a library class with a CLI class but need not, and that new lrh meta subcommands follow the same grouping"
-  - "The paragraph cites project/design/audits/meta-tests-layout-audit.md for the reasoning"
+  - "The paragraph cites project/audits/2026-12-20-meta-tests-layout-audit.md for the reasoning"
   - "No other rule in the section changes"
   - lrh validate passes with 0 errors
 required_evidence:
@@ -53,7 +53,7 @@ are named for an `lrh meta` subcommand (`config`, `init`, `inspect`, `list`,
 `register`, `set_unset`, `where`), and `src/lrh/meta/` has no modules with
 those names.
 
-The audit in `project/design/audits/meta-tests-layout-audit.md` (PR #986)
+The audit in `project/audits/2026-12-20-meta-tests-layout-audit.md` (PR #986)
 evaluated splitting the directory and recommended leaving it in place: six
 files hold both library and CLI tests, so a split would cut files in two for
 no gain in coverage. It also recommended writing the grouping down.
@@ -76,7 +76,7 @@ Prior-art check:
    - a subcommand's file usually pairs a library class with a CLI class, but
      need not (`where_test.py` is CLI-only);
    - new `lrh meta` subcommands follow the same grouping;
-   - the reasoning is in `project/design/audits/meta-tests-layout-audit.md`.
+   - the reasoning is in `project/audits/2026-12-20-meta-tests-layout-audit.md`.
 
 ## Non-Goals
 
@@ -93,7 +93,7 @@ Prior-art check:
 - The paragraph says a subcommand's file usually pairs a library class with a
   CLI class but need not, and that new `lrh meta` subcommands follow the same
   grouping.
-- The paragraph cites `project/design/audits/meta-tests-layout-audit.md` for
+- The paragraph cites `project/audits/2026-12-20-meta-tests-layout-audit.md` for
   the reasoning.
 - No other rule in the section changes.
 - `lrh validate` passes with 0 errors.
@@ -114,4 +114,3 @@ land in either order.
 - `STYLE.md` is guidance other agents follow. Keep the paragraph specific to
   `tests/meta_tests/` so it is not read as permission to group by subcommand
   elsewhere.
-- If the audit report moves to `project/audits/`, the citation needs updating.

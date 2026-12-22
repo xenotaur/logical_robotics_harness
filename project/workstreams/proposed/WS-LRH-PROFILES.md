@@ -15,6 +15,7 @@ related_design:
 work_items:
 - "WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD"
 - "WI-LRH-PROFILES-RESOLVER"
+- "WI-LRH-PROFILES-WIRING"
 execution_records: []
 evidence: []
 exit_criteria:
@@ -66,14 +67,14 @@ changes).
 
 ## Work Items
 
-Items 1 and 2 below have work items: `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD`
-(resolved) and `WI-LRH-PROFILES-RESOLVER`. The rest are still planned (see
+Items 1 to 3 below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD` and
+`WI-LRH-PROFILES-RESOLVER` are resolved. Items 4 and 5 are still planned (see
 PROP-LRH-PROFILES, "Decisions Recorded"). The stage moves from `designed` to `planned` once they all exist.
 In proposed order:
 
 1. **WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD** — make Settings non-destructive under an override (standalone; ships first).
 2. **WI-LRH-PROFILES-RESOLVER**: the `lrh.meta.profiles` resolver plus tests.
-3. Wire the resolver into Meta resolution, `meta init`, `serve`, assist templates,
+3. **WI-LRH-PROFILES-WIRING**: wire the resolver into Meta resolution, `meta init`, `serve`, assist templates,
    help text, and release-smoke sanitising.
 4. Console: a short macOS spike (webview-store isolation, `open -n`), then
    per-profile app config dir, child `LRH_PROFILE` and `LRH_CONFIG`,

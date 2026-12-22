@@ -13,3 +13,7 @@
 - [`2026-09-22-session-sync-export-ecosystem-audit.md`](2026-09-22-session-sync-export-ecosystem-audit.md):
   end-to-end audit of `lrh sessions` sync/mirror, the per-backend conversation
   exporters, and session-identity capture, with recommendations.
+- [`2026-12-20-meta-tests-layout-audit.md`](2026-12-20-meta-tests-layout-audit.md):
+  audit of `tests/meta_tests/` against the test tree layout rules, with a
+  classification of each file, the `lrh meta` CLI wiring gaps it found, and a
+  recommendation to leave the directory in place.

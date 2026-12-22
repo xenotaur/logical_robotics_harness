@@ -19,7 +19,7 @@ Safety rules, each covered by tests:
   ``claude://`` address for that session, built here from a validated session
   id and never copied from the snapshot. The artifact viewer refuses such
   links, so the ``artifact`` page shows the title as text with a button that
-  copies the session id. Anything else is text.
+  copies that address. Anything else is text.
 - Status is shown as a text label plus a shape, never colour alone.
 """
 
@@ -137,20 +137,20 @@ def session_name(session: dict[str, typing.Any], *, link: bool) -> str:
     """The exact session title, with a way to reach the session.
 
     With ``link`` the title links to the session; without it, a button copies
-    the session id. An id with no known address gets neither.
+    that address, since the app cannot find a session by its id. An id with
+    no known address gets neither.
     """
     title = f'<span class="session-title">{esc(session.get("title"))}</span>'
-    session_id = session.get("session_id")
-    url = session_url(session_id)
+    url = session_url(session.get("session_id"))
     if url is None:
         return title
     if link:
         return f'<a class="session-link" href="{esc(url)}">{title}</a>'
     return (
-        f'{title} <button type="button" class="copy copy-id" '
-        f'data-session-id="{esc(session_id)}" '
-        f'aria-label="Copy session ID: {esc(session.get("title"))}">'
-        "Copy session ID</button>"
+        f'{title} <button type="button" class="copy copy-link" '
+        f'data-session-link="{esc(url)}" '
+        f'aria-label="Copy session link: {esc(session.get("title"))}">'
+        "Copy session link</button>"
     )
 
 
@@ -917,7 +917,7 @@ def render(snapshot: typing.Any, *, output_format: str = "artifact") -> str:
 
     The formats differ in two ways: ``standalone`` is a complete HTML document
     whose session titles are links, and ``artifact`` is the page body with a
-    Copy session ID button beside each title instead.
+    Copy session link button beside each title instead.
 
     Raises:
         RenderError: the format is unknown or the snapshot has validation

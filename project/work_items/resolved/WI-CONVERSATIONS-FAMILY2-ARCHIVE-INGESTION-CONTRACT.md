@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Added archive_ingestion.py; Codex and Jules attempt.json writers build validated schema_version 2 records; version 1 stays readable. Merged in PR #997.'
 blocked_reason: null
 blocked: false
 id: WI-CONVERSATIONS-FAMILY2-ARCHIVE-INGESTION-CONTRACT
 title: Define and validate the Family 2 Archive Ingestion Record contract
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony
@@ -87,6 +87,15 @@ What the Jules zip format showed (documented in the
   `ConversationExportManifest`.
 - Bring both existing producers onto it, or document why not.
 - Update the enforcement-trigger comment in `export_manifest.py`.
+
+## Required Changes
+
+1. Add `src/lrh/conversations/archive_ingestion.py` with the contract, the
+   `kind`-to-`source_tool` mapping and a validator.
+2. Have `codex_archive.py` and `jules_archive.py` build their `attempt.json`
+   through it (`schema_version` 2), keeping version 1 records readable.
+3. Update the enforcement-trigger comment in `export_manifest.py`.
+4. Add tests under `tests/conversations_tests/`.
 
 ## Non-Goals
 

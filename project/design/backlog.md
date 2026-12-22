@@ -1871,18 +1871,49 @@ style as
 `gate_staleness.py`/`confirm_fixes_batch.py`/`chain_defaults_status.py`)
 that a skill calls and reports verbatim rather than composing freely.
 
-**Status:** Open. WI filed and PR opened; not yet implemented. A handoff
-prompt was rendered for a fresh session to pick this up, since the filing
-session was mid-task on unrelated work.
+**Status:** Resolved — 2026-12-15, `WI-SKILLS-LRH-NEXT-STEP-REPORTING`,
+PR #941. The decision matrix is
+`project/design/open_prerequisite_closing_questions.md` (D4, approved
+2026-12-13): an inline rule at each report step, with the canonical text in
+`src/lrh/skills/_shared/lifecycle-chain.md` under "Closing question: open
+prerequisites first". It is wider than this entry's first framing: it covers
+any open prerequisite (an unmerged filing or reopening PR, `blocked: true` or
+a decision the report names as open, an unresolved `depends_on`) and the
+closing question itself, including the desktop next-step box. It sits in seven
+skills (`/lrh-execute`, `/lrh-land`, `/lrh-closeout`, `/lrh-work-item`,
+`/lrh-proposal`, `/lrh-workstream`, `/lrh-work-remains`), and
+`tests/packaging_tests/skills_open_prereq_closing_question_test.py` pins the
+text at each site and install target.
 
-**Related:** `project/work_items/proposed/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`;
-`src/lrh/skills/lrh-work-item/references/lrh-work-item-workflow.md:99-123`;
-`src/lrh/skills/lrh-proposal/SKILL.md:373-380`;
-`src/lrh/skills/lrh-workstream/SKILL.md:357-364`;
-`src/lrh/skills/lrh-work-remains/SKILL.md:92-96`;
-`src/lrh/skills/lrh-work-remains/references/remains-checklist.md:9-25`;
-`src/lrh/skills/lrh-work-item/references/prior-art-check.md:22-47`;
-`src/lrh/skills/lrh-implement/SKILL.md:293-326`;
+Not chosen, per D4: an `AGENTS.md` rule (it applies only inside this repo,
+while `lrh skills install --scope user` installs skills for every
+repository), and a CLI next-action command, which D4 deferred unless a hook
+needed more than readiness. The hook has since been built without one: the
+opt-in `lrh hooks closing-question` (`WI-CLOSING-QUESTION-HOOK`, PR #983;
+design D5). See "Deferred: a PreToolUse hook on the closing-question box", now
+Closed, later in this file.
+
+Remaining gap: the inline rule is advisory and reaches only a session that has
+one of those skills loaded. Where the hook is enabled, it also denies a Claude
+desktop next-step box that offers `/lrh-execute <WI>` or `/lrh-implement <WI>`
+(the ID directly after the command) when that work item is not `proposed`, is
+not `blocked: false`, or has an unresolved `depends_on` on `origin/main`. It
+does not catch an ID named elsewhere in the question ("Implement WI-X now with
+/lrh-execute?"), a workstream target, free-text answers (the shape of the
+original incident), or `AskUserQuestion` cards. The test named
+above checks that the rule text is present, not that agents follow it.
+Already-installed copies of the skills get the rule only after
+`lrh skills install` is run again.
+
+**Related:** `project/work_items/resolved/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`;
+`project/design/open_prerequisite_closing_questions.md`; harness PR #941;
+`src/lrh/skills/lrh-work-item/references/lrh-work-item-workflow.md`;
+`src/lrh/skills/lrh-proposal/SKILL.md`;
+`src/lrh/skills/lrh-workstream/SKILL.md`;
+`src/lrh/skills/lrh-work-remains/SKILL.md`;
+`src/lrh/skills/lrh-work-remains/references/remains-checklist.md`;
+`src/lrh/skills/lrh-work-item/references/prior-art-check.md`;
+`src/lrh/skills/lrh-implement/SKILL.md`;
 harness PR #602; agent memory `feedback_wi_next_step_reporting.md`.
 
 ---
@@ -2619,13 +2650,13 @@ Moving it into the skills needs a work item.
   `src/lrh/cli/main.py` and `docs/reference/cli/steward.md`.
 - Consider having `lrh steward evidence` report this fact for each session,
   so steward triage stops classifying such sessions as done.
-- Fold this into `WI-SKILLS-LRH-NEXT-STEP-REPORTING` (still proposed), which
-  already covers how skills report next steps, rather than filing a
-  duplicate.
+- `WI-SKILLS-LRH-NEXT-STEP-REPORTING` is resolved (PR #941) and covers open
+  prerequisites in the closing question, not this "who carries this forward"
+  offer, so file a separate work item rather than reopening it.
 
 **Status:** Open.
 
-**Related:** `project/work_items/proposed/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`
+**Related:** `project/work_items/resolved/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md`
 and the backlog entry "Agents suggesting premature WI/proposal/workstream
 implementation while the filing PR is still unmerged";
 `project/design/proposals/proposed/lrh-session-steward/00_proposal.md`;
@@ -2753,7 +2784,7 @@ work dashboard (PR #976). Deferred because it needs a choice of host app and
 trust level, and the dashboard is usable without it.
 
 **Gap:** the claude.ai artifact viewer refuses `claude://` links, so the private
-artifact can only offer a Copy session ID button. Links are kept on the local
+artifact can only offer a Copy session link button. Links are kept on the local
 `--format standalone` page. The LRH Console has no such limit: its native code
 hands the link to the operating system.
 

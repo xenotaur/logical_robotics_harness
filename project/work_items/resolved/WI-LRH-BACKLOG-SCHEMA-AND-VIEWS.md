@@ -2,10 +2,10 @@
 id: WI-LRH-BACKLOG-SCHEMA-AND-VIEWS
 title: "Backlog entry schema, lrh validate checks, and read-only lrh backlog list/search"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #973 (commit f089fe2eda52d3b571781afe3f2cb26caa0b7804): backlog entry schema, lrh validate backlog checks, and read-only lrh backlog list and search.'
 owner: null
 contributors: []
 assigned_agents: []

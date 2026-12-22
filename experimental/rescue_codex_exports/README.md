@@ -19,8 +19,8 @@ all, to find or relocate exports still stranded in OS temporary storage.
 
 ## Ownership boundary
 
-This layer is a **recovery layer**, not an archive: it gets exports out of temporary storage and does
-not own the durable archive.
+This layer is a **recovery layer**, not an archive: it gets exports out of
+temporary storage and does not own the durable archive.
 
 | Layer | Owns | Hard invariant |
 | :--- | :--- | :--- |

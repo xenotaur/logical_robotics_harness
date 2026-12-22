@@ -119,6 +119,7 @@ You have now seen the two habits that carry over to other LRH skills: check whet
 - [Use LRH with agent assistants](../how-to/use-lrh-with-agent-assistants.md) — install and configure skills, including for other agents.
 - [Keep skills up to date](../how-to/keep-skills-up-to-date.md) — installed skills are a copy and do not update automatically when LRH is upgraded.
 - [Export and session ID skills](../reference/export-and-session-id-skills.md) — reference for those two skill families.
+- [LRH skills](../reference/skills.md) — every skill, when to use it, and what argument it takes.
 - [From thin work item to prompt-ready item](work-item-readiness.md) — what to do with a work item after you create one.
 
 A future tutorial will cover chain authorization: how skills such as `/lrh-land` and `/lrh-execute` run several steps in a row, and how you set the completion and stop-work conditions they run under. This tutorial does not cover it.

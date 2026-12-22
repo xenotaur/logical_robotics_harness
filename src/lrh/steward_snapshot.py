@@ -24,6 +24,8 @@ import typing
 
 import yaml
 
+from lrh.approval import question_record
+
 SNAPSHOT_SCHEMA = "lrh.steward.snapshot"
 SNAPSHOT_SCHEMA_VERSION = 1
 
@@ -663,6 +665,13 @@ def _check_ask(
             "ready_reply",
             f"{where}.ready_reply",
             f"a {ask['kind']} ask needs a non-empty ready_reply",
+        )
+    record_id = ask.get("question_record")
+    if record_id is not None and not question_record.is_record_id(record_id):
+        report.error(
+            "question_record",
+            f"{where}.question_record",
+            f"{record_id!r} is not a gate question record id",
         )
     locks = ask.get("locks")
     if locks is not None and _check_list(locks, f"{where}.locks", report):

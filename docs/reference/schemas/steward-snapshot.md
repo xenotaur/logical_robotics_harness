@@ -157,6 +157,7 @@ Unsorted session has no thread, so it has none either.
 | `ready_reply` | for `simple_yes` and `choose` | string | The reply to paste. Required and non-empty for `simple_yes` and `choose`; optional for `outside_step`, `real_decision` and `moot`, which may have no ready text. |
 | `locks` | no | list | `{pr, head_sha}` pairs the reply is pinned to. Each `pr` must be a key in the top-level `prs` with a known `head_sha`, and the reply text should state the same SHA. |
 | `after_reply` | no | string | What the session does once it gets the reply. |
+| `question_record` | no | string | Id of the [gate question record](gate-question-record.md) the session published for this question, such as `gq-20261222T205225Z-0123456789ab`. Only the id's form is checked, not whether the record still exists. |
 
 #### `parked`
 
@@ -547,6 +548,7 @@ Each finding has a stable `code`.
 | `session_id` | A session id (`session_id`, `generator.steward_session` or a `user_actions[].unblocks` entry) does not start with `local_`. |
 | `duplicate_session` | A session id appears twice. |
 | `question_length` | `ask.question` is longer than 300 characters. |
+| `question_record` | `ask.question_record` is not a gate question record id. |
 
 ### Snapshot warnings
 

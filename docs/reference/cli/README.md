@@ -39,6 +39,7 @@ Add content here when the reader already knows which command they need and wants
 - [`skills`](skills.md) — install and inspect LRH agent skills for Claude, Codex, and Antigravity targets, and export ChatGPT upload bundles and a Claude plugin marketplace.
 - [`backlog`](backlog.md) — list and search per-file backlog entries, and search legacy backlog files; read-only.
 - [`memory`](memory.md) — write, list, validate, repair, recover orphaned worktree memories, sync, read, search, export, import, and transfer Claude Code's per-project memory corpus.
+- [`approval`](approval.md) — publish a gate question record, and list the pending ones.
 - [`chain-defaults`](chain-defaults.md) — report chain-authorization gate policy, skip-consent validity, and gate-definition staleness.
 - [`agent-skills`](agent-skills.md) — report `project/agent_skills.yaml`'s resolved install-policy state.
 - [`pr-brief`](pr-brief.md) — gather facts for, and render, a visual pull request briefing (used by `/lrh-pr-explain`).

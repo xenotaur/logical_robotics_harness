@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import subprocess
@@ -35,6 +36,7 @@ from lrh import (
     steward_workflow,
 )
 from lrh import version as lrh_version
+from lrh.approval import question_record
 from lrh.assist import request_cli, snapshot_cli, sourcetree_surveyor
 from lrh.cli import argcomplete_adapter
 from lrh.cli import github as github_cli
@@ -124,6 +126,115 @@ def _run_check_id(
         raise SystemExit(3) from err
     print(planning_id_check.format_text_result(result), end="")
     raise SystemExit(result.exit_code)
+
+
+def _add_approval_parser(subparsers: argparse._SubParsersAction) -> None:
+    parser = subparsers.add_parser(
+        "approval",
+        help="Gate question records: publish one, or list those pending.",
+    )
+    approval_subparsers = parser.add_subparsers(dest="approval_command", required=True)
+    publish_parser = approval_subparsers.add_parser(
+        "publish",
+        help="Write a gate question record and print its id.",
+        description=(
+            "Write a gate question record from a JSON request and print its id. "
+            "Exit codes: 0 written; 1 the gate still has an unsettled input, so "
+            "it stays live-only; 2 the request is invalid or the record could "
+            "not be written."
+        ),
+    )
+    publish_parser.add_argument(
+        "--input",
+        required=True,
+        metavar="FILE",
+        help="publish request JSON file, or - for standard input",
+    )
+    publish_parser.add_argument(
+        "--ttl-minutes",
+        type=int,
+        default=int(question_record.DEFAULT_TTL.total_seconds() // 60),
+        help="minutes until the record expires, at most 1440 (default: %(default)s)",
+    )
+    list_parser = approval_subparsers.add_parser(
+        "list",
+        help="List pending (unexpired) gate question records. Read-only.",
+    )
+    for subparser in (publish_parser, list_parser):
+        subparser.add_argument(
+            "--format",
+            choices=("text", "json"),
+            default="text",
+            help="output format (default: text)",
+        )
+
+
+def _run_approval(args: argparse.Namespace) -> int:
+    """Dispatch ``lrh approval``; returns the exit code."""
+    directory = question_record.gates_dir(os.environ)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    try:
+        if args.approval_command == "publish":
+            return _run_approval_publish(args, directory, now)
+        listing = question_record.list_pending(directory, now=now)
+    except question_record.UnsettledInputError as err:
+        print(f"not published, ask live: {err}", file=sys.stderr)
+        return 1
+    except question_record.RecordError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    rows = [question_record.summary(record) for record in listing.pending]
+    if args.format == "json":
+        data = {
+            "pending": rows,
+            "expired": listing.expired,
+            "invalid": [
+                {"path": str(path), "reason": reason}
+                for path, reason in listing.invalid
+            ],
+        }
+        print(json.dumps(data, indent=2))
+        return 0
+    for path, reason in listing.invalid:
+        print(f"warning: skipped {path}: {reason}", file=sys.stderr)
+    if not rows:
+        print("No pending gate questions.")
+    for row in rows:
+        print(
+            f"{row['id']}  {row['repository']}#{row['pr']}  {row['gate']}  "
+            f"created {row['created_at']}  expires {row['expires_at']}"
+        )
+    return 0
+
+
+def _run_approval_publish(
+    args: argparse.Namespace, directory: Path, now: datetime.datetime
+) -> int:
+    try:
+        if args.input == "-":
+            text = sys.stdin.read()
+        else:
+            text = Path(args.input).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as err:
+        raise question_record.RecordError(
+            f"could not read {args.input}: {err}"
+        ) from err
+    if not 1 <= args.ttl_minutes <= question_record.MAX_TTL.total_seconds() // 60:
+        raise question_record.RecordError("--ttl-minutes must be from 1 to 1440")
+    published = question_record.publish(
+        question_record.parse_json(text),
+        directory=directory,
+        now=now,
+        ttl=datetime.timedelta(minutes=args.ttl_minutes),
+    )
+    record = published.record
+    if args.format == "json":
+        fields = ("id", "plan_hash", "valid_replies", "created_at", "expires_at")
+        data = {field: record[field] for field in fields}
+        print(json.dumps({**data, "path": str(published.path)}, indent=2))
+    else:
+        print(record["id"])
+    return 0
 
 
 def _resolve_meta_workspace(args: argparse.Namespace) -> workspace.MetaWorkspace:
@@ -1182,6 +1293,8 @@ def main() -> None:
     )
     steward_threads_resolve_parser.add_argument("threads", help="threads.yaml file")
     steward_threads_resolve_parser.add_argument("facts", help="session-facts JSON file")
+
+    _add_approval_parser(subparsers)
 
     dependency_map_parser = subparsers.add_parser(
         "dependency-map",
@@ -2246,6 +2359,11 @@ def main() -> None:
         if passthrough_args:
             parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
         raise SystemExit(_run_steward(args, steward_parser))
+
+    if args.command == "approval":
+        if passthrough_args:
+            parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+        raise SystemExit(_run_approval(args))
 
     if args.command == "confirm-fixes":
         if args.confirm_fixes_command == "check-batch-routine":

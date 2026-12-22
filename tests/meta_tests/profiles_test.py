@@ -181,7 +181,9 @@ class TestNamedProfilePaths(unittest.TestCase):
 
         for config_home in (loop, lrh_loop.parent):
             with self.subTest(config_home=config_home):
-                with self.assertRaisesRegex(profiles.MetaProfileError, "unusable"):
+                with self.assertRaisesRegex(
+                    profiles.MetaProfileError, "profiles directory is unusable"
+                ):
                     profiles.resolve_profile(
                         "work", {"XDG_CONFIG_HOME": str(config_home)}
                     )

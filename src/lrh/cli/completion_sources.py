@@ -31,7 +31,8 @@ def request_template_names(
                 environ=environ,
             )
         )
-    except (FileNotFoundError, OSError):
+    except (FileNotFoundError, OSError, ValueError):
+        # A bad template override or LRH_PROFILE must not break completion.
         names = set()
     names.update(request_catalog.request_names())
     return _filter_sorted(names, prefix)

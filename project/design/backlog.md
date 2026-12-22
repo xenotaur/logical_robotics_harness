@@ -1578,8 +1578,7 @@ immediate problem of exports already stranded in OS temp storage.
 scripts (`find_exports.py` read-only scan/classify, `move_exports.py`
 copy-verify-delete migration) that find `lrh-codex-export-*` directories
 under an arbitrary root and consolidate them into `~/.lrh/private/codex/`,
-the durable location `SKILL.md` Step 2 already documents but the routine
-capture path doesn't use. Covers Required Change #5 of the work item above
+the location `SKILL.md` Step 2 then documented as the durable alternative. Covers Required Change #5 of the work item above
 ("import/migrate existing... export directories... into the durable
 archive") narrowly, not the rest of its scope. `<dest>/MIGRATION_LOG.md`
 records every directory's origin so nothing moved by this tool loses

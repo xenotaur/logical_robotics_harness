@@ -19,9 +19,8 @@ all, to find or relocate exports still stranded in OS temporary storage.
 
 ## Ownership boundary
 
-This layer is a **recovery layer**, same posture as its sibling
-`rescue_claude_sessions/`: it gets files out of temporary storage. It does not
-own the durable archive.
+This layer is a **recovery layer**, not an archive: it gets exports out of temporary storage and does
+not own the durable archive.
 
 | Layer | Owns | Hard invariant |
 | :--- | :--- | :--- |
@@ -55,8 +54,9 @@ python3 move_exports.py            # dry run
 python3 move_exports.py --apply
 ```
 
-Then bring the result, or any other folder of export directories, into the
-durable archive (dry run first; the sources are left in place):
+Then bring the result, or any other folder that directly contains export
+directories (the importer does not search nested folders), into the durable
+archive (dry run first; the sources are left in place):
 
 ```bash
 lrh conversation import-codex-exports ~/.lrh/private/codex --dry-run

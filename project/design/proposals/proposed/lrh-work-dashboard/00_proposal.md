@@ -4,7 +4,7 @@ type: design_proposal
 title: "LRH Work Dashboard — Workflows, Threads and Sessions from a Steward Snapshot"
 status: proposed
 created_on: 2026-12-11
-updated_on: 2026-12-11
+updated_on: 2026-12-19
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -51,8 +51,8 @@ open sessions at all, though their threads are live. Embodied AI has no LRH
 control plane.
 
 The steward proposal already reserves `snapshots/` and `digests/` in its store
-(`lrh-session-steward/00_proposal.md:185-188`) and splits work into a CLI that
-emits JSON and skills that keep judgment (`:97-99`). This proposal gives
+(`lrh-session-steward/00_proposal.md`, Decision 6) and splits work into a CLI that
+emits JSON and skills that keep judgment (Decision 1). This proposal gives
 `snapshots/` its format and a reader.
 
 ## Prior Art Check
@@ -156,8 +156,8 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
 
 - **Provenance.** Each session has `verified: {at, by, method}`; each PR has
   `head_sha`, its CI result as observed (`ci: {passed, total}`), open review
-  threads, mergeability and `checked_at`; `run_id` stays `null` until
-  steward runs exist (`WI-LRH-STEWARD-STORE-AND-RUNS`).
+  threads, mergeability and `checked_at`; `run_id` is `null` when no run
+  wrote the snapshot, as for every survey and digest (steward Decision 5).
 - **Identity.** PR keys are always `owner/repo#n`; session ids are copied from
   tool output, never typed.
 - **Content limits.** `question` is a quote of at most 300 characters with no
@@ -179,6 +179,39 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   a known head.
 - **Open inbox rows with no listed session** go in an optional top-level
   `inbox_items` list (same amendment), so the page can show them.
+- **Steward-raised issues** (amended 2026-12-19) go in an optional top-level
+  `steward_issues` list: `{id, sessions, step, facts, evidence, raised_at,
+  message_sent_at}`. `facts` is at most 300 characters of checked facts, with no
+  transcript text; `evidence` names PRs, sessions or commits. An entry is
+  dropped once the issue is settled. This is a separate list, not a new
+  `ask.kind`, because the issue is the steward's and the session's own ask must
+  be kept. Options: an optional field, or schema version 2 so that older readers
+  fail. **Chosen: the optional field**, as for `inbox_items`. An older `lrh`
+  leaves the issues out without saying so, which is acceptable for a private
+  file that is rebuilt often.
+- **Box or text** (amended 2026-12-19). An optional `ask.surface`, `card` or
+  `text`, records whether the question is shown as a question box. The build
+  takes it from the scan: `open_question` gives `card`; `open_offer` alone gives
+  `text`; an uncertain finding gives neither. It is set only for an ask judged
+  in this build: a carried ask (below) has none, because the scan may be showing
+  a different question. `ask.surface` joins the fixed vocabularies above.
+- **Hard stops from the judgment** (amended 2026-12-19). The build takes a
+  session's `hard_stops` from the scan alone today, which loses
+  `transcript_unidentified`, a stop only `/lrh-session-triage` can find. It
+  keeps the judgment's own stops as well.
+- **Carried judgments** (amended 2026-12-19). `lrh steward snapshot build
+  --carry-from <snapshot>` keeps the earlier judgment of each session that was
+  not judged again, so a survey of one thread doesn't erase the others. A
+  `verified` judgment becomes `stale` when the session has been active since
+  `verified.at`, or has no `verified`. A judgment that is no longer valid, such
+  as one locked to a PR now missing from `prs`, is dropped with a warning and the
+  session goes back to `untriaged`. A judgment for a session no longer in the
+  list is dropped with a warning, and its id is removed from carried lists.
+  `steward_issues`, `user_actions` and `ready_to_start` are carried too, and
+  merged entry by entry: a new entry replaces the old one with the same `id`, and
+  the new judgments can name entries to remove. (`ready_to_start` has no `id`
+  today; D8 gives it a merge key.) The snapshot itself always covers the whole
+  machine, because each build replaces `latest.json`.
 - **Files.** `snapshots/<UTC-timestamp>.json` plus `snapshots/latest.json`.
 - **Documentation.** `docs/reference/schemas/steward-snapshot.md`, with the
   `threads.yaml` format.
@@ -210,11 +243,48 @@ session. It is labelled unverified, kept apart from the judged groups, and not
 counted as waiting on the maintainer. A session judged `verified` within 24
 hours of the snapshot is left out: its signal has been triaged.
 
+*Amended 2026-12-19 — a Markdown report beside the page.* `lrh steward snapshot
+render --format markdown` writes the snapshot for chat, to stdout unless `--out`
+is given. `--sections` picks any of:
+
+- `table`: threads × lifecycle counts, nested as in the thread tree, plus
+  Unsorted;
+- `stand`: where things stand, in the order below, then Parked and Ready to
+  start;
+- `archive`: ready to archive, candidates not yet woken (`done`, no hard stop),
+  `done` but blocked by a hard stop, and clean up first (`cleanup`, with the
+  next step). A session whose only problem is a missing folder or transcript is
+  listed as a candidate that can't be woken (`PROP-LRH-SESSION-STEWARD`
+  Decision 11).
+
+The default is all three. `--scope` filters the report by `session:<id>`,
+`repository:<owner/repo>` or `thread:<id>` (with its descendants); the default
+is `machine`. There is no `folder` scope, because the snapshot does not store
+folders. Groups, counts, staleness and order are computed once, in code that
+both renderers use, so the report and the page cannot disagree. Session titles
+in the report are plain text with the session ID, until a link is shown to open
+from chat.
+
+**One order for both**, replacing the Needs you order above:
+
+1. **Read first:** steward-raised issues, then outside steps.
+2. **One click:** questions already shown as a box (`ask.surface: card`), by
+   category: merges, close-outs (moot questions included), other replies. On the
+   page this means opening the session and clicking its box.
+3. **More involved:** typed replies in the same categories, then real decisions.
+
+Untriaged signals stay last. A real decision is never listed as one click, even
+when it is shown as a box. An ask with no `ask.surface` counts as typed. A
+session named by a steward-raised issue is listed under that issue, with its own
+ask and without an invitation to click, and still counts as waiting on the
+maintainer. So no ask is lost, and the report never invites a click on a step
+the steward has questioned.
+
 ### Decision 6: Replies are copied, never sent
 
 The page has no path to a session: pages get no session tools, and the steward
-never relays approvals (`lrh-session-steward/00_proposal.md:145-152`). Each card
-shows the session's exact sidebar title and group, the question, its evidence
+never relays approvals (`lrh-session-steward/00_proposal.md`, Decision 4). Each
+card shows the session's exact sidebar title and group, the question, its evidence
 and age, and the ready reply with **Copy**; the maintainer opens the session and
 pastes. Ready replies state the PR head SHA they lock, so a stale reply fails in
 the session rather than acting on new code. Evidence older than 24 hours is
@@ -250,8 +320,8 @@ id, so a copied id could not be used directly.
 | 3 | Unchanged: only a steward session can read the session list | Refreshed from the page by a local tool | A page button refreshes evidence and parked triggers |
 
 No scheduled refresh, matching the steward's v1 non-goal
-(`lrh-session-steward/00_proposal.md:282`); a read-only scheduled digest stays
-the named later step.
+(`lrh-session-steward/00_proposal.md`, Non-Goals); a read-only scheduled digest
+stays the named later step.
 
 ### Decision 8: Phase 3 refreshes evidence only, through the narrowest local tool
 
@@ -286,7 +356,7 @@ contract later; neither is a phase of this proposal.
 
 ## Implementation Plan
 
-Delivered inside `WS-LRH-SESSION-STEWARD` as a dashboard track (D1–D4), filed
+Delivered inside `WS-LRH-SESSION-STEWARD` as a dashboard track (D1–D8), filed
 one work item at a time:
 
 1. **D1 `WI-LRH-STEWARD-SNAPSHOT-SCHEMA`:** schema v1 and `threads.yaml`
@@ -299,7 +369,8 @@ one work item at a time:
 4. **D4 `WI-LRH-STEWARD-SNAPSHOT-BUILD`:** `lrh steward snapshot build`.
    Depends on D1, D3 and the workstream's evidence and scan steps.
 5. `/lrh-steward-digest` (workstream step 7) also writes the snapshot and,
-   behind a gate, renders and publishes the dashboard. Depends on D2 and D4.
+   behind a gate, renders and publishes the dashboard. Depends on D2, D4, D7
+   and D8.
 6. **D5 `WI-LRH-STEWARD-DASHBOARD-POLISH`** (added 2026-12-17 after the first
    live dashboard): title case, session links, PRs from the scan, and the
    Untriaged signals block. Depends on D2 and D4.
@@ -307,6 +378,14 @@ one work item at a time:
    spike, brought into the workstream because the maintainer asked for a
    refresh button. Ends in a recommendation and a follow-up work item for the
    button. Depends on D2 and D4.
+8. **D7** (added 2026-12-19): the shared view code, the Markdown report with
+   `--sections` and `--scope`, the new order on the page (Decision 5), and the
+   two fields that order needs, `steward_issues` and `ask.surface`, and hard
+   stops from the judgment (Decision 4). Depends on D5.
+9. **D8** (added 2026-12-19): `snapshot build --carry-from` (Decision 4).
+   Depends on D7.
+
+D7 and D8 have no work items yet.
 
 Phase 1 runs before D2 lands: the hand-run steward writes snapshots to this
 schema and publishes a prototype page that reads its embedded snapshot, which D2

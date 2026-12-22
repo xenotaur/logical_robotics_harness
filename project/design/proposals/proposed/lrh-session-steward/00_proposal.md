@@ -237,8 +237,11 @@ checked first, with `lrh steward status --session --folder --repository` (all
 three, because a folder or repository run matches only when that value is
 given). A session that another active run owns, or whose ownership is in
 conflict, is skipped and named; a new session-scoped run would otherwise outrank
-the run that owns it. The short-lived run is closed with
-`lrh steward handover`, the batch result being its handoff text.
+the run that owns it. The short-lived run is opened before any session is woken,
+so that its sessions are claimed while they are woken and while the plan waits
+for a yes, and ownership is checked again at each validation (Decision 11). It
+is closed with `lrh steward handover`, the batch result being its handoff text,
+even when nothing was approved.
 
 ### Decision 6: Store
 
@@ -360,18 +363,24 @@ recommends writing a plan file and checking it with a script before acting
 
 1. **Choose.** Take the candidates from the latest snapshot, or the sessions the
    maintainer names. Skip any with a hard stop the maintainer has not lifted,
-   and any that another active run owns or whose ownership is in conflict.
+   and any that another active run owns or whose ownership is in conflict. Then
+   open the short-lived run for the rows this session's own run doesn't own
+   (Decision 5).
 2. **Wake.** Run `/lrh-session-triage` on each, in subagents, naming any hard
    stop the maintainer lifted for that session. Triage treats any hard stop as
    final today, so it needs an input for lifted stops; it never lifts one
-   itself. Only sessions it finds `ready_to_archive` continue. A session that
-   can't be woken follows Decision 7's fallback and is marked "not woken".
+   itself. Two kinds of session continue: those it finds `ready_to_archive`, and
+   those it could not wake but would otherwise pass (Decision 7's fallback),
+   marked "not woken". Any other session is dropped and reported.
 3. **Plan.** Write `plans/<UTC-timestamp>-archive.json`. Each row holds the
    session id and title, the verdict and its evidence, the hard stops from the
    scan taken before the wake (with any the maintainer lifted), the stops triage
    says the wake caused, when the wake report ended, PR states (and heads, where
    evidence gives one), scratchpad files to rescue, the export destination and
-   whether a file is already there, and what archiving touches.
+   whether a file is already there, the run that claims the row, the session's
+   folder and repository, and what archiving touches. A "not woken" row has no
+   wake report, so it records why the wake failed and the session's last
+   activity from the scan taken before the attempt.
 4. **Validate.** `lrh steward archive-plan validate` compares the plan with
    fresh session, evidence and scan data and reports each difference by row. It
    rejects a row with activity after the wake report ended, a hard stop the plan
@@ -380,10 +389,20 @@ recommends writing a plan file and checking it with a script before acting
    `recent_activity`, and its report can trip the question check, so the stops
    the plan lists as wake-caused are not differences. A report that really asks
    something never gets this far: triage does not call it ready.
+
+   A "not woken" row is checked against the last activity it records instead of
+   a wake report, and has no wake-caused stops to excuse, except a wake message
+   that arrived without a reply. Any other activity since then rejects it: the
+   session can run after all, so it needs a real wake.
+
+   Validation also resolves ownership again, from the row's session, folder and
+   repository. It rejects a row whose claiming run is closed or stale, no longer
+   owns the session, or is in conflict with another run.
 5. **Ask.** Show the table, including each session's last lines, which are
    quoted in chat and not stored in the plan. The maintainer approves the batch
-   or strikes rows. A row whose export would overwrite a file gets its own
-   question (Decision 4).
+   or strikes rows. The batch yes never covers a "not woken" row: each needs its
+   own explicit yes, and its close-log row says "not woken". A row whose export
+   would overwrite a file gets its own question (Decision 4).
 6. **Act.** For each approved row: validate it again, rescue its files, export
    it, archive it, and append its close-log row. A row that fails validation is
    skipped and reported.

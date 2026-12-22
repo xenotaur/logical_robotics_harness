@@ -195,6 +195,9 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   `text`; an uncertain finding gives neither. It is set only for an ask judged
   in this build: a carried ask (below) has none, because the scan may be showing
   a different question. `ask.surface` joins the fixed vocabularies above.
+  (Amended 2026-12-22: it is also left out when the scan reports
+  `user_interrupted`, because the scan still finds a question card the user
+  dismissed.)
 - **Hard stops from the judgment** (amended 2026-12-19). The build takes a
   session's `hard_stops` from the scan alone today, which loses
   `transcript_unidentified`, a stop only `/lrh-session-triage` can find. It
@@ -204,7 +207,9 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   and `scan_status`, copy the evidence `folder_status` and the scan `status` as
   reported. Without them the report cannot list a candidate that can't be woken
   (Decision 5), nor tell a session with no hard stops from one whose hard stops
-  are unknown because it has no usable scan. An unknown is never read as none.
+  are unknown. Hard stops are known only when `scan_status` is `ok`, and unknown
+  is never read as none. A folder is gone only when `folder_status` is
+  `folder_missing`.
 - **Carried judgments** (amended 2026-12-19). `lrh steward snapshot build
   --carry-from <snapshot>` keeps the earlier judgment of each session that was
   not judged again, so a survey of one thread doesn't erase the others. A
@@ -262,6 +267,14 @@ is given. `--sections` picks any of:
   next step). A session whose only problem is a missing folder or transcript is
   listed as a candidate that can't be woken (`PROP-LRH-SESSION-STEWARD`
   Decision 11).
+
+  *Amended 2026-12-22 (`WI-LRH-STEWARD-SNAPSHOT-REPORT`):* a `done` session whose
+  hard stops are unknown (Decision 4) is listed as blocked. The one exception is
+  `scan_status: transcript_missing` with no hard stop from the judgment: that is
+  a candidate that can't be woken, because there is no transcript to scan. A
+  `ready_to_archive` session with a hard stop, or with hard stops unknown, stays
+  under ready to archive and says "Do not archive yet", in the report and in the
+  page's Ready to close.
 
 The default is all three. `--scope` filters the report by `session:<id>`,
 `repository:<owner/repo>` or `thread:<id>` (with its descendants); the default

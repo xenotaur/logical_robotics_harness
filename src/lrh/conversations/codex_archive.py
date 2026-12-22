@@ -126,7 +126,7 @@ def archive_codex_thread(
 ) -> CodexArchiveExportResult:
     """Export one Codex thread into the durable archive, with attempt metadata."""
 
-    if not thread_id:
+    if not thread_id.strip():
         raise CodexArchiveError("thread_id is required")
     resolved_exported_at = _resolved_exported_at(exported_at)
     started_at = _now_iso()
@@ -489,7 +489,9 @@ def _import_one_directory(
         {
             "status": status,
             "operation": "import",
-            "attempt_key": imported_thread_id or source.name,
+            "attempt_key": imported_thread_id
+            # resolve(): Path(".").name is empty.
+            or source.resolve().name.strip() or "codex-export",
             "imported_at": imported_at_iso,
             "started_at": imported_at_iso,
             "updated_at": imported_at_iso,

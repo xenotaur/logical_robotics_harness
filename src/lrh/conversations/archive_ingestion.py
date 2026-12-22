@@ -19,9 +19,9 @@ Fields required in ``schema_version`` 2, the version written today:
 
 Extra adapter-specific fields (``thread_id``, ``zip_sha256``, ...) are allowed.
 
-``schema_version`` 1 is the ad hoc shape Codex wrote before this contract. It
-stays readable with no migration: it has no ``attempt_key``, ``imported_at``,
-``privacy`` or ``authority``, so none of those are required of it.
+``schema_version`` 1 is the ad hoc shape Codex and Jules wrote before this
+contract. It stays readable with no migration: it has no ``attempt_key``,
+``imported_at``, ``privacy`` or ``authority``, so none of those are required of it.
 """
 
 from __future__ import annotations

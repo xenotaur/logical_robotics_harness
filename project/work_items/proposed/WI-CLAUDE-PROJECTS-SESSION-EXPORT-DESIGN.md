@@ -19,7 +19,7 @@ related_design:
   - project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
   - project/workstreams/resolved/WS-LRH-SESSION-DEEP-LINKING.md
 depends_on: []
 blocked_by: []

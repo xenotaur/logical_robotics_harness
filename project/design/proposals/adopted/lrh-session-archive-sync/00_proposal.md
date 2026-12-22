@@ -18,7 +18,7 @@ implemented_by:
 supersedes: []
 superseded_by: null
 related_design:
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
   - project/design/proposals/proposed/workstream-execution-framework/00_proposal.md
   - project/workstreams/proposed/WS-EXECUTION-FRAMEWORK.md
@@ -388,7 +388,7 @@ to record that it is fulfilled through this proposal.
 ## Cross-References
 
 - Prior proposal (fulfilled Stage 3):
-  `project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md`
+  `project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`
 - Storage-class vocabulary and general architecture:
   `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Standing decision on transcripts: `project/memory/decision_log.md`

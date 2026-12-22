@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-EXECUTION-FRAMEWORK
 related_design:
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
 depends_on:
   - WI-EXEC-SESSIONS-DOCS
 blocked_by: []

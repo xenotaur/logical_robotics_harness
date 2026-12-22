@@ -85,6 +85,12 @@ class TestInitProfile(_ThrowawayHome, unittest.TestCase):
         self.assertEqual(resolved.projects_dir, self.profiles_dir / "moved/projects")
         self.assertEqual(resolved.state_dir, self.profiles_dir / "moved/state")
 
+    def test_an_unreadable_config_is_an_init_error(self) -> None:
+        (self._create() / "config.toml").write_bytes(b"\xff")
+
+        with self.assertRaisesRegex(workspace.MetaInitError, "unable to write"):
+            self._create()
+
     def test_an_invalid_name_is_an_init_error(self) -> None:
         with self.assertRaisesRegex(workspace.MetaInitError, "invalid profile name"):
             self._create("Bad!")

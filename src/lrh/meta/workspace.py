@@ -671,20 +671,25 @@ def init_profile_workspace(
     ):
         _ensure_directory(directory, force=force, created=created)
 
-    _write_global_config(
-        profile.config_path,
-        workspace_name=spec.workspace_name,
-        mode="global",
-        catalog_root=pathlib.Path("."),
-        projects_dir=pathlib.Path("projects"),
-        config_dir=pathlib.Path("."),
-        state_dir=pathlib.Path("state"),
-        cache_dir=pathlib.Path("cache"),
-        force=force,
-        created=created,
-        updated=updated,
-        unchanged=unchanged,
-    )
+    try:
+        _write_global_config(
+            profile.config_path,
+            workspace_name=spec.workspace_name,
+            mode="global",
+            catalog_root=pathlib.Path("."),
+            projects_dir=pathlib.Path("projects"),
+            config_dir=pathlib.Path("."),
+            state_dir=pathlib.Path("state"),
+            cache_dir=pathlib.Path("cache"),
+            force=force,
+            created=created,
+            updated=updated,
+            unchanged=unchanged,
+        )
+    except (OSError, UnicodeDecodeError) as error:
+        raise MetaInitError(
+            f"unable to write profile config at {profile.config_path}: {error}"
+        ) from error
 
     return MetaInitResult(
         created=tuple(sorted(created, key=str)),

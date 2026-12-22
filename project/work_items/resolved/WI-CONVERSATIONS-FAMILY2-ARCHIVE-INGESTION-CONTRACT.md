@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Added archive_ingestion.py; Codex and Jules attempt.json writers build validated schema_version 2 records; version 1 stays readable. Merged in PR #997.'
 blocked_reason: null
 blocked: false
 id: WI-CONVERSATIONS-FAMILY2-ARCHIVE-INGESTION-CONTRACT
 title: Define and validate the Family 2 Archive Ingestion Record contract
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

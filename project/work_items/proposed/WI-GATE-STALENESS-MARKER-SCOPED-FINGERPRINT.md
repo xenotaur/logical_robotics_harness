@@ -3,8 +3,8 @@ id: WI-GATE-STALENESS-MARKER-SCOPED-FINGERPRINT
 title: "Fingerprint only gate-definition regions for untracked installed skill targets"
 type: deliverable
 status: proposed
-blocked: false
-blocked_reason: null
+blocked: true
+blocked_reason: "Gate-marker coverage of the watched skill files is not audited: gate text outside the markers (for example lrh-land Step 2) would stop being watched on untracked installs. Clear when an audit has marked or dismissed that text."
 resolution: null
 owner: anthony
 contributors:
@@ -34,7 +34,8 @@ forbidden_actions:
 acceptance:
   - "For an untracked installed target, an edit outside every GATE-DEFINITION region reads fresh"
   - "An edit inside a region, or a marker change that alters what a region contains, reads stale"
-  - "Moving a marked block unchanged, markers included, reads fresh"
+  - "Moving a marked block unchanged past unmarked text, keeping block order, reads fresh"
+  - "Reordering marked blocks reads stale"
   - "Malformed markers read stale, and a file with no markers is compared by whole-file hash"
   - "A store written with the old whole-file scheme reads stale with a reason that says to re-stamp"
   - "Recording and checking use one shared hashing function"
@@ -46,6 +47,7 @@ required_evidence:
 artifacts_expected:
   - src/lrh/gate_staleness.py
   - tests/gate_staleness_test.py
+  - docs/reference/cli/chain-defaults.md
 ---
 
 # Fingerprint only gate-definition regions for untracked installed targets
@@ -63,10 +65,19 @@ Git-tracked targets are compared by marker-scoped diff. Untracked targets
 `check_target_staleness` in `src/lrh/gate_staleness.py` both call
 `compute_fingerprint` on the full file bytes. In the nine installed watched
 files, about 770 of 6,011 lines are inside markers (measured in
-`src/lrh/skills/` on 2026-12-18), so most edits to these files cannot change
-a gate but still mark consent stale. The error is in the safe direction: it
-over-triggers and does not miss. How often this happens in practice has not
-been measured.
+`src/lrh/skills/` on 2026-12-18), so an edit anywhere else in these files
+marks consent stale. Many such edits change no gate, but some unmarked text
+does: the Step 2 chain-authorization gate in `lrh-land/SKILL.md` is outside
+the markers. The current error is in the safe direction: it over-triggers
+and does not miss. How often it over-triggers in practice has not been
+measured.
+
+### Prerequisite: marker coverage
+
+This item is blocked until the watched files have been audited for gate text
+outside `GATE-DEFINITION` markers, and each case is either marked or
+dismissed with a reason. Hashing only marked regions before then would
+remove the only check untracked installs have on that text.
 
 ### Prior Art Check
 
@@ -93,8 +104,10 @@ The fingerprint path only: what is hashed, and how old stores are treated.
    never compare as a constant empty value.
 5. Record the hashing scheme in the fingerprint store and treat a store
    without the current scheme as unusable, with a clear reason.
-6. Update any skill or reference text that describes whole-file
-   fingerprinting, and mirror those edits as usual.
+6. Update `docs/reference/cli/chain-defaults.md`, which says untracked
+   targets use a whole-file fingerprint and that marker scoping does not
+   apply, and any skill or reference text that says the same, mirroring
+   those edits as usual.
 
 ## Non-Goals
 
@@ -107,7 +120,9 @@ The fingerprint path only: what is hashed, and how old stores are treated.
 - An edit outside every region reads fresh.
 - An edit inside a region, or a marker change that alters what a region
   contains, reads stale.
-- Moving a marked block unchanged, markers included, reads fresh.
+- Moving a marked block unchanged past unmarked text, keeping block order,
+  reads fresh.
+- Reordering marked blocks reads stale.
 - Malformed markers read stale; files with no markers use the whole-file
   hash.
 - An old-scheme store reads stale and says to re-stamp.
@@ -123,7 +138,14 @@ The fingerprint path only: what is hashed, and how old stores are treated.
 
 Marker placement becomes load-bearing for untracked installs: an instruction
 that changes gate behavior but sits outside the markers could change without
-being noticed. The git-tracked path already has this limit. The git-tracked
-diff may still flag a moved block that this hash reads as fresh, so the two
-checks can differ there. Shipping this causes one re-confirmation for
-existing user-scope stores.
+being noticed. The prerequisite audit reduces this but cannot prevent later
+unmarked text.
+
+Relocation is an accepted limit. A marked block moved unchanged reads fresh
+even if it now follows the action it guards, or sits under unmarked text that
+disables it. Today's whole-file hash catches this; the new hash will not. The
+git-tracked diff does not reliably catch it either: moving an unmarked line
+from below a marked block to above it produces hunks that
+`hunks_touch_marked_regions` does not count as touching the region.
+
+Shipping this causes one re-confirmation for existing user-scope stores.

@@ -28,6 +28,8 @@ skills, with one real handover as their pilot.
   was updated to match: runs serve long-lived stewardship only, archiving
   belongs to `/lrh-steward-archive`, and taking over an open run closes it
   before its successor starts.
+- Added the work item to the `work_items:` list of `WS-LRH-SESSION-STEWARD`,
+  with the maintainer's yes.
 
 # Validation
 
@@ -36,5 +38,4 @@ skills, with one real handover as their pilot.
 
 # Follow-up
 
-- Add the work item to the workstream's `work_items:` list, if the maintainer
-  approves.
+- None.

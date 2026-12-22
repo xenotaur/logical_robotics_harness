@@ -366,6 +366,7 @@ target.
 
 ## Related Documentation
 
+- [LRH skills](../reference/skills.md) — complete register of every skill, its invocation tier, and its argument.
 - [Keep skills up to date](keep-skills-up-to-date.md) — check status, diffs, and force-updates.
 - [`lrh skills` CLI reference](../reference/cli/skills.md) — exact command behavior and target paths.
 - [Agent skills config reference](../reference/schemas/agent-skills-config.md) — repository-local configuration schema (`project/agent_skills.yaml`).

@@ -32,6 +32,10 @@ work_items:
   - WI-GATE-POLICY-CASCADE-STAGE3
   - WI-CHAIN-DEFAULTS-ACTIVATION-STAGE3-5
   - WI-CHAIN-DEFAULTS-RECORD-FINGERPRINTS
+  - WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER
+  - WI-CHAIN-DEFAULTS-CONSENT-POLICY-BINDING
+  - WI-CHAIN-DEFAULTS-MACHINE-SCOPED-STORE
+  - WI-CHAIN-DEFAULTS-ADOPT
   - WI-INVOCATION-GATE-RESET-DOGFOOD-RESUME
   - WI-CODEX-EXPORT-INVOCATION-FLAG-REMOVAL
 exit_criteria:
@@ -153,6 +157,7 @@ The planned decomposition is now:
 | 2 completion | `WI-DELIBERATE-MODEL-INVOCATION-STAGE2-COMPLETE` -- resolved retained-flag completion |
 | 3 | `WI-GATE-POLICY-CASCADE-STAGE3` -- current gate audit, policy proposal, DEC record, and cascade implementation |
 | 3.5 | `WI-CHAIN-DEFAULTS-ACTIVATION-STAGE3-5` -- proposed activation under the Stage 3 control |
+| 3.5 follow-up | `WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER`, `WI-CHAIN-DEFAULTS-CONSENT-POLICY-BINDING`, `WI-CHAIN-DEFAULTS-MACHINE-SCOPED-STORE`, `WI-CHAIN-DEFAULTS-ADOPT` -- proposed by `PROP-CHAIN-DEFAULTS-MULTI-CLONE`; only the first gates Stages 5-7 |
 | 5-7 | `WI-INVOCATION-GATE-RESET-DOGFOOD-RESUME` -- proposed dogfood, triage, feedback, and fleet resumption |
 
 **Stages 1, 2, and 3 are strictly sequential.** An earlier revision of this

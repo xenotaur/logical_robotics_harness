@@ -322,7 +322,7 @@ class OnRemoteAndTipGuardRealGitTest(unittest.TestCase):
             _run(["git", "push", "-q", "origin", "tracks"], root)
             self.assertTrue(branch_hygiene._is_on_a_remote(git_runner, local_tip))
 
-    def test_generated_capital_d_line_skips_a_moved_branch(self) -> None:
+    def test_generated_capital_d_line_runs_only_for_an_unmoved_branch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = _init_repo_with_origin(pathlib.Path(tmp))
             name = "weird/$(touch-PWN);x"
@@ -338,13 +338,19 @@ class OnRemoteAndTipGuardRealGitTest(unittest.TestCase):
             line = branch_hygiene.render_delete_command(info)
             assert line is not None
             self._commit(root, name, "b.log")
-            skipped = _run(["sh", "-c", line], root)
+            # A shell function stands in for `git branch`, so the line's
+            # guard runs for real but nothing is ever deleted.
+            intercept = (
+                'git() { if [ "$1" = branch ]; then echo "would run: $*"; '
+                'else command git "$@"; fi; }; '
+            )
+            skipped = _run(["sh", "-c", intercept + line], root)
             self.assertIn("moved since the survey", skipped.stderr)
-            _run(["git", "rev-parse", "--verify", f"refs/heads/{name}"], root)
+            self.assertNotIn("would run", skipped.stdout)
             _run(["git", "update-ref", f"refs/heads/{name}", surveyed], root)
-            _run(["sh", "-c", line], root)
-            refs = _run(["git", "for-each-ref", "refs/heads"], root).stdout
-            self.assertNotIn(name, refs)
+            unmoved = _run(["sh", "-c", intercept + line], root)
+            self.assertEqual(unmoved.stdout, f"would run: branch -D -- {name}\n")
+            _run(["git", "rev-parse", "--verify", f"refs/heads/{name}"], root)
             self.assertFalse((root / "touch-PWN").exists())
 
     def test_same_named_tag_does_not_change_the_tip_lookup(self) -> None:

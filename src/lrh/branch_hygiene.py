@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import re
 import shlex
 import subprocess
 import typing
@@ -195,7 +196,7 @@ def discover_default_branch(git_runner: GitRunner) -> str:
         ["symbolic-ref", "refs/remotes/origin/HEAD"],
         context="discovering default branch",
     )
-    ref = output.strip()
+    ref = output.rstrip("\n")
     prefix = "refs/remotes/origin/"
     if not ref.startswith(prefix):
         raise BranchHygieneError(f"unexpected origin/HEAD symbolic-ref target: {ref!r}")
@@ -215,9 +216,11 @@ def discover_worktree_branches(git_runner: GitRunner) -> frozenset[str]:
         context="listing worktrees",
     )
     branches: set[str] = set()
-    for line in output.splitlines():
+    # Split on "\n" only: str.splitlines() and str.strip() also treat
+    # U+2028 as a break, and git allows it in a branch name.
+    for line in output.split("\n"):
         if line.startswith("branch "):
-            ref = line[len("branch ") :].strip()
+            ref = line[len("branch ") :]
             if ref.startswith("refs/heads/"):
                 branches.add(ref[len("refs/heads/") :])
     return frozenset(branches)
@@ -249,7 +252,7 @@ def list_local_branches(git_runner: GitRunner) -> tuple[LocalBranch, ...]:
         context="listing local branches",
     )
     branches: list[LocalBranch] = []
-    for line in output.splitlines():
+    for line in output.split("\n"):
         if not line:
             continue
         parts = line.split("\t")
@@ -507,15 +510,27 @@ def _escape_markdown_cell(text: str) -> str:
     return text.replace("\\", "\\\\").replace("`", "\\`").replace("|", "\\|")
 
 
+def _markdown_code_cell(text: str) -> str:
+    """Render ``text`` as a code span inside a table cell.
+
+    Backslashes are literal inside a code span, so a backtick cannot be
+    escaped there; the fence has to be longer than any backtick run.
+    """
+    longest = max((len(run) for run in re.findall("`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text.replace('|', chr(92) + '|')}{pad}{fence}"
+
+
 def render_report_markdown(infos: typing.Sequence[BranchInfo]) -> str:
     lines = ["# Local branch hygiene survey", ""]
     lines.append("| Class | Branch | Delete-eligible | Reason |")
     lines.append("|---|---|---|---|")
     for info in infos:
         eligible = info.delete_flag or "no"
-        name = _escape_markdown_cell(info.name)
+        name = _markdown_code_cell(info.name)
         reason = _escape_markdown_cell(info.reason)
-        row = f"| {info.branch_class.value} | `{name}` |"
+        row = f"| {info.branch_class.value} | {name} |"
         row += f" {eligible} | {reason} |"
         lines.append(row)
     lines.append("")

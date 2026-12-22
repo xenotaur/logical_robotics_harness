@@ -289,6 +289,18 @@ class ListLocalBranchesParsingTest(unittest.TestCase):
             branch_hygiene.list_local_branches(runner)
 
 
+class LineSeparatorInBranchNameTest(unittest.TestCase):
+    def test_u2028_stays_part_of_the_name(self) -> None:
+        name = "odd\u2028name\u2028"
+        fake = _FakeGit(branches=((name, "t", ""),), worktree_branches=(name,))
+        self.assertEqual(
+            [b.name for b in branch_hygiene.list_local_branches(fake)], [name]
+        )
+        self.assertEqual(
+            branch_hygiene.discover_worktree_branches(fake), frozenset({name})
+        )
+
+
 class AncestorCheckUsesQualifiedRefsTest(unittest.TestCase):
     def test_refs_are_fully_qualified(self) -> None:
         # A bare "release" is ambiguous when a tag has the same name, and
@@ -332,14 +344,20 @@ class MarkdownEscapingTest(unittest.TestCase):
         self.assertIn("weird\\|name", report)
 
     def test_backtick_in_branch_name_does_not_break_the_code_span(self) -> None:
-        info = branch_hygiene.BranchInfo(
-            name="weird`name",
-            branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
-            reason="ambiguous",
-            on_remote=False,
-        )
-        report = branch_hygiene.render_report_markdown([info])
-        self.assertIn("weird\\`name", report)
+        for name, cell in (
+            ("weird`name", "``weird`name``"),
+            ("a``b", "```a``b```"),
+            ("`edge", "`` `edge ``"),
+        ):
+            with self.subTest(name=name):
+                info = branch_hygiene.BranchInfo(
+                    name=name,
+                    branch_class=branch_hygiene.BranchClass.REVIEW_FIRST,
+                    reason="ambiguous",
+                    on_remote=False,
+                )
+                report = branch_hygiene.render_report_markdown([info])
+                self.assertIn(f"| review_first | {cell} |", report)
 
 
 class _FakeGit:

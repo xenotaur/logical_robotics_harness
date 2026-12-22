@@ -779,6 +779,58 @@ instruction_source: fixed the bug #402
         )
 
 
+class TestSymlinkedFilesOutsideProject(unittest.TestCase):
+    """A symlink leading out of the project is reported by its own location."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name).resolve()
+        self.root = self.repo / "project"
+
+    def _link(self, rel: str, content: str) -> None:
+        target = self.repo / "outside" / Path(rel).name
+        target.parent.mkdir(exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        link = self.root / rel
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
+
+    def _issues(self, **kwargs) -> set[tuple[str, str]]:
+        report = validate_project(self.root, **kwargs)
+        return {(issue.file, issue.code) for issue in report.issues}
+
+    def test_lint_finding(self) -> None:
+        self._link("design/note.md", "---\ntitle: a: b\n---\n")
+        self.assertIn(
+            ("design/note.md", "FRONTMATTER_LINT_UNSAFE_SCALAR"), self._issues()
+        )
+
+    def test_work_item(self) -> None:
+        # Parses, so it reaches the work-item policy checks (id does not match
+        # the filename) as well as the lint pass.
+        rel = "work_items/proposed/WI-LINKED.md"
+        self._link(
+            rel,
+            '---\nid: WI-OTHER\ntitle: "T"\ntype: deliverable\nstatus: proposed\n'
+            "acceptance:\n  - done: when merged\n---\n",
+        )
+        for work_items_only in (False, True):
+            with self.subTest(work_items_only=work_items_only):
+                issues = self._issues(work_items_only=work_items_only)
+                self.assertIn((rel, "FRONTMATTER_LINT_UNSAFE_SCALAR"), issues)
+                self.assertIn((rel, "WORK_ITEM_ID_FILENAME_MISMATCH"), issues)
+                self.assertNotIn((rel, "WORK_ITEM_BUCKET_INVALID"), issues)
+                self.assertEqual({file for file, _ in issues if "WI-" in file}, {rel})
+
+    def test_symlink_loop(self) -> None:
+        rel = "work_items/proposed/WI-LOOP.md"
+        path = self.root / rel
+        path.parent.mkdir(parents=True)
+        path.symlink_to(path)
+        self.assertIn(rel, {file for file, _ in self._issues()})
+
+
 class TestBacklogValidation(unittest.TestCase):
     """PROP-LRH-PER-FILE-BACKLOG Decision 7: backlog entry checks, misplaced
     files, and stray legacy backlog files. Entries are written as raw
@@ -820,6 +872,21 @@ class TestBacklogValidation(unittest.TestCase):
             "---\n\nBody prose.\n",
         )
         return path
+
+    def test_backlog_symlinks_are_ignored(self) -> None:
+        unsafe = "---\nid: linked\ntitle: a: b\n---\n"
+        outside = self.repo / "outside.md"
+        inside = self.root / "notes" / "inside.md"
+        self._write(outside, unsafe)
+        self._write(inside, unsafe)
+        self._entry("real")
+        open_dir = self.root / "backlog" / "open"
+        (open_dir / "linked-outside.md").symlink_to(outside)
+        (open_dir / "linked-inside.md").symlink_to(inside)
+        self.assertEqual(
+            [(issue.file, issue.code) for issue in validate_project(self.root).issues],
+            [("notes/inside.md", "FRONTMATTER_LINT_UNSAFE_SCALAR")],
+        )
 
     def _backlog_issues(self) -> list[tuple[str, str, str]]:
         report = validate_project(self.root)

@@ -59,12 +59,18 @@ def derive_work_item_path_context(
     """Build normalized, policy-relevant location context for a work item."""
 
     work_items_dir = project_dir / "work_items"
-    file_path = work_item_file.resolve()
     bucket: str | None = None
-    try:
-        relative = file_path.relative_to(work_items_dir.resolve())
-    except ValueError:
-        relative = None
+    relative: Path | None = None
+    # A symlink leading out of work_items/ is placed by its own location.
+    for file_path, root in (
+        (work_item_file.resolve(), work_items_dir.resolve()),
+        (work_item_file.absolute(), work_items_dir.absolute()),
+    ):
+        try:
+            relative = file_path.relative_to(root)
+            break
+        except ValueError:
+            continue
 
     if relative is not None and len(relative.parts) >= 2:
         candidate = relative.parts[0]

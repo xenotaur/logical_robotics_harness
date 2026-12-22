@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #314 (d1ec65b). Since renamed to lrh-create-skill; disable-model-invocation was later removed (bcf5772) in favor of the confirm-before-write gate.'
 blocked_reason: null
 blocked: false
 id: WI-SKILLS-CREATE-SKILL
 title: Implement create-skill skill and src/lrh/skills/ infrastructure
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

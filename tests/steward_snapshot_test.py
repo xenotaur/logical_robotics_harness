@@ -284,6 +284,18 @@ class SnapshotRuleTest(unittest.TestCase):
         self.session(4)["ask"]["question"] = "x" * steward_snapshot.QUESTION_MAX_CHARS
         self.assertEqual(self.errors(), [])
 
+    def test_question_record_is_optional_and_checked(self) -> None:
+        ask = self.session(2)["ask"]
+        for value in (None, "gq-20261222T205225Z-0123456789ab"):
+            ask["question_record"] = value
+            self.assertEqual(self.errors(), [])
+        for value in ("", 7, ["x"], "../gq-20261222T205225Z-0123456789ab"):
+            with self.subTest(value=value):
+                ask["question_record"] = value
+                self.assertOnlyError(
+                    "question_record", "sessions[1].ask.question_record"
+                )
+
     def test_steward_session_id_is_checked(self) -> None:
         self.data["generator"]["steward_session"] = "controller"
         self.assertOnlyError("session_id", "generator.steward_session")

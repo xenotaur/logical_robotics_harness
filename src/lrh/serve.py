@@ -2856,10 +2856,10 @@ def _config_for_project_selector(
     served project only when no Meta workspace exists or the registry reads
     cleanly and no record matches it. A registered project without a local
     checkout, whose checkout has no LRH project directory, or whose project
-    path cannot be resolved or read, raises a 409 ``ProjectSelectorError``
-    and anything else,
-    including an ambiguous selector or an unreadable registry, a 404, so a
-    page never shows the served project's data under another project's name.
+    path cannot be resolved or read, raises a 409 ``ProjectSelectorError``.
+    Anything else, including an ambiguous selector or an unreadable registry,
+    raises a 404, so a page never shows the served project's data under
+    another project's name.
     """
 
     try:
@@ -2959,9 +2959,9 @@ def _config_for_project_selector(
         ) from error
     if not project_is_dir:
         # From Python 3.13 non-strict resolve() no longer raises on a symlink
-        # loop, and is_dir() returns False instead of raising on any OSError
-        # (EACCES included). Stat the path to recover the error, so a path
-        # the server cannot use is not reported as a missing directory.
+        # loop, and on 3.14 is_dir() returns False instead of raising on any
+        # OSError (EACCES included). Stat the path to recover the error, so a
+        # path the server cannot use is not reported as a missing directory.
         try:
             os.stat(resolved_path)
         except OSError as error:
@@ -3189,11 +3189,19 @@ def _symlink_target_state(path: Path, root: Path) -> str | None:
     """Classify where a symlink at ``path`` leads, or None if it is not one.
 
     Returns "inside" or "outside" ``root``, or "unresolvable" for a symlink
-    loop or a link that cannot be read, which ``Path.resolve`` raises on.
+    loop or a link that cannot be read.
     """
 
     if not path.is_symlink():
         return None
+    # From Python 3.13 non-strict resolve() no longer raises on a loop, so
+    # stat() has to report it (or a chain too long to follow). Other errors
+    # keep resolve()'s answer: a dangling link still leads somewhere.
+    try:
+        os.stat(path)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            return "unresolvable"
     try:
         target = path.resolve()
     except (OSError, RuntimeError):

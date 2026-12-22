@@ -820,6 +820,7 @@ class TestSymlinkedFilesOutsideProject(unittest.TestCase):
                 issues = self._issues(work_items_only=work_items_only)
                 self.assertIn((rel, "FRONTMATTER_LINT_UNSAFE_SCALAR"), issues)
                 self.assertIn((rel, "WORK_ITEM_ID_FILENAME_MISMATCH"), issues)
+                self.assertNotIn((rel, "WORK_ITEM_BUCKET_INVALID"), issues)
                 self.assertEqual({file for file, _ in issues if "WI-" in file}, {rel})
 
     def test_symlink_loop(self) -> None:

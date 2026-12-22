@@ -14,6 +14,8 @@ import tomllib
 import urllib.parse
 from typing import Literal
 
+from lrh.meta import paths, profiles
+
 GITIGNORE_BEGIN = "# --- lrh meta init managed block ---"
 GITIGNORE_END = "# --- end lrh meta init managed block ---"
 
@@ -151,6 +153,7 @@ class MetaWorkspaceResolveOptions:
     workspace_path: pathlib.Path | None = None
     config_path: pathlib.Path | None = None
     mode: Literal["hybrid", "local", "global"] | None = None
+    profile: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -166,6 +169,8 @@ class MetaWorkspace:
     workspace_root: pathlib.Path | None
     config_dir: pathlib.Path
     resolution_source: str
+    profile: str | None = None
+    profile_in_use: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -335,7 +340,7 @@ def meta_workspace_where_payload(
     trusted_local_state = get_meta_config_value(
         workspace, _META_CONFIG_TRUST_KEY.canonical
     )
-    return {
+    payload: dict[str, object] = {
         "lrh_version": normalized_lrh_version,
         "mode": workspace.mode,
         "resolution_source": workspace.resolution_source,
@@ -355,6 +360,10 @@ def meta_workspace_where_payload(
             "runtime_note": path_scope["runtime_note"],
         },
     }
+    if workspace.profile is not None:
+        payload["profile"] = workspace.profile
+        payload["profile_in_use"] = workspace.profile_in_use
+    return payload
 
 
 def format_meta_workspace_where(
@@ -383,6 +392,9 @@ def format_meta_workspace_where(
     ]
     if data["workspace_root"] is not None:
         lines.append(f"workspace root: {data['workspace_root']}")
+    if "profile" in data:
+        state = "in use" if data["profile_in_use"] else "not in use"
+        lines.append(f"profile: {data['profile']} ({state})")
     return "\n".join(lines)
 
 
@@ -452,7 +464,7 @@ def init_workspace(
     updated: list[pathlib.Path] = []
     unchanged: list[pathlib.Path] = []
 
-    root = _normalize_path(root)
+    root = paths.normalize_path(root)
     for relative_dir in (".lrh", "projects", "private"):
         _ensure_directory(root / relative_dir, force=force, created=created)
 
@@ -501,11 +513,11 @@ def init_hybrid_workspace(
     if environ is None:
         environ = dict(os.environ)
 
-    root = _normalize_path(root)
-    config_path = _xdg_config_path(environ)
-    config_dir = _normalize_path(config_path.parent)
-    state_root = _normalize_path(_xdg_state_path(environ))
-    cache_root = _normalize_path(_xdg_cache_path(environ))
+    root = paths.normalize_path(root)
+    config_path = paths.xdg_config_path(environ)
+    config_dir = paths.normalize_path(config_path.parent)
+    state_root = paths.normalize_path(paths.xdg_state_path(environ))
+    cache_root = paths.normalize_path(paths.xdg_cache_path(environ))
 
     created: list[pathlib.Path] = []
     updated: list[pathlib.Path] = []
@@ -574,10 +586,10 @@ def init_global_workspace(
     if environ is None:
         environ = dict(os.environ)
 
-    config_path = _normalize_path(_xdg_config_path(environ))
-    config_dir = _normalize_path(config_path.parent)
-    state_root = _normalize_path(_xdg_state_path(environ))
-    cache_root = _normalize_path(_xdg_cache_path(environ))
+    config_path = paths.normalize_path(paths.xdg_config_path(environ))
+    config_dir = paths.normalize_path(config_path.parent)
+    state_root = paths.normalize_path(paths.xdg_state_path(environ))
+    cache_root = paths.normalize_path(paths.xdg_cache_path(environ))
 
     created: list[pathlib.Path] = []
     updated: list[pathlib.Path] = []
@@ -608,6 +620,66 @@ def init_global_workspace(
         config_dir=config_dir,
         state_dir=state_root / "private" / "state",
         cache_dir=cache_root / "cache",
+        force=force,
+        created=created,
+        updated=updated,
+        unchanged=unchanged,
+    )
+
+    return MetaInitResult(
+        created=tuple(sorted(created, key=str)),
+        updated=tuple(sorted(updated, key=str)),
+        unchanged=tuple(sorted(unchanged, key=str)),
+    )
+
+
+def init_profile_workspace(
+    name: str,
+    *,
+    spec: MetaWorkspaceSpec,
+    force: bool = False,
+    environ: dict[str, str] | None = None,
+) -> MetaInitResult:
+    """Initialize a named profile as a self-contained global workspace.
+
+    Every path in its config is relative, so the directory can be copied.
+
+    Raises:
+      MetaInitError: if the name or directory is unusable, or an existing
+        config differs and ``force`` is not set.
+    """
+    if environ is None:
+        environ = dict(os.environ)
+    try:
+        profile = profiles.resolve_profile(name, environ)
+    except profiles.MetaProfileError as error:
+        raise MetaInitError(str(error)) from error
+    root = profile.root
+    if root is None:
+        raise MetaInitError(f"{name!r} is not a named profile")
+
+    created: list[pathlib.Path] = []
+    updated: list[pathlib.Path] = []
+    unchanged: list[pathlib.Path] = []
+
+    for directory in (
+        root,
+        profile.state_dir,
+        profile.cache_dir,
+        profile.templates_dir,
+        root / "projects",
+    ):
+        _ensure_directory(directory, force=force, created=created)
+
+    _write_global_config(
+        profile.config_path,
+        workspace_name=spec.workspace_name,
+        mode="global",
+        catalog_root=pathlib.Path("."),
+        projects_dir=pathlib.Path("projects"),
+        config_dir=pathlib.Path("."),
+        state_dir=pathlib.Path("state"),
+        cache_dir=pathlib.Path("cache"),
         force=force,
         created=created,
         updated=updated,
@@ -895,11 +967,118 @@ def resolve_meta_workspace(
     options: MetaWorkspaceResolveOptions | None = None,
     environ: dict[str, str] | None = None,
 ) -> MetaWorkspace:
-    """Resolve the active workspace context for ``lrh meta`` commands."""
+    """Resolve the active workspace context for ``lrh meta`` commands.
+
+    A named profile, from ``options.profile`` or ``LRH_PROFILE``, replaces the
+    global tier. ``--config``, ``--workspace``, a local or hybrid ``--mode``,
+    ``LRH_CONFIG``, ``LRH_WORKSPACE`` and a local config still come first; the
+    result then records the profile with ``profile_in_use`` false. Naming a
+    profile with the ``--profile`` flag together with one of those flags is an
+    error.
+
+    Raises:
+      MetaWorkspaceResolutionError: if nothing resolves, or the selected
+        profile is unusable.
+    """
     if options is None:
         options = MetaWorkspaceResolveOptions()
     if environ is None:
         environ = dict(os.environ)
+
+    name = profiles.selected_name(options.profile, environ)
+    if name is None:
+        return _resolve_by_precedence(
+            cwd=cwd, options=options, environ=environ, profile=None
+        )
+
+    if options.profile is not None and (
+        options.config_path is not None
+        or options.workspace_path is not None
+        or options.mode in ("local", "hybrid")
+    ):
+        raise MetaWorkspaceResolutionError(
+            "--profile cannot be combined with --config, --workspace, "
+            "--mode local or --mode hybrid"
+        )
+    profile = _resolve_named_profile(name, environ)
+    workspace = _resolve_by_precedence(
+        cwd=cwd, options=options, environ=environ, profile=profile
+    )
+    if workspace.profile is None:
+        workspace = dataclasses.replace(workspace, profile=name)
+    return workspace
+
+
+def profile_not_in_use_warning(workspace: MetaWorkspace) -> str | None:
+    """Return the warning for a selected profile that something else overrode."""
+    if workspace.profile is None or workspace.profile_in_use:
+        return None
+    return (
+        f"warning: profile {workspace.profile!r} is not in use; the workspace "
+        f"came from {workspace.resolution_source}"
+    )
+
+
+def _resolve_named_profile(name: str, environ: dict[str, str]) -> profiles.ProfilePaths:
+    try:
+        return profiles.resolve_profile(name, environ)
+    except profiles.MetaProfileError as error:
+        raise MetaWorkspaceResolutionError(str(error)) from error
+
+
+def _load_profile_workspace(
+    profile: profiles.ProfilePaths, *, source: str
+) -> MetaWorkspace:
+    """Return the workspace of a named profile, from its own config file."""
+    config_path = profile.config_path
+    if not config_path.is_file():
+        raise MetaWorkspaceResolutionError(
+            f"profile {profile.name!r} has no config at {config_path}; create it "
+            f"with: lrh meta init --profile {profile.name}"
+        )
+    parsed = _parse_config(config_path)
+    try:
+        resolved = profiles.profile_workspace_paths(profile, parsed)
+    except profiles.MetaProfileError as error:
+        raise MetaWorkspaceResolutionError(str(error)) from error
+    return MetaWorkspace(
+        mode="global",
+        config_path=config_path,
+        projects_dir=resolved.projects_dir,
+        state_dir=resolved.state_dir,
+        cache_dir=resolved.cache_dir,
+        catalog_root=resolved.catalog_root,
+        workspace_root=None,
+        config_dir=resolved.config_dir,
+        resolution_source=source,
+        profile=profile.name,
+        profile_in_use=True,
+    )
+
+
+def _parse_config(config_path: pathlib.Path) -> dict[str, object]:
+    try:
+        content = config_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as err:
+        raise MetaWorkspaceResolutionError(
+            f"unable to read workspace config at {config_path}: {err}"
+        ) from err
+
+    try:
+        return tomllib.loads(content)
+    except tomllib.TOMLDecodeError as err:
+        raise MetaWorkspaceResolutionError(
+            f"invalid workspace config TOML at {config_path}: {err}"
+        ) from err
+
+
+def _resolve_by_precedence(
+    *,
+    cwd: pathlib.Path,
+    options: MetaWorkspaceResolveOptions,
+    environ: dict[str, str],
+    profile: profiles.ProfilePaths | None,
+) -> MetaWorkspace:
 
     resolution_error = _workspace_resolution_error(
         cwd=cwd,
@@ -943,7 +1122,11 @@ def resolve_meta_workspace(
             environ=environ,
         )
     if options.mode == "global":
-        config_path = _xdg_config_path(environ)
+        if profile is not None:
+            return _load_profile_workspace(
+                profile, source="flag(--mode=global)+profile"
+            )
+        config_path = paths.xdg_config_path(environ)
         if not config_path.exists():
             return _global_workspace_from_defaults(
                 config_path=config_path,
@@ -958,7 +1141,7 @@ def resolve_meta_workspace(
             environ=environ,
         )
     if options.mode == "hybrid":
-        config_path = _xdg_config_path(environ)
+        config_path = paths.xdg_config_path(environ)
         if not config_path.exists():
             raise resolution_error
         return _workspace_from_config_path(
@@ -971,6 +1154,10 @@ def resolve_meta_workspace(
 
     env_config = environ.get("LRH_CONFIG")
     if env_config:
+        # LRH Console names the profile's own config here; that is the profile,
+        # with its containment checks, not an override.
+        if profile is not None and _is_same_path(env_config, profile.config_path):
+            return _load_profile_workspace(profile, source="env(LRH_CONFIG)+profile")
         return _workspace_from_config_path(
             config_path=pathlib.Path(env_config).expanduser(),
             mode_override=None,
@@ -1000,7 +1187,10 @@ def resolve_meta_workspace(
             environ=environ,
         )
 
-    global_config = _xdg_config_path(environ)
+    if profile is not None:
+        return _load_profile_workspace(profile, source="profile")
+
+    global_config = paths.xdg_config_path(environ)
     if global_config.exists():
         return _workspace_from_config_path(
             config_path=global_config,
@@ -1013,6 +1203,13 @@ def resolve_meta_workspace(
     raise resolution_error
 
 
+def _is_same_path(value: str, path: pathlib.Path) -> bool:
+    try:
+        return paths.normalize_path(pathlib.Path(value)) == path
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def _workspace_from_config_path(
     *,
     config_path: pathlib.Path,
@@ -1021,23 +1218,11 @@ def _workspace_from_config_path(
     resolution_error: MetaWorkspaceResolutionError,
     environ: dict[str, str] | None = None,
 ) -> MetaWorkspace:
-    config_path = _normalize_path(config_path)
+    config_path = paths.normalize_path(config_path)
     if not config_path.exists() or not config_path.is_file():
         raise resolution_error
 
-    try:
-        content = config_path.read_text(encoding="utf-8")
-    except OSError as err:
-        raise MetaWorkspaceResolutionError(
-            f"unable to read workspace config at {config_path}: {err}"
-        ) from err
-
-    try:
-        parsed = tomllib.loads(content)
-    except tomllib.TOMLDecodeError as err:
-        raise MetaWorkspaceResolutionError(
-            f"invalid workspace config TOML at {config_path}: {err}"
-        ) from err
+    parsed = _parse_config(config_path)
 
     mode = mode_override or _config_mode(parsed) or _mode_for_config_path(config_path)
     if mode == "hybrid":
@@ -1088,34 +1273,34 @@ def _build_hybrid_workspace(
     source: str,
     environ: dict[str, str],
 ) -> MetaWorkspace:
-    config_path = _normalize_path(config_path)
-    state_root = _normalize_path(_xdg_state_path(environ))
-    cache_root = _normalize_path(_xdg_cache_path(environ))
-    config_dir = _configured_path(
+    config_path = paths.normalize_path(config_path)
+    state_root = paths.normalize_path(paths.xdg_state_path(environ))
+    cache_root = paths.normalize_path(paths.xdg_cache_path(environ))
+    config_dir = paths.configured_path(
         parsed=parsed,
         key="config_dir",
         base_dir=config_path.parent,
         default=config_path.parent,
     )
-    catalog_root = _configured_path(
+    catalog_root = paths.configured_path(
         parsed=parsed,
         key="catalog_root",
         base_dir=config_path.parent,
         default=config_path.parent,
     )
-    projects_dir = _configured_path(
+    projects_dir = paths.configured_path(
         parsed=parsed,
         key="projects_dir",
         base_dir=catalog_root,
         default=catalog_root / "projects",
     )
-    state_dir = _configured_path(
+    state_dir = paths.configured_path(
         parsed=parsed,
         key="state_dir",
         base_dir=config_dir,
         default=state_root / "private" / "state",
     )
-    cache_dir = _configured_path(
+    cache_dir = paths.configured_path(
         parsed=parsed,
         key="cache_dir",
         base_dir=config_dir,
@@ -1140,20 +1325,20 @@ def _build_local_workspace(
     parsed: dict[str, object],
     source: str,
 ) -> MetaWorkspace:
-    workspace_root = _normalize_path(config_path.parent.parent)
-    projects_dir = _configured_path(
+    workspace_root = paths.normalize_path(config_path.parent.parent)
+    projects_dir = paths.configured_path(
         parsed=parsed,
         key="projects_dir",
         base_dir=workspace_root,
         default=workspace_root / "projects",
     )
-    state_dir = _configured_path(
+    state_dir = paths.configured_path(
         parsed=parsed,
         key="state_dir",
         base_dir=workspace_root,
         default=workspace_root / "private" / "state",
     )
-    cache_dir = _configured_path(
+    cache_dir = paths.configured_path(
         parsed=parsed,
         key="cache_dir",
         base_dir=workspace_root,
@@ -1167,7 +1352,7 @@ def _build_local_workspace(
         cache_dir=cache_dir,
         catalog_root=workspace_root,
         workspace_root=workspace_root,
-        config_dir=_configured_path(
+        config_dir=paths.configured_path(
             parsed=parsed,
             key="config_dir",
             base_dir=workspace_root,
@@ -1184,34 +1369,34 @@ def _build_global_workspace(
     source: str,
     environ: dict[str, str],
 ) -> MetaWorkspace:
-    config_path = _normalize_path(config_path)
-    state_root = _normalize_path(_xdg_state_path(environ))
-    cache_root = _normalize_path(_xdg_cache_path(environ))
-    config_dir = _configured_path(
+    config_path = paths.normalize_path(config_path)
+    state_root = paths.normalize_path(paths.xdg_state_path(environ))
+    cache_root = paths.normalize_path(paths.xdg_cache_path(environ))
+    config_dir = paths.configured_path(
         parsed=parsed,
         key="config_dir",
         base_dir=config_path.parent,
         default=config_path.parent,
     )
-    catalog_root = _configured_path(
+    catalog_root = paths.configured_path(
         parsed=parsed,
         key="catalog_root",
         base_dir=config_path.parent,
         default=state_root,
     )
-    projects_dir = _configured_path(
+    projects_dir = paths.configured_path(
         parsed=parsed,
         key="projects_dir",
         base_dir=config_path.parent,
         default=catalog_root / "projects",
     )
-    state_dir = _configured_path(
+    state_dir = paths.configured_path(
         parsed=parsed,
         key="state_dir",
         base_dir=config_path.parent,
         default=state_root / "private" / "state",
     )
-    cache_dir = _configured_path(
+    cache_dir = paths.configured_path(
         parsed=parsed,
         key="cache_dir",
         base_dir=config_path.parent,
@@ -1244,25 +1429,6 @@ def _global_workspace_from_defaults(
     )
 
 
-def _configured_path(
-    *,
-    parsed: dict[str, object],
-    key: str,
-    base_dir: pathlib.Path,
-    default: pathlib.Path,
-) -> pathlib.Path:
-    paths_data = parsed.get("paths")
-    if not isinstance(paths_data, dict):
-        return _normalize_path(default)
-    value = paths_data.get(key)
-    if not isinstance(value, str) or not value.strip():
-        return _normalize_path(default)
-    path_value = pathlib.Path(value).expanduser()
-    if path_value.is_absolute():
-        return _normalize_path(path_value)
-    return _normalize_path(base_dir / path_value)
-
-
 def _discover_local_config(cwd: pathlib.Path) -> pathlib.Path | None:
     current = cwd.expanduser().resolve()
     for candidate in (current, *current.parents):
@@ -1270,32 +1436,6 @@ def _discover_local_config(cwd: pathlib.Path) -> pathlib.Path | None:
         if config_path.exists() and config_path.is_file():
             return config_path
     return None
-
-
-def _normalize_path(path: pathlib.Path) -> pathlib.Path:
-    """Return a canonical absolute path for stable cross-platform comparisons."""
-    return path.expanduser().resolve()
-
-
-def _xdg_config_path(environ: dict[str, str]) -> pathlib.Path:
-    xdg_config_home = environ.get("XDG_CONFIG_HOME")
-    if xdg_config_home:
-        return pathlib.Path(xdg_config_home).expanduser() / "lrh" / "config.toml"
-    return pathlib.Path("~/.config/lrh/config.toml").expanduser()
-
-
-def _xdg_state_path(environ: dict[str, str]) -> pathlib.Path:
-    xdg_state_home = environ.get("XDG_STATE_HOME")
-    if xdg_state_home:
-        return pathlib.Path(xdg_state_home).expanduser() / "lrh"
-    return pathlib.Path("~/.local/state/lrh").expanduser()
-
-
-def _xdg_cache_path(environ: dict[str, str]) -> pathlib.Path:
-    xdg_cache_home = environ.get("XDG_CACHE_HOME")
-    if xdg_cache_home:
-        return pathlib.Path(xdg_cache_home).expanduser() / "lrh"
-    return pathlib.Path("~/.cache/lrh").expanduser()
 
 
 def _workspace_resolution_error(
@@ -1306,10 +1446,11 @@ def _workspace_resolution_error(
 ) -> MetaWorkspaceResolutionError:
     checked_lines = [
         "- --config / --workspace / --mode",
+        f"- --profile / LRH_PROFILE={environ.get('LRH_PROFILE', '<unset>')}",
         f"- LRH_CONFIG={environ.get('LRH_CONFIG', '<unset>')}",
         f"- LRH_WORKSPACE={environ.get('LRH_WORKSPACE', '<unset>')}",
         f"- local .lrh/config.toml discovery from {cwd.resolve()}",
-        f"- global XDG config path {_xdg_config_path(environ)}",
+        f"- global XDG config path {paths.xdg_config_path(environ)}",
         "- built-in defaults (XDG paths) for global mode",
     ]
     detail = "\n".join(checked_lines)
@@ -1464,7 +1605,7 @@ def _check_project_path(
     project_subpath = pathlib.Path(project_dir)
     if project_subpath.is_absolute():
         return "inaccessible"
-    resolved_project_path = _normalize_path(resolved_repo_path / project_subpath)
+    resolved_project_path = paths.normalize_path(resolved_repo_path / project_subpath)
     try:
         resolved_project_path.relative_to(resolved_repo_path)
     except ValueError:
@@ -2536,12 +2677,12 @@ def _resolved_local_repo_path(
         return None
     repo_path = pathlib.Path(repo_locator).expanduser()
     if repo_path.is_absolute():
-        return _normalize_path(repo_path)
+        return paths.normalize_path(repo_path)
 
     base_dir = workspace.workspace_root
     if base_dir is None:
         base_dir = workspace.config_path.parent
-    return _normalize_path(base_dir / repo_path)
+    return paths.normalize_path(base_dir / repo_path)
 
 
 def format_project_inspect(result: MetaInspectResult) -> str:

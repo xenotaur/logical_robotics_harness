@@ -145,6 +145,7 @@ def _override_free_environment(
     """
     sanitized = dict(base_environ)
     sanitized.pop("LRH_TEMPLATE_DIR", None)
+    sanitized.pop("LRH_PROFILE", None)
     sanitized.pop("XDG_CONFIG_HOME", None)
     sanitized["HOME"] = str(fake_home)
     return sanitized

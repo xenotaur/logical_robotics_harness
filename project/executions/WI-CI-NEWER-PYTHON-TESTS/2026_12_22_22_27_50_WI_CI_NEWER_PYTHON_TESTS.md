@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_22_27_50_WI_CI_NEWER_PYTHON_TESTS
 prompt_id: PROMPT(WI-CI-NEWER-PYTHON-TESTS:WI_CI_NEWER_PYTHON_TESTS)[2026-12-22T20:59:02+00:00]
 work_item: WI-CI-NEWER-PYTHON-TESTS
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1018
-commit:
+commit: 3a29ec3a853f56c3f873bf9aef4da76400747b3d
 created_at: 2026-12-22T22:27:50+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CI-NEWER-PYTHON-TESTS.md

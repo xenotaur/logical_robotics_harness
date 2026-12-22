@@ -14,7 +14,7 @@ related_focus: []
 related_roadmap: []
 related_workstreams: []
 related_design:
-  - project/design/audits/meta-tests-layout-audit.md
+  - project/audits/2026-12-20-meta-tests-layout-audit.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -48,7 +48,7 @@ not.
 
 ## Problem / Context
 
-The audit in `project/design/audits/meta-tests-layout-audit.md` (PR #986)
+The audit in `project/audits/2026-12-20-meta-tests-layout-audit.md` (PR #986)
 traced which `lrh meta` subcommands are invoked through the CLI by any test:
 
 - `lrh meta config` (`list`, `get`, `set`, `unset`): none.

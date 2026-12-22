@@ -172,8 +172,8 @@ Neither is written to disk by this audit; each needs confirming first.
 
 ## Notes
 
-- This report is at `project/design/audits/`, the path the work item names.
-  The repository's other audit reports are under `project/audits/`, which has
-  an index in its `README.md`. Moving this file there is a separate decision.
+- This report was first written to `project/design/audits/`, the path the
+  work item names, and moved to `project/audits/` on 2026-12-22 to sit with
+  the repository's other audits.
 - `profiles_test.py` reads a fixture through `parents[1]`. It would need the
   same depth fix the `main_tests/` migration applied if it ever moved.

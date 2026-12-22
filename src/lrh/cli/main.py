@@ -15,6 +15,7 @@ from pathlib import Path
 
 from lrh import (
     agent_skills_status,
+    backlog_workflow,
     chain_defaults_status,
     confirm_fixes_batch,
     gate_staleness,
@@ -315,6 +316,12 @@ def main() -> None:
         "memory",
         add_help=False,
         help="Memory corpus commands (write/list/validate/repair).",
+    )
+
+    subparsers.add_parser(
+        "backlog",
+        add_help=False,
+        help="Per-file backlog read-side views (list/search).",
     )
 
     skills_parser = subparsers.add_parser(
@@ -1869,6 +1876,14 @@ def main() -> None:
             sessions_workflow.run_sessions_cli(
                 argv=passthrough_args,
                 prog="lrh sessions",
+            )
+        )
+
+    if args.command == "backlog":
+        raise SystemExit(
+            backlog_workflow.run_backlog_cli(
+                argv=passthrough_args,
+                prog="lrh backlog",
             )
         )
 

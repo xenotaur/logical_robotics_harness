@@ -47,16 +47,18 @@ lrh backlog list --priority P1 --format json
 Output is sorted by `id`.
 
 - `text` prints one line per entry: id, status, priority (`-` when unset),
-  and title, in aligned columns.
+  and title, in aligned columns. Line breaks in a value become spaces.
 - `table` prints a Markdown table with ID, Status, Priority, Kind, Subject,
   and Title columns, so `--kind ... --format table` regenerates a
   table-style backlog as a view.
 - `json` prints a list of objects with `id`, `title`, `status`,
   `priority`, `kind`, `subject` (empty strings when unset), `bucket`,
   `path`, and the entry's full `frontmatter`. Dates are written as ISO
-  strings.
+  strings, and mapping keys that are not strings are written as strings.
 
-Only files directly inside `open/` or `closed/` are listed. An entry whose
+Only files directly inside `open/` or `closed/` are listed. Symbolic links
+under `backlog/`, to files or to directories, are not followed: `list`,
+`search`, and `lrh validate` all ignore them without a warning. An entry whose
 frontmatter cannot be parsed is skipped with a `warning: skipped ...` line
 on stderr; `lrh validate` reports the parse error. When `backlog/` does not
 exist, `list` exits `0`: text and table output say so, and JSON output is
@@ -82,7 +84,9 @@ frontmatter field is matched as one line (`frontmatter.<field>`), and each
 body line separately (`body:<n>`). Frontmatter is matched as YAML loaded
 it, so text YAML dropped (such as a comment after an unquoted ` #`) is not
 searchable. An entry with unparseable frontmatter is still searched as
-plain lines.
+plain lines. A file, entry or legacy, that cannot be read as UTF-8 text is
+not searched; `search` prints a `warning: skipped ...` line for it on
+stderr, and the exit code still reports only whether anything matched.
 
 Legacy backlog files are searched too: the files outside `backlog/` whose
 name matches `*backlog*.md` or that sit under a directory named `backlog`,

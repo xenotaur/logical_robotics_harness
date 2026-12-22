@@ -28,7 +28,9 @@ it is.
 
 Every `.md` file under `project/backlog/` must sit directly inside `open/`
 or `closed/`. Any other file there, including a `README.md`, gets none of
-these checks and is reported as a warning.
+these checks and is reported as a warning. Symbolic links under
+`project/backlog/`, to files or to directories, are ignored without a
+warning.
 
 ## Identity
 

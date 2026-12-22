@@ -66,6 +66,7 @@ class SearchResult:
     case_sensitive: bool
     backlog_present: bool
     matches: list[SearchMatch]
+    skipped: list[tuple[Path, str]]
 
     @property
     def match_count(self) -> int:
@@ -133,22 +134,32 @@ def search_backlog(
 ) -> SearchResult:
     """Deterministic substring search over entry frontmatter and bodies,
     plus legacy candidate files that fail the stub test (exempt ones
-    included), labelled ``legacy``. No semantic ranking."""
+    included), labelled ``legacy``. No semantic ranking. Files that cannot
+    be read as UTF-8 text are returned in ``skipped``."""
 
     if query == "":
         raise ValueError("query must not be empty")
     needle = _comparable(query, case_sensitive)
     present = backlog.backlog_dir(project_dir).is_dir()
     matches: list[SearchMatch] = []
+    skipped: list[tuple[Path, str]] = []
 
     if present:
         for entry in backlog.scan_layout(project_dir).entries:
-            match = _search_entry(entry, needle, case_sensitive)
+            try:
+                raw = entry.path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                skipped.append((entry.path, str(exc)))
+                continue
+            match = _search_entry(entry, raw, needle, case_sensitive)
             if match is not None:
                 matches.append(match)
 
     for path in backlog.legacy_candidates(project_dir):
         legacy = backlog.read_legacy(path)
+        if legacy.read_error is not None:
+            skipped.append((path, legacy.read_error))
+            continue
         if legacy.is_stub:
             continue
         match = _search_lines(
@@ -167,16 +178,13 @@ def search_backlog(
         case_sensitive=case_sensitive,
         backlog_present=present,
         matches=matches,
+        skipped=skipped,
     )
 
 
 def _search_entry(
-    entry: backlog.EntryFile, needle: str, case_sensitive: bool
+    entry: backlog.EntryFile, raw: str, needle: str, case_sensitive: bool
 ) -> SearchMatch | None:
-    try:
-        raw = entry.path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
     try:
         frontmatter, body = backlog.parse_markdown(raw)
     except ValueError:
@@ -338,13 +346,17 @@ def _add_project_dir(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _warn_skipped(skipped: list[tuple[Path, str]]) -> None:
+    for path, reason in skipped:
+        print(f"warning: skipped {path}: {reason}", file=sys.stderr)
+
+
 def _run_list(args: argparse.Namespace, project_dir: Path) -> int:
     statuses = None if args.all else tuple(args.status or DEFAULT_STATUSES)
     result = list_entries(
         project_dir, statuses=statuses, kind=args.kind, priority=args.priority
     )
-    for path, reason in result.skipped:
-        print(f"warning: skipped {path}: {reason}", file=sys.stderr)
+    _warn_skipped(result.skipped)
 
     if args.format == "json":
         print(
@@ -355,9 +367,7 @@ def _run_list(args: argparse.Namespace, project_dir: Path) -> int:
                         "id": entry.id,
                         "bucket": entry.bucket,
                         "path": str(entry.path),
-                        "frontmatter": {
-                            str(key): value for key, value in entry.frontmatter.items()
-                        },
+                        "frontmatter": _with_string_keys(entry.frontmatter),
                     }
                     for entry in result.entries
                 ],
@@ -391,19 +401,41 @@ def _run_list(args: argparse.Namespace, project_dir: Path) -> int:
             print("| " + " | ".join(_table_cell(cell) for cell in cells) + " |")
         return 0
 
-    id_width = max(len(entry.id) for entry in result.entries)
-    status_width = max(len(entry.field("status")) for entry in result.entries)
-    for entry in result.entries:
-        priority = entry.field("priority") or "-"
+    rows = [
+        (
+            _one_line(entry.id),
+            _one_line(entry.field("status")),
+            _one_line(entry.field("priority")) or "-",
+            _one_line(entry.field("title")),
+        )
+        for entry in result.entries
+    ]
+    id_width = max(len(row[0]) for row in rows)
+    status_width = max(len(row[1]) for row in rows)
+    for entry_id, status, priority, title in rows:
         print(
-            f"{entry.id:<{id_width}}  {entry.field('status'):<{status_width}}  "
-            f"{priority:<2}  {entry.field('title')}"
+            f"{entry_id:<{id_width}}  {status:<{status_width}}  {priority:<2}  {title}"
         )
     return 0
 
 
+def _with_string_keys(value: Any) -> Any:
+    """Copy nested YAML data with every mapping key as a string: YAML allows
+    keys, such as dates, that json cannot encode or sort."""
+
+    if isinstance(value, dict):
+        return {str(key): _with_string_keys(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_with_string_keys(item) for item in value]
+    return value
+
+
+def _one_line(value: str) -> str:
+    return " ".join(value.split())
+
+
 def _table_cell(value: str) -> str:
-    return " ".join(value.split()).replace("|", "\\|")
+    return _one_line(value).replace("|", "\\|")
 
 
 def _run_search(args: argparse.Namespace, project_dir: Path) -> int:
@@ -414,6 +446,7 @@ def _run_search(args: argparse.Namespace, project_dir: Path) -> int:
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    _warn_skipped(result.skipped)
 
     if args.format == "json":
         print(
@@ -452,10 +485,10 @@ def _run_search(args: argparse.Namespace, project_dir: Path) -> int:
         print("No backlog entries matched.")
         return result.exit_code
     for match in result.matches:
-        label = match.status if match.source == "entry" else "legacy"
-        print(f"- {match.id} [{label or 'no status'}] ({match.path})")
+        label = _one_line(match.status) if match.source == "entry" else "legacy"
+        print(f"- {_one_line(match.id)} [{label or 'no status'}] ({match.path})")
         if match.title:
-            print(f"  title: {match.title}")
+            print(f"  title: {_one_line(match.title)}")
         if match.hits > len(match.contexts):
             print(f"  hits: {match.hits} (showing {len(match.contexts)})")
         for context in match.contexts:

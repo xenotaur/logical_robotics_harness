@@ -105,6 +105,7 @@ class LegacyFile:
     raw: str
     stub_problem: str | None
     exempt: bool
+    read_error: str | None = None
 
     @property
     def is_stub(self) -> bool:
@@ -296,6 +297,7 @@ def read_legacy(path: Path) -> LegacyFile:
             raw="",
             stub_problem=f"unreadable: {exc}",
             exempt=False,
+            read_error=str(exc),
         )
     try:
         frontmatter, body = parse_markdown(raw)

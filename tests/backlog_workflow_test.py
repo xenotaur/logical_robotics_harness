@@ -175,6 +175,44 @@ class ListCliTest(BacklogFixture, unittest.TestCase):
         self.assertTrue(item["path"].endswith("backlog/closed/resolved-one.md"))
         self.assertEqual(item["frontmatter"]["closed"], "2026-12-02")
 
+    def test_json_format_with_non_string_nested_keys(self) -> None:
+        self._entry(
+            "date-key",
+            extra="revisit_when:\n  - 2027-01-15: after the release\n"
+            "source: {1: a, b: {2027-01-16: c}}\n",
+        )
+        self._entry("plain")
+        code, out, _ = self._run("list", "--format", "json")
+        self.assertEqual(code, 0)
+        by_id = {item["id"]: item["frontmatter"] for item in json.loads(out)}
+        self.assertEqual(sorted(by_id), ["date-key", "plain"])
+        self.assertEqual(
+            by_id["date-key"]["revisit_when"], [{"2027-01-15": "after the release"}]
+        )
+        self.assertEqual(
+            by_id["date-key"]["source"], {"1": "a", "b": {"2027-01-16": "c"}}
+        )
+
+    def test_text_format_keeps_one_line_per_entry(self) -> None:
+        self._write(
+            "backlog/open/folded.md",
+            "---\nid: folded\ntitle: |\n  Two\n  lines\nstatus: open\n"
+            "noted: 2026-12-01\n---\n",
+        )
+        _, out, _ = self._run("list")
+        self.assertEqual(out, "folded  open  -   Two lines\n")
+        _, out, _ = self._run("search", "folded")
+        self.assertIn("\n  title: Two lines\n", out)
+
+    def test_symlinks_are_ignored(self) -> None:
+        target = self._write(
+            "elsewhere.md", '---\nid: linked\ntitle: "T"\nstatus: open\n---\n'
+        )
+        self._entry("real")
+        (self.project / "backlog" / "open" / "linked.md").symlink_to(target)
+        _, out, err = self._run("list")
+        self.assertEqual((out, err), ("real  open  -   real\n", ""))
+
     def test_all_flag(self) -> None:
         self._seed()
         _, out, _ = self._run("list", "--all")
@@ -322,6 +360,23 @@ class SearchCliTest(BacklogFixture, unittest.TestCase):
         self.assertEqual(payload["mode"], "exploratory_substring_search")
         self.assertEqual(payload["matches"][0]["source"], "entry")
         self.assertEqual(payload["matches"][0]["id"], "memory-idea")
+
+    def test_unreadable_files_warn_on_stderr(self) -> None:
+        latin = self._write("design/backlog.md", "")
+        latin.write_bytes("# Backlog\n\ncaf\u00e9 alpha\n".encode("latin-1"))
+        code, out, err = self._run("search", "alpha")
+        self.assertEqual(code, 1)
+        self.assertIn("matches: 0", out)
+        self.assertIn(f"warning: skipped {latin}: ", err)
+
+        entry = self._entry("bad-bytes")
+        entry.write_bytes(entry.read_bytes() + b"\xe9 alpha\n")
+        self._entry("good", body="alpha\n")
+        code, out, err = self._run("search", "alpha", "--format", "json")
+        self.assertEqual(code, 0)
+        self.assertEqual([m["id"] for m in json.loads(out)["matches"]], ["good"])
+        self.assertIn(f"warning: skipped {entry}: ", err)
+        self.assertIn(f"warning: skipped {latin}: ", err)
 
     def test_empty_query_is_a_usage_error(self) -> None:
         code, _, err = self._run("search", "")

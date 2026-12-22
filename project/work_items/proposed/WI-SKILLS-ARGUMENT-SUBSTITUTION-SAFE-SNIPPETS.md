@@ -26,7 +26,7 @@ forbidden_actions:
   - delete_branch
   - change_snippet_behavior
 acceptance:
-  - 'No SKILL.md under src/lrh/skills/ contains a dollar sign followed by a digit where literal text is meant'
+  - 'No SKILL.md under src/lrh/skills/ contains a dollar sign followed by a digit, escaped or not'
   - 'A test fails if one is added'
   - 'The lrh-execute blocked and status checks give the same results as before'
   - 'The generated skill copies match the source'
@@ -50,8 +50,11 @@ nothing to replace.
 ## Problem / Context
 
 - `src/lrh/skills/lrh-execute/SKILL.md` lines 190 and 192 use awk's `$0`. With
-  any argument, the blocked check loads as invalid code, so an agent has to
-  notice and repair it. This was seen while running `/lrh-execute`.
+  a work item ID as the argument, `$0` becomes a subtraction of undefined awk
+  variables. The code still runs, returns no frontmatter, and the check reports
+  `verdict=unknown`, so `/lrh-execute` would stop on an unblocked item unless
+  the agent notices the rewrite. The rewrite was seen while running
+  `/lrh-execute`.
 - Lines 163 and 272 of the same file use `$2`, and
   `src/lrh/skills/lrh-session-id-antigravity/SKILL.md` line 95 uses `"$1"`.
   These are replaced only when enough arguments are passed.
@@ -72,7 +75,8 @@ nothing to replace.
 
 - Use `$(0)` and `$(2)` in awk, and `${1}` in shell.
 - Add a test that scans every source `SKILL.md` for `$` followed by a digit.
-- Regenerate the three committed skill copies as `CONTRIBUTING.md` describes.
+- Regenerate the four committed skill copies as `CONTRIBUTING.md` describes: the
+  three installer targets and the Claude plugin copy under `plugins/lrh/`.
 
 ## Non-Goals
 
@@ -83,7 +87,7 @@ nothing to replace.
 
 ## Acceptance Criteria
 
-- No source `SKILL.md` contains `$` followed by a digit where literal text is meant.
+- No source `SKILL.md` contains `$` followed by a digit, escaped or not.
 - A test fails if one is added.
 - The `lrh-execute` blocked and status checks give the same results as before.
 - The generated skill copies match the source.

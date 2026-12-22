@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Completed in PR #989: the how-to docs/how-to/project-setup/branch-protection.md and its README link. Acceptance criterion 3 is met except for the required-check renaming point, which GitHub documentation does not cover; the page states it as inference.'
 blocked_reason: null
 blocked: false
 id: WI-LRH-BRANCH-PROTECTION-PROBE-AND-GUIDE
 title: Document recommended branch protection for repos that use the LRH skills
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

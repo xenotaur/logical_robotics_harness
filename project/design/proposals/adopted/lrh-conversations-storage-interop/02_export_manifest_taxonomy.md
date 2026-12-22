@@ -5,7 +5,7 @@ title: "Conversation Export Manifest Taxonomy"
 status: adopted
 created_on: 2026-09-25
 updated_on: 2026-12-14
-implementation_status: not_started
+implementation_status: partial
 parent: "PROP-LRH-CONVERSATIONS-STORAGE-INTEROP"
 related_design:
   - "project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md"

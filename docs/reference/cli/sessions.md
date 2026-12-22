@@ -104,6 +104,14 @@ Renders or writes an inspectable weekly launchd plist that runs
 `lrh sessions sync` for the chosen project. It does not install, load, unload,
 or hide a background job; the human remains in control of setup and removal.
 
+The archive root is fixed when the plist is generated: `--archive-root`, else
+`LRH_SESSION_ARCHIVE_ROOT` if it is set, else nothing, so the job uses the
+default root. A job started by launchd does not reliably see your interactive
+shell's environment, and the root written into the plist is passed as a flag,
+which wins over the variable, so changing the variable later does not change an
+existing plist; generate it again. A relative root is written as an absolute path, resolved
+from the directory you run `schedule` in, with any `..` kept as written.
+
 Use an absolute `--lrh-command` when launchd will not inherit a shell `PATH`, for
 example:
 

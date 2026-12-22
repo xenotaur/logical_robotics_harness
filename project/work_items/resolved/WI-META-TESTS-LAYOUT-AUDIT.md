@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Audited tests/meta_tests/ and recommended leaving the layout in place; report at project/design/audits/meta-tests-layout-audit.md, merged in PR #986 (commit c2a2c51bb30899473bb904392cdbd4a282ef5183)'
 blocked_reason: null
 blocked: false
 id: WI-META-TESTS-LAYOUT-AUDIT
 title: Audit meta_tests/ layout ambiguity and produce a reorganization plan
 type: investigation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

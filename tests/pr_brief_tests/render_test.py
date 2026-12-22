@@ -213,8 +213,53 @@ class SafetyAndCaveatTest(unittest.TestCase):
         data["pr"]["base_sha"] = None
         data["pr"]["head_sha"] = None
         page = render.render(data)
-        self.assertNotIn("None", page.split("<footer>", 1)[1])
-        self.assertIn("against main on", page)
+        self.assertIn("Generated from the PR head against main on", page)
+        self.assertNotIn("<code></code>", page)
+        data["generated_at"] = None
+        self.assertIn(
+            "Generated from the PR head against main.</span>", render.render(data)
+        )
+
+    def test_null_fields_never_render_as_none(self) -> None:
+        def field_paths(node: object, prefix: tuple = ()) -> list[tuple]:
+            paths: list[tuple] = []
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    paths.append((*prefix, key))
+                    paths.extend(field_paths(value, (*prefix, key)))
+            elif isinstance(node, list):
+                for index, value in enumerate(node):
+                    paths.extend(field_paths(value, (*prefix, index)))
+            return paths
+
+        rendered = 0
+        for path in field_paths(sample_data.sample_data()):
+            with self.subTest(path=path):
+                data = sample_data.sample_data()
+                parent = data
+                for key in path[:-1]:
+                    parent = parent[key]
+                parent[path[-1]] = None
+                try:
+                    page = render.render(data)
+                except render.BriefingError:
+                    continue
+                rendered += 1
+                self.assertNotIn("None", page)
+                self.assertNotIn("<code></code>", page)
+        self.assertGreater(rendered, 0)
+
+    def test_null_text_list_items_are_skipped(self) -> None:
+        data = sample_data.sample_data()
+        briefing = data["briefing"]
+        briefing["summary"] = ["First paragraph.", None]
+        briefing["tests"]["gaps"] = [None, "No end-to-end run."]
+        note = next(iter(briefing["files"].values()))
+        note["points"] = [None, "A point."]
+        page = render.render(data)
+        self.assertNotIn("None", page)
+        self.assertIn("No end-to-end run.", page)
+        self.assertIn("A point.", page)
 
 
 class StatusChipsTest(unittest.TestCase):

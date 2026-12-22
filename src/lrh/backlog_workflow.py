@@ -266,10 +266,15 @@ def _compact(value: str) -> str:
 
 
 def _stringify(value: Any) -> str:
+    """Flatten a YAML value to searchable text that reads like the file:
+    ``key: value`` for mappings, and items separated by commas."""
+
     if backlog.is_absent(value):
         return ""
-    if isinstance(value, list):
-        return ", ".join(str(item) for item in value)
+    if isinstance(value, dict):
+        return ", ".join(f"{key}: {_stringify(item)}" for key, item in value.items())
+    if isinstance(value, (list, tuple)):
+        return ", ".join(_stringify(item) for item in value)
     return str(value)
 
 

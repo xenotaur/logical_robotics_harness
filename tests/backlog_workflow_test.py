@@ -275,6 +275,23 @@ class SearchTest(BacklogFixture, unittest.TestCase):
         body = self._search("use a cli").matches[0]
         self.assertEqual(body.contexts, ["body:2: Use a CLI."])
 
+    def test_matches_nested_frontmatter_as_written(self) -> None:
+        self._entry(
+            "date-key",
+            extra="revisit_when:\n  - 2027-01-15: after the release\n  - later\n"
+            "source: {audit: {2027-01-16: [a, 2]}}\n",
+        )
+        for query, context in (
+            (
+                "2027-01-15",
+                "frontmatter.revisit_when: 2027-01-15: after the release, later",
+            ),
+            ("2027-01-16: a", "frontmatter.source: audit: 2027-01-16: a, 2"),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(self._search(query).matches[0].contexts, [context])
+        self.assertEqual(self._search("datetime").matches, [])
+
     def test_searches_every_status(self) -> None:
         self._seed()
         self.assertEqual(

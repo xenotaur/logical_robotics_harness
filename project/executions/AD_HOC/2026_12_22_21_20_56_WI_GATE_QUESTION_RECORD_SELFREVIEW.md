@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_21_20_56_WI_GATE_QUESTION_RECORD_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_GATE_QUESTION_RECORD_SELFREVIEW)[2026-12-22T21:20:56+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_20_56_WI_GATE_QUESTION_RECORD
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1012
-commit: 0060685b
+commit: d65b74ddd87c161fe1791185a9796630a5b431f6
 created_at: 2026-12-22T21:20:56+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-GATE-QUESTION-RECORD.md

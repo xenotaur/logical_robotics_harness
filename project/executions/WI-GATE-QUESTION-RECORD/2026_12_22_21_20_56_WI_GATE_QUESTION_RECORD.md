@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_21_20_56_WI_GATE_QUESTION_RECORD
 prompt_id: PROMPT(WI-GATE-QUESTION-RECORD:WI_GATE_QUESTION_RECORD)[2026-12-22T20:52:25+00:00]
 work_item: WI-GATE-QUESTION-RECORD
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1012
-commit: 0060685b
+commit: d65b74ddd87c161fe1791185a9796630a5b431f6
 created_at: 2026-12-22T21:20:56+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-GATE-QUESTION-RECORD.md

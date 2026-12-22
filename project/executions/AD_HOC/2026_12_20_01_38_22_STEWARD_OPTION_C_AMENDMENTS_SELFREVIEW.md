@@ -2,14 +2,14 @@
 execution_id: 2026_12_20_01_38_22_STEWARD_OPTION_C_AMENDMENTS_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:STEWARD_OPTION_C_AMENDMENTS_SELFREVIEW)[2026-12-20T01:38:22+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_20_01_38_22_STEWARD_OPTION_C_AMENDMENTS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/982
-commit:
+commit: f7e2f4b9fa10852c6513227c6d9478de1b3d702a
 created_at: 2026-12-20T01:38:22+00:00
 agent: claude_app
 instruction_source: 'ad-hoc: amend the steward proposals and workstream with the six Option C decisions adopted 2026-12-19'
-session_transcript: pending
+session_transcript: claude-app:b2bafd39-3d16-4de4-8a3c-d47facad7c22
 ---
 
 # Summary

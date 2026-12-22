@@ -34,3 +34,5 @@ Where the landed `_REVIEW` record says the artifact link check is pending, it wa
 - Unconfirmed on the maintainer's machine: the Copy session ID button inside the artifact viewer, and whether a link on the standalone page opens its session.
 - `lrh-session-triage/references/report-format.md` should say a lock's PR needs a known `head_sha`; its generated copies must be regenerated with it.
 - Desktop app integration: `project/design/backlog.md`.
+
+Update (2026-12-20): the maintainer confirmed both checks. A link on the standalone page opened its session, and the artifact's button copied the right id. The app's search does not find a session by id, so a follow-up PR makes the button copy the link instead.

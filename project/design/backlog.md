@@ -2753,7 +2753,7 @@ work dashboard (PR #976). Deferred because it needs a choice of host app and
 trust level, and the dashboard is usable without it.
 
 **Gap:** the claude.ai artifact viewer refuses `claude://` links, so the private
-artifact can only offer a Copy session ID button. Links are kept on the local
+artifact can only offer a Copy session link button. Links are kept on the local
 `--format standalone` page. The LRH Console has no such limit: its native code
 hands the link to the operating system.
 

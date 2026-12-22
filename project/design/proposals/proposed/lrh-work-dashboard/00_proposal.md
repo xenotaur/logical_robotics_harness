@@ -237,6 +237,10 @@ So only the `standalone` page links session titles; the `artifact` page shows
 them as plain text with a **Copy session ID** button. Opening sessions from an
 installed dashboard is deferred to `project/design/backlog.md`.
 
+*Amended 2026-12-20:* the button is now **Copy session link** and copies the
+`claude://` address. The desktop app's search does not find a session by its
+id, so a copied id could not be used directly.
+
 ### Decision 7: Refresh by phase; no timer
 
 | Phase | Sessions and lifecycle | PRs and CI | How |

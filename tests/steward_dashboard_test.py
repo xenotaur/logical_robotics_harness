@@ -457,7 +457,7 @@ class SafetyTest(RenderTestBase):
         self.assertIn("<h1>Work Dashboard</h1>", page)
         unblocks = page.split("Unblocks: ", 1)[1].split("</p>", 1)[0]
         self.assertIn('<a class="session-link"', unblocks)
-        self.assertNotIn("Copy session ID</button>", page)
+        self.assertNotIn("Copy session link</button>", page)
 
     def test_artifact_titles_have_a_copy_button_instead_of_a_link(self) -> None:
         session = self.session(3)
@@ -470,15 +470,17 @@ class SafetyTest(RenderTestBase):
         buttons = [
             attrs
             for tag, attrs in tags
-            if tag == "button" and "data-session-id" in attrs
+            if tag == "button" and "data-session-link" in attrs
         ]
-        own = [b for b in buttons if b["data-session-id"] == session["session_id"]]
+        link = f"claude://claude.ai/epitaxy/{session['session_id']}"
+        own = [b for b in buttons if b["data-session-link"] == link]
         self.assertTrue(own)
-        self.assertEqual(own[0]["aria-label"], f"Copy session ID: {session['title']}")
+        self.assertEqual(own[0]["aria-label"], f"Copy session link: {session['title']}")
         ids = {s["session_id"] for s in self.data["sessions"]}
-        self.assertEqual({b["data-session-id"] for b in buttons}, ids)
+        links = {f"claude://claude.ai/epitaxy/{sid}" for sid in ids}
+        self.assertEqual({b["data-session-link"] for b in buttons}, links)
         unblocks = page.split("Unblocks: ", 1)[1].split("</p>", 1)[0]
-        self.assertIn("Copy session ID</button>", unblocks)
+        self.assertIn("Copy session link</button>", unblocks)
         self.assertIn('id="copy-status" class="visually-hidden" role="status"', page)
 
     def test_unsafe_session_ids_are_not_linked(self) -> None:
@@ -566,7 +568,8 @@ class UntriagedSignalsTest(RenderTestBase):
         self.assertIn("Question: Merge it &lt;now&gt;?", block)
         self.assertIn("Offer: ends with a question: &#x27;Shall I?&#x27;", block)
         self.assertNotIn("example-org/alpha#1 is OPEN", block)
-        self.assertIn(f'data-session-id="{self.target["session_id"]}"', block)
+        link = f"claude://claude.ai/epitaxy/{self.target['session_id']}"
+        self.assertIn(f'data-session-link="{link}"', block)
         self.assertIn("INBOX-004", block)
         self.assertIn('<a href="https://example.com/notes">', block)
 

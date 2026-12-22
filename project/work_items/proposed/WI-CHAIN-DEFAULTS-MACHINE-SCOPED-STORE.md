@@ -81,7 +81,7 @@ them fingerprint the same installed files. This happened in LCATS on 2026-10-27.
 - Recommendation: Proceed
 
 ### Demand search
-- Work items: Related: WI-GATE-STALENESS-MARKER-SCOPED-FINGERPRINT (open PR #978, filed as blocked) changes what is hashed in the same store
+- Work items: Related: WI-GATE-STALENESS-MARKER-SCOPED-FINGERPRINT (PR #978, filed as blocked) changes what is hashed in the same store
 - Proposals: Found: PROP-CHAIN-DEFAULTS-MULTI-CLONE, Decision 2 (this item implements it)
 - Backlog: No matching entries
 - Recommendation: No action

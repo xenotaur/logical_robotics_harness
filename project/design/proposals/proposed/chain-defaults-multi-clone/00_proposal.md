@@ -88,7 +88,7 @@ machine, and collaborators may start agentic work later.
 ### Demand search
 - Work items: Found: `WI-CHAIN-DEFAULTS-RECORD-FINGERPRINTS` (resolved), which
   deferred the consent-binding change as a Non-Goal. Related, not a duplicate:
-  `WI-GATE-STALENESS-MARKER-SCOPED-FINGERPRINT` (open PR #978, filed as
+  `WI-GATE-STALENESS-MARKER-SCOPED-FINGERPRINT` (PR #978, filed as
   blocked), which changes *what* is hashed. This proposal changes where hashes
   are stored and what they are compared with.
 - Proposals: None found.

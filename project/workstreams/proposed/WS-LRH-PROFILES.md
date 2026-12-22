@@ -16,6 +16,7 @@ work_items:
 - "WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD"
 - "WI-LRH-PROFILES-RESOLVER"
 - "WI-LRH-PROFILES-WIRING"
+- "WI-LRH-CONSOLE-PROFILES"
 execution_records: []
 evidence: []
 exit_criteria:
@@ -67,8 +68,8 @@ changes).
 
 ## Work Items
 
-Items 1 to 3 below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD` and
-`WI-LRH-PROFILES-RESOLVER` are resolved. Items 4 and 5 are still planned (see
+Items 1 to 4 below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD` and
+`WI-LRH-PROFILES-RESOLVER` are resolved. Item 5 is still planned (see
 PROP-LRH-PROFILES, "Decisions Recorded"). The stage moves from `designed` to `planned` once they all exist.
 In proposed order:
 
@@ -76,7 +77,7 @@ In proposed order:
 2. **WI-LRH-PROFILES-RESOLVER**: the `lrh.meta.profiles` resolver plus tests.
 3. **WI-LRH-PROFILES-WIRING**: wire the resolver into Meta resolution, `meta init`, `serve`, assist templates,
    help text, and release-smoke sanitising.
-4. Console: a short macOS spike (webview-store isolation, `open -n`), then
+4. **WI-LRH-CONSOLE-PROFILES**: a short macOS spike (webview-store isolation, `open -n`), then
    per-profile app config dir, child `LRH_PROFILE` and `LRH_CONFIG`,
    window title, webview `data_store_identifier`, second-profile launch.
 5. Docs: how-to and naming disambiguation.

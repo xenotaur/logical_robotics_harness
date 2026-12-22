@@ -2,14 +2,14 @@
 execution_id: 2026_09_22_04_53_28_WI_LRH_BRANCH_HYGIENE_SURVEY
 prompt_id: PROMPT(WI-LRH-BRANCH-HYGIENE-SURVEY:WI_LRH_BRANCH_HYGIENE_SURVEY)[2026-09-22T04:30:03+00:00]
 work_item: WI-LRH-BRANCH-HYGIENE-SURVEY
-status: in_progress
+status: landed
 rerun_of: 
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/700
-commit: 
+commit: 91f8803190edd7b9754aac243c37a02569b8bfc0
 created_at: 2026-09-22T04:53:28+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-BRANCH-HYGIENE-SURVEY.md
-session_transcript: pending
+session_transcript: claude-app:8ee165ab-2feb-41e3-bad5-feddfd7a49e7
 ---
 
 # Summary

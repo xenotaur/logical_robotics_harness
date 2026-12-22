@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_08_11_30_MOVE_META_TESTS_LAYOUT_AUDIT
 prompt_id: PROMPT(AD_HOC:MOVE_META_TESTS_LAYOUT_AUDIT)[2026-12-22T08:10:53+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/996
-commit:
+commit: 23113c679cc19b64f0acee1780e7d1bdf9996619
 created_at: 2026-12-22T08:11:30+00:00
 agent: claude_app
 instruction_source: user request in session

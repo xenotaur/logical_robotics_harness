@@ -32,11 +32,8 @@ Re-ingestion rule: the session id keys the destination and the zip sha256 is
 the dedup key. Same id and same hash is skipped; same id with a different hash
 is reported as a ``conflict`` and left untouched unless ``--force`` replaces it.
 
-Family 2 gap: ``attempt.json`` follows the same *unvalidated* ad hoc shape as
-``codex_archive.py`` because the Family 2 "Archive Ingestion Record" contract
-(``PROP-LRH-CONVERSATIONS-EXPORT-MANIFEST-TAXONOMY`` Decision 3) is deferred
-until this format is known. It is designed from these findings by the follow-on
-work item ``WI-CONVERSATIONS-FAMILY2-ARCHIVE-INGESTION-CONTRACT``.
+``attempt.json`` follows the Family 2 "Archive Ingestion Record" contract in
+``archive_ingestion.py``.
 """
 
 from __future__ import annotations
@@ -57,12 +54,11 @@ import zipfile
 import zlib
 
 from lrh import prompt_workflow_sessions
+from lrh.conversations import archive_ingestion
 
-ATTEMPT_KIND = "lrh_jules_export_attempt"
-ATTEMPT_SCHEMA_VERSION = 1
+ATTEMPT_KIND = archive_ingestion.KIND_JULES_ATTEMPT
 JULES_ARCHIVE_SUBDIR = "jules"
 IMPORTS_SUBDIR = "imports"
-SOURCE_TOOL = "jules"
 SOURCE_ADAPTER = "jules_session_zip"
 ZIP_NAME_RE = re.compile(r"^jules_session_(\d+)\.zip$")
 _HASH_CHUNK = 1024 * 1024
@@ -311,7 +307,8 @@ def _archive_inspected(
                 "operation": "import",
                 "started_at": imported_at_iso,
                 "updated_at": imported_at_iso,
-                "source_tool": SOURCE_TOOL,
+                "attempt_key": inspection.session_id,
+                "imported_at": imported_at_iso,
                 "source_adapter": SOURCE_ADAPTER,
                 "source_file": str(source),
                 "session_id": inspection.session_id,
@@ -440,11 +437,7 @@ def _chmod(path: pathlib.Path, mode: int) -> None:
 
 
 def _write_attempt(path: pathlib.Path, fields: dict[str, typing.Any]) -> None:
-    payload = {
-        "kind": ATTEMPT_KIND,
-        "schema_version": ATTEMPT_SCHEMA_VERSION,
-        **fields,
-    }
+    payload = archive_ingestion.build_record(ATTEMPT_KIND, fields)
     content = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     tmp_fd, tmp_name = tempfile.mkstemp(
         dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"

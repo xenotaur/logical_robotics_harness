@@ -88,6 +88,15 @@ What the Jules zip format showed (documented in the
 - Bring both existing producers onto it, or document why not.
 - Update the enforcement-trigger comment in `export_manifest.py`.
 
+## Required Changes
+
+1. Add `src/lrh/conversations/archive_ingestion.py` with the contract, the
+   `kind`-to-`source_tool` mapping and a validator.
+2. Have `codex_archive.py` and `jules_archive.py` build their `attempt.json`
+   through it (`schema_version` 2), keeping version 1 records readable.
+3. Update the enforcement-trigger comment in `export_manifest.py`.
+4. Add tests under `tests/conversations_tests/`.
+
 ## Non-Goals
 
 - Do not fold Family 2 into `ConversationExportManifest` (Family 1).

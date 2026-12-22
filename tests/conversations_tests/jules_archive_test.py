@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from lrh.conversations import jules_archive
+from lrh.conversations import archive_ingestion, jules_archive
 
 IMPORTED_AT = datetime(2026, 12, 21, 1, 2, 3, tzinfo=timezone.utc)
 SESSION_ID = "10140245509498926565"
@@ -61,6 +61,8 @@ class TestJulesArchive(unittest.TestCase):
         self.assertEqual(copied.read_bytes(), self.zip_path.read_bytes())
         attempt = json.loads((dest / "attempt.json").read_text())
         self.assertEqual(attempt["kind"], "lrh_jules_export_attempt")
+        archive_ingestion.validate_record(attempt)
+        self.assertEqual(attempt["attempt_key"], SESSION_ID)
         self.assertEqual(attempt["source_tool"], "jules")
         self.assertEqual(attempt["session_id"], SESSION_ID)
         self.assertEqual(

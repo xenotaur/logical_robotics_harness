@@ -1564,10 +1564,10 @@ PR #589).
 per-bucket counts, and the interleaving analysis);
 `experimental/rescue_claude_sessions/README.md`; PR #561.
 
-## Codex export durable-archive gap has a stopgap; the real fix is still open
+## Codex export durable-archive gap: stopgap tooling and the shipped fix
 
-**Idea (already scoped):** `WI-CODEX-EXPORT-DURABLE-ARCHIVE-DEFAULT`
-(`project/work_items/proposed/`) is the real fix — makes `/lrh-codex-export`
+**Idea (as scoped then):** `WI-CODEX-EXPORT-DURABLE-ARCHIVE-DEFAULT`
+(now `project/work_items/resolved/`) is the real fix — makes `/lrh-codex-export`
 durable-archive-first by default instead of `${TMPDIR:-/tmp}`, adds per-attempt
 metadata, and covers full migration UX. It `depends_on:
 WI-CODEX-CONVERSATION-EXPORT-SKILL, WI-SESSION-ARCHIVE-SYNC-RECONCILER` and
@@ -1585,12 +1585,15 @@ archive") narrowly, not the rest of its scope. `<dest>/MIGRATION_LOG.md`
 records every directory's origin so nothing moved by this tool loses
 provenance.
 
-**Status:** Stopgap tooling landed; the work item above remains `proposed`
-and unblocked by this — whoever picks it up should know this tool already
-covers its import/migrate requirement and can either reuse or supersede it.
+**Status:** The work item above is resolved (PR #579): routine captures now go
+to the durable session archive. `WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST` is the
+follow-up that closes the loop, by importing the exports this stopgap had
+collected under `~/.lrh/private/codex/` with `lrh conversation
+import-codex-exports`. The source directories were left in place.
 
 **Related:** `experimental/rescue_codex_exports/README.md`;
-`project/work_items/proposed/WI-CODEX-EXPORT-DURABLE-ARCHIVE-DEFAULT.md`.
+`project/work_items/resolved/WI-CODEX-EXPORT-DURABLE-ARCHIVE-DEFAULT.md`;
+`project/work_items/proposed/WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST.md`.
 
 ---
 

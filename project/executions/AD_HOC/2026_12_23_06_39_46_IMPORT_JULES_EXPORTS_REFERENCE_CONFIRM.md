@@ -20,10 +20,16 @@ import-jules-exports` section to the conversation CLI reference.
 # Result
 
 No review threads existed to resolve: the authoritative thread list was empty
-and there were no top-level PR comments. The automatic Codex review of
+and the only top-level PR comment was the Codex review status summary, which
+reports no findings. The automatic Codex review of
 `1762c80ef0f3a7bfd651d9ac7a26d761d9259e99` completed with no findings.
 Thread-resolution verdict: green. No primary execution record exists for this
 PR, so `rerun_of` is empty.
+
+A cold-context substitute review of `cdfe66024452abdb791998308822b79333b1d157`
+found no high-severity issues. Its non-blocking findings (when the worktree
+refusal applies, fatal-error and empty-directory output, repair wording, and the
+comment statement above) were fixed in the following commit.
 
 # Validation
 

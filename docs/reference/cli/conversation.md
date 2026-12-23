@@ -335,7 +335,7 @@ where supported.
 
 | Status | Meaning |
 | --- | --- |
-| `imported` | Archived, or an incomplete or damaged entry was repaired. |
+| `imported` | Archived, or an incomplete or damaged entry was repaired from a zip that does not conflict with it. |
 | `updated` | An entry with different content was replaced (`--force`). |
 | `skipped_existing` | The same session and zip content are already archived. |
 | `conflict` | The session is archived with different content; nothing changed. |
@@ -345,8 +345,15 @@ where supported.
 ### Exit behavior
 
 The command prints one line per zip plus a status-count summary. It returns
-nonzero if any zip is `conflict`, `invalid`, or `error`, if the source does not
-exist, or if the archive root is inside the current Git worktree.
+nonzero if any zip is `conflict`, `invalid`, or `error`.
+
+A fatal error prints only an `error:` message and also returns nonzero: for
+example, the source does not exist, the archive root cannot be resolved, or the
+archive root is inside the current Git worktree. The archive root is checked
+only once a zip passes inspection.
+
+A directory with no matching zips prints `import summary: none` and returns
+zero, so check the summary to confirm that something was imported.
 
 ## `lrh conversation inspect-export`
 

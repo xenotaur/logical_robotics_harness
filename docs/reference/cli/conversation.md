@@ -303,6 +303,51 @@ The command returns nonzero for missing/non-directory sources, destination write
 failures, and other archive errors. On success it prints one metadata-only line
 per source directory plus a status-count summary.
 
+## `lrh conversation import-jules-exports`
+
+```bash
+lrh conversation import-jules-exports "$HOME/Workspace/Promptspace/JulesExports"
+```
+
+Imports Jules session-export zips into the durable private session archive
+without printing their contents. The source may be one
+`jules_session_<id>.zip` file or a directory. For a directory, only immediate
+files with that name pattern are imported; other files are ignored.
+
+A Jules export zip holds the files the session changed. It contains no
+transcript, prompt, or session metadata, so the archive is a snapshot store,
+not a conversation record. The session id comes from the file name.
+
+Each session is stored under `<archive-root>/jules/imports/<session-id>/` as
+the original zip, copied byte for byte and never extracted, next to an
+`attempt.json` that records its hash and member list. Both are chmod'd private
+where supported.
+
+### Options
+
+- `SOURCE` — one Jules export zip or a directory of them.
+- `--archive-root ROOT` — session archive root override. The default is
+  `$LRH_SESSION_ARCHIVE_ROOT`, else `~/.local/share/lrh/session-archive`.
+- `--dry-run` — report classification without writing to the archive.
+- `--force` — replace an archived session whose zip content differs.
+
+### Statuses
+
+| Status | Meaning |
+| --- | --- |
+| `imported` | Archived, or an incomplete or damaged entry was repaired. |
+| `updated` | An entry with different content was replaced (`--force`). |
+| `skipped_existing` | The same session and zip content are already archived. |
+| `conflict` | The session is archived with different content; nothing changed. |
+| `invalid` | Wrong file name, unreadable zip, no file members, or unsafe member name. |
+| `error` | The archive entry could not be written. |
+
+### Exit behavior
+
+The command prints one line per zip plus a status-count summary. It returns
+nonzero if any zip is `conflict`, `invalid`, or `error`, if the source does not
+exist, or if the archive root is inside the current Git worktree.
+
 ## `lrh conversation inspect-export`
 
 ```bash

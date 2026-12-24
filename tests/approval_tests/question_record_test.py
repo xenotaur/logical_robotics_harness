@@ -287,6 +287,47 @@ class BuildRecordTest(unittest.TestCase):
         ]
         self.build()
 
+    def test_values_with_a_leading_greater_than_count_as_shown(self) -> None:
+        values = (">= 90% covered", "coverage >= 80%", "> 5 runs")
+        for prefix in ("", "> "):
+            with self.subTest(prefix=prefix):
+                self.request = _request()
+                plan = self.request["plan"]
+                plan["text"] += f"WS-A\n{prefix}>= 90% covered\n\n"
+                plan["text"] += f"{prefix}coverage\n{prefix}>= 80%\n\n> 5 runs\n"
+                plan["workstreams"] = [{"id": "WS-A", "exit_criteria": list(values)}]
+                self.build()
+
+    def test_bold_values_count_as_shown_but_name_parts_do_not(self) -> None:
+        plan = self.request["plan"]
+        plan["workstreams"] = [{"id": "WS-A", "exit_criteria": ["All done."]}]
+        shown = plan["text"]
+        for text in (
+            "__WS-A__ __All done.__",
+            "_WS-A: All\ndone._",
+            "WS-A.md. All done.",
+        ):
+            with self.subTest(text=text):
+                plan["text"] = shown + text
+                self.build()
+        for name in (
+            "x__WS-A__",
+            "WS-A__x",
+            "`WS-A__`",
+            "`__WS-A`",
+            "_WS-A",
+            "WS-A_",
+            "__WS-A__.py",
+            "`_x` WS-A_",
+            "WS-A.2",
+            "WS-A/b",
+            "WS-A\u0338",
+        ):
+            text = name + " All done."
+            with self.subTest(text=text):
+                plan["text"] = shown + text
+                self.assertRefused("does not show 'WS-A'")
+
     def test_a_proposal_needs_a_workstream_closeout(self) -> None:
         self.request["plan"]["proposals"] = ["PROP-X"]
         self.request["plan"]["text"] += "PROP-X"
@@ -317,13 +358,26 @@ class BuildRecordTest(unittest.TestCase):
         self.assertRefused("exit_criteria: must not be empty")
 
     def test_hidden_characters_are_refused(self) -> None:
-        for (
-            char
-        ) in "\x1b\r\x7f\x9b\u202e\u2066\ud800\u200b\u200d\ufeff\u00ad\u2028\u3164":
+        hidden = (
+            "\x1b\r\x7f\x9b\u202e\u2066\ud800\u200b\u200d\ufeff\u00ad\u2028\u3164"
+            "\u034f\u1160\u17b4\u180b\u2800\ufe00\ufe0e\uffa0\ue000\u0378\U000e0100\U000e0041\ufffc\U0001d159"
+        )
+        for char in hidden:
             with self.subTest(char=ascii(char)):
                 self.request = _request()
                 self.request["plan"]["text"] += char
                 self.assertRefused("hidden character")
+
+    def test_emoji_selector_is_allowed_only_after_a_symbol(self) -> None:
+        text = self.request["plan"]["text"]
+        self.request["plan"]["text"] = (
+            text + "\u26a0\ufe0f \u2705 \u2194\ufe0f 1\ufe0f\u20e3 \u2139\ufe0f"
+        )
+        self.build()
+        for ending in ("a\ufe0f", " \ufe0f", "\u26a0\ufe0f\ufe0f"):
+            with self.subTest(ending=ascii(ending)):
+                self.request["plan"]["text"] = text + ending
+                self.assertRefused(r"hidden character U\+FE0F")
 
     def test_ttl_is_bounded(self) -> None:
         self.build(ttl=question_record.MAX_TTL)
@@ -419,6 +473,31 @@ class StoreTest(unittest.TestCase):
         self.assertEqual({path for path, _ in listing.invalid}, {broken, future.path})
         self.assertEqual(sorted(self.directory.iterdir()), before)
         self.assertTrue(old.path.exists())
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_a_named_pipe_is_invalid_and_does_not_block(self) -> None:
+        self.directory.mkdir(parents=True)
+        pipe = self.directory / "gq-20261222T205225Z-000000000000.json"
+        os.mkfifo(pipe)
+        # In a child process, so that a regression times out instead of hanging.
+        code = (
+            "import datetime, pathlib, sys\n"
+            "from lrh.approval import question_record\n"
+            "now = datetime.datetime.now(datetime.timezone.utc)\n"
+            "found = question_record.list_pending(pathlib.Path(sys.argv[1]), now=now)\n"
+            "print(found.invalid[0][1])\n"
+        )
+        env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+        result = subprocess.run(
+            [sys.executable, "-c", code, str(self.directory)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not a regular file", result.stdout)
 
     def test_list_does_not_create_the_directory(self) -> None:
         listing = question_record.list_pending(self.directory, now=NOW)

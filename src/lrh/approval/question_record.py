@@ -14,9 +14,11 @@ import dataclasses
 import datetime
 import hashlib
 import json
+import os
 import pathlib
 import re
 import secrets
+import stat
 import typing
 import unicodedata
 
@@ -90,10 +92,25 @@ _NONCE_RE = re.compile(r"[0-9a-f]{32}")
 _RECORD_ID_RE = re.compile(r"gq-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}")
 _TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 _ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
-# Unicode categories a terminal shows as nothing, or lets change other text:
-# controls, surrogates, format characters, and line and paragraph separators.
-_HIDDEN_CATEGORIES = ("Cc", "Cs", "Cf", "Zl", "Zp")
-_HANGUL_FILLERS = "\u115f\u1160\u3164\uffa0"
+# Unicode categories a terminal shows as nothing or as a placeholder, or lets
+# change other text: controls, surrogates, format characters, private-use and
+# unassigned characters, and line and paragraph separators.
+_HIDDEN_CATEGORIES = ("Cc", "Cs", "Cf", "Co", "Cn", "Zl", "Zp")
+# Characters in other categories that show as blank or as a placeholder.
+_BLANK_RE = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164"
+    "\ufe00-\ufe0f\uffa0\ufffc\U00013441\U00013442\U00016fe4\U0001d159\U000e0100-\U000e01ef]"
+)
+_EMOJI_SELECTOR = "\ufe0f"
+_EMOJI_BASE_CATEGORIES = ("So", "Sm")
+_EMOJI_BASES = "#*0123456789\u203c\u2049\u2139\u3030"  # emoji bases in others
+# What may not follow a shown value: more of a name, a path or a version. A
+# record or work item named by its Markdown file still counts.
+_NAME_END = r"(?![\w-]|[./](?!md\b)\w)"
+_EMPHASIS_RE = re.compile(
+    r"(?<![\w-])(__?)(?=[^\s_])((?:(?!\n[ \t>]*\n)[^`]){1,500}?)(?<=[^\s_])\1"
+    + _NAME_END
+)
 _QUOTE_LIMIT = 100
 
 
@@ -208,15 +225,26 @@ def _check_fields(value: object, fields: tuple[str, ...], where: str) -> dict:
 
 
 def _check_text(value: object, where: str) -> str:
-    """Require non-empty text that a terminal shows as it is written."""
+    """Require non-empty text with no characters a reader cannot see."""
     if not isinstance(value, str) or not value.strip():
         raise RecordError(f"{where}: must be non-empty text")
+    previous = ""
     for char in value:
-        if char in "\n\t":
-            continue
-        if unicodedata.category(char) in _HIDDEN_CATEGORIES or char in _HANGUL_FILLERS:
+        if _is_hidden(char, previous):
             raise RecordError(f"{where}: hidden character U+{ord(char):04X}")
+        previous = char
     return value
+
+
+def _is_hidden(char: str, previous: str) -> bool:
+    if char in "\n\t":
+        return False
+    if char == _EMOJI_SELECTOR and previous:  # as in a warning sign emoji
+        base = unicodedata.category(previous) in _EMOJI_BASE_CATEGORIES
+        return not (base or previous in _EMOJI_BASES)
+    if unicodedata.category(char) in _HIDDEN_CATEGORIES:
+        return True
+    return bool(_BLANK_RE.match(char))
 
 
 def _check_list(value: object, where: str) -> list:
@@ -239,19 +267,35 @@ def _check_match(value: object, pattern: re.Pattern[str], where: str) -> str:
 
 
 def _plain(text: str) -> str:
-    """Undo line wrapping, quoting and table escaping, for comparison only."""
-    text = re.sub(r"\n[ \t]*(?:>[ \t]?)+", "\n", text)
+    """Undo line wrapping and table escaping, for comparison only."""
     return re.sub(r"\s+", " ", text.replace("\\|", "|")).strip()
 
 
-def _shows(plain: str, value: str) -> bool:
-    """True if ``plain`` contains ``value`` whole, not as part of a longer name.
+def _unquote(text: str) -> str:
+    """Drop the ``>`` markers that open wrapped blockquote lines."""
+    return re.sub(r"\n[ \t]*(?:>(?!=)[ \t]?)+", "\n", text)
 
-    A single ``_`` that opens or closes Markdown emphasis is not part of a name.
+
+def _unemphasize(text: str) -> str:
+    """Drop ``_`` and ``__`` pairs that emphasize text within one paragraph."""
+    return _EMPHASIS_RE.sub(r"\2", text)
+
+
+def _shows(text: str, value: str) -> bool:
+    """True if ``text`` contains ``value`` whole, not as part of a longer name.
+
+    A line that starts with ``>`` is read both as a quote and as written, and
+    paired underscores both as emphasis and as written.
     """
-    before = r"(?:(?<![\w-])|(?<=[^\w-]_)|(?<=^_))"
-    after = r"(?:(?![\w-])|(?=_(?![\w-])))"
-    return bool(re.search(before + re.escape(_plain(value)) + after, plain))
+    pattern = re.compile(r"(?<![\w-])" + re.escape(_plain(value)) + _NAME_END)
+    for form in (text, _unquote(text)):
+        for reading in (form, _unemphasize(form)):
+            plain = _plain(reading)
+            for match in pattern.finditer(plain):
+                # A combining mark would change the value's last letter.
+                if not unicodedata.category(plain[match.end() :][:1] or " ")[0] == "M":
+                    return True
+    return False
 
 
 def _check_plan(plan: object, *, repository: str, pr: int, head_sha: str) -> None:
@@ -331,9 +375,8 @@ def _check_plan(plan: object, *, repository: str, pr: int, head_sha: str) -> Non
         # criteria the maintainer accepts by name.
         raise RecordError("plan.proposals: needs a workstream closeout")
 
-    plain = _plain(text)
     for where, value in shown:
-        if not _shows(plain, value):
+        if not _shows(text, value):
             raise RecordError(f"{where}: plan.text does not show {_quote(value)}")
 
 
@@ -486,7 +529,13 @@ def publish(
 def load_record(path: pathlib.Path) -> dict[str, typing.Any]:
     """Read and validate one record file."""
     try:
-        text = path.read_text(encoding="utf-8")
+        # O_NONBLOCK, so that opening a named pipe cannot wait for a writer.
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            os.close(descriptor)
+            raise RecordError(f"could not read {path}: not a regular file")
+        with open(descriptor, encoding="utf-8") as handle:
+            text = handle.read()
     except (OSError, UnicodeDecodeError) as err:
         raise RecordError(f"could not read {path}: {err}") from err
     record = validate_record(parse_json(text))

@@ -69,11 +69,44 @@ class FindOffersTest(unittest.TestCase):
         self.assertEqual(
             self.ids("Run /lrh-execute WI-READY instead of WI-BLOCKED?"), ["WI-READY"]
         )
-        self.assertEqual(
-            self.ids("Implement WI-BLOCKED now?", ("Run /lrh-execute",)), []
-        )
         self.assertEqual(self.ids("Run /lrh-execute WS-SKILLS?"), [])
         self.assertEqual(self.ids("See docs/lrh-execute WI-A"), [])
+
+    def test_fallback_when_no_id_follows_a_command(self):
+        self.assertEqual(self.ids("Implement WI-A now with /lrh-execute?"), ["WI-A"])
+        self.assertEqual(
+            self.ids("Implement WI-A or WI-B now?", ("Run /lrh-execute",)),
+            ["WI-A", "WI-B"],
+        )
+        offers = hook.find_offers(
+            {"ask": "Do WI-A?", "actions": [{"label": "/lrh:lrh-implement"}]}
+        )
+        self.assertEqual(
+            offers, [hook.Offer("WI-A", "/lrh:lrh-implement", fallback=True)]
+        )
+
+    def test_no_fallback_without_a_command(self):
+        self.assertEqual(self.ids("Implement WI-A now?", ("Yes",)), [])
+
+    def test_workstream_offer_turns_the_fallback_off(self):
+        self.assertEqual(self.ids("WI-A landed. Run /lrh-execute WS-SKILLS next?"), [])
+        self.assertEqual(
+            self.ids("Run /lrh-execute WS-S or /lrh-execute WI-B?"), ["WI-B"]
+        )
+
+    def test_command_boundaries(self):
+        for text in (
+            "See /lrh-implementation for WI-A",
+            "Read /lrh-execute/SKILL.md for WI-A",
+            "Open /lrh-execute.md for WI-A",
+            "See docs/lrh-execute for WI-A",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.ids(text), [])
+        self.assertEqual(self.ids("Do WI-A with /lrh-execute."), ["WI-A"])
+
+    def test_placeholder_is_not_an_id(self):
+        self.assertEqual(self.ids("Run /lrh-execute <WI-ID>?"), [])
 
     def test_labels_and_dedup(self):
         self.assertEqual(
@@ -361,6 +394,43 @@ class EvaluateTest(unittest.TestCase):
         self.assertIsNotNone(
             self.evaluate(_wrap_up("Run /lrh-execute WI-ABSENT?"), sub)
         )
+
+    def test_fallback_denies_blocked_item_with_its_own_wording(self):
+        self.write(
+            "proposed",
+            "WI-BLOCKED",
+            _work_item("WI-BLOCKED", blocked="true", blocked_reason='"Decide X"'),
+        )
+        self.publish()
+        denial = self.evaluate(_wrap_up("Implement WI-BLOCKED now with /lrh-execute?"))
+        self.assertIn('"Decide X"', denial)
+        self.assertIn("has a bare `/lrh-execute`", denial)
+        self.assertIn("Do not offer to run it", denial)
+        self.assertIn("remove the bare command", denial)
+
+    def test_fallback_skips_resolved_but_adjacent_offer_does_not(self):
+        self.write("resolved", "WI-DONE", _work_item("WI-DONE", status="resolved"))
+        self.publish()
+        self.assertIsNone(
+            self.evaluate(_wrap_up("WI-DONE merged. Run /lrh-execute next?"))
+        )
+        self.assertIsNotNone(self.evaluate(_wrap_up("Run /lrh-execute WI-DONE?")))
+
+    def test_fallback_denies_item_absent_from_origin_main(self):
+        denial = self.evaluate(_wrap_up("Do WI-ABSENT with /lrh-execute?"))
+        self.assertIn("WI-ABSENT is not on origin/main", denial)
+
+    def test_fallback_fetch_failure_wording(self):
+        self.fetch_error = "offline"
+        denial = self.evaluate(_wrap_up("Do WI-READY with /lrh-execute?"))
+        self.assertIn("names WI-READY and has a bare `/lrh-execute`", denial)
+        self.assertIn("remove the bare command", denial)
+
+    def test_workstream_offer_does_not_fetch(self):
+        self.assertIsNone(
+            self.evaluate(_wrap_up("WI-X landed. Run /lrh-execute WS-S next?"))
+        )
+        self.assertEqual(self.fetches, [])
 
     def test_mixed_question_offering_ready_item_allows(self):
         self.write(

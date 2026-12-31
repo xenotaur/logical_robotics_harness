@@ -1898,11 +1898,13 @@ Closed, later in this file.
 Remaining gap: the inline rule is advisory and reaches only a session that has
 one of those skills loaded. Where the hook is enabled, it also denies a Claude
 desktop next-step box that offers `/lrh-execute <WI>` or `/lrh-implement <WI>`
-(the ID directly after the command) when that work item is not `proposed`, is
-not `blocked: false`, or has an unresolved `depends_on` on `origin/main`. It
-does not catch an ID named elsewhere in the question ("Implement WI-X now with
-/lrh-execute?"), a workstream target, free-text answers (the shape of the
-original incident), or `AskUserQuestion` cards. The test named
+when that work item is not `proposed`, is not `blocked: false`, or has an
+unresolved `depends_on` on `origin/main`. When no `WI-*` or `WS-*` ID directly
+follows any command, it also checks IDs named elsewhere in the box, skipping
+resolved ones (`WI-CLOSING-QUESTION-HOOK-UNADJACENT-IDS`). It does not check
+other IDs once one follows a command, a box with no command, a workstream
+target, free-text answers (the shape of the original
+incident), or `AskUserQuestion` cards. The test named
 above checks that the rule text is present, not that agents follow it.
 Already-installed copies of the skills get the rule only after
 `lrh skills install` is run again.

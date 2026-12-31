@@ -41,7 +41,6 @@ required_evidence:
 artifacts_expected:
   - code
   - docs
-
 ---
 
 ## Problem
@@ -151,7 +150,13 @@ structurally incapable of detecting.
 3. A qualifier-preservation check: for each row, parse the matching `SKILL.md`
    frontmatter's `description:` and `when_to_use:` — the two fields the page's
    own catalog section names as what those cells condense, not the whole
-   frontmatter — and assert that scope-limiting qualifiers from a curated
+   frontmatter — and read them with `_parse_skill_frontmatter()`
+   (`src/lrh/skills/installer.py:574`), the reader item 1's module already
+   provides, for the same reason item 1 gives: it folds a `>` block scalar, and
+   the measured figures depend on that. `/lrh-export-codex` carries `by
+   default` across a line break inside such a scalar, so a per-line regex over
+   raw frontmatter finds 27 flags instead of 28 and silently drops the very row
+   item 6 names. Assert that scope-limiting qualifiers from a curated
    vocabulary survive into that row's Purpose or When-to-use cell. Treat an
    absent field as an empty source string, not an error: seven of the 34 skills
    carry no `when_to_use:` at all — the three deprecated stubs and the four
@@ -159,11 +164,14 @@ structurally incapable of detecting.
    Leave those rows in both directions rather than excluding them. A normative
    modal in a cell whose frontmatter has no `when_to_use:` to source it from is
    precisely what this check should surface: the page would be asserting a
-   constraint the frontmatter does not state. None of the seven carries one
-   today, so this costs nothing now and holds the line later. Seed it with the
-   terms that failed on #961 (`human-initiated`, `by default`), the scope words
-   (`only`, `proactively`, `report-only`, `read-only`), and the normative
-   modals (`should`, `must`, `never`, `cannot`).
+   constraint the frontmatter does not state. None of the seven carries an
+   added modal today, so that direction costs nothing now and holds the line
+   later. The dropped direction is not free: each of the three stubs says it is
+   kept "only so the old name still resolves", and no cell of theirs carries
+   `only` as a token, so they draw three of the 28 flags between them. Seed it
+   with the terms that failed on #961 (`human-initiated`, `by default`), the
+   scope words (`only`, `proactively`, `report-only`, `read-only`), and the
+   normative modals (`should`, `must`, `never`, `cannot`).
 4. Run the check in both directions — a modal present in the cell but absent
    from frontmatter, and a qualifier present in frontmatter but absent from the
    cell.
@@ -242,7 +250,7 @@ structurally incapable of detecting.
 
 - `scripts/test` passes with both checks active against the catalog as landed.
 - Each check demonstrably fails on a seeded fixture: a removed row, an added
-  row, a dropped `human-initiated`, and an invented `should not`.
+  row, a dropped `human-initiated`, and an invented `should`.
 - A token-boundary case is covered: a row whose frontmatter carries
   `report-only` does not satisfy the check merely because some cell contains
   `only`.
@@ -287,11 +295,16 @@ structurally incapable of detecting.
   because the term is inert.
 - Should the check cover `docs/reference/export-and-session-id-skills.md`,
   which covers 11 of the same skills and carries the same drift exposure? Not a
-  drop-in: that page has no Purpose or When-to-use column at all — its columns
-  are Kind, Wraps, Invocation rule, Writes, Pointer format, Archive default and
-  Confirm gate — so only its Invocation rule column condenses `description:`
-  and `when_to_use:`, and the rest would need their own frontmatter sources
-  identified first.
+  drop-in. That page has no Purpose or When-to-use column, and it is three
+  tables, not one: a session-ID table (Skill, Kind, Wraps, Invocation rule,
+  Writes, Pointer format), an export table (Skill, Kind, Wraps, Invocation
+  rule, Archive default, Confirm gate, Session pointer) and a deprecated-stubs
+  table (Skill, Replacement, Notes). Two of those columns condense frontmatter,
+  not one: Invocation rule, and the stubs table's Notes — whose cells read
+  "Stub only; hands off with the same arguments." against a `description:`
+  saying the stub is kept "only so the old name still resolves, and it hands
+  off to" its replacement. The remaining columns would need their own
+  frontmatter sources identified first.
 - Is a frontmatter-to-prose check better expressed as a test, or as an `lrh
   validate` rule alongside the other control-plane checks?
   `project/work_items/resolved/WI-PROPOSALS-README-INDEX-SYNC.md` is prior art

@@ -125,6 +125,18 @@ SITES = {
         ("### Step 2 — State or Confirm Before Writing", "Step 2 gate", '"Export it"'),
         ("### Step 3 — Run Exporter CLI", "Step 3 overwrite confirm", '"Overwrite it"'),
     ],
+    "lrh-steward-start": [
+        ("### Step 4 — Confirm gate (human gate)", "Step 4 gate", '"Open the run"')
+    ],
+    "lrh-steward-resume": [
+        ("### Step H3 — Confirm gate (human gate)", "Step H3 gate", '"Hand it over"'),
+        (
+            "### Step R1 — Check the run's state",
+            "Step R1, run still open",
+            '"Take over anyway"',
+        ),
+        ("### Step R3 — Confirm gate (human gate)", "Step R3 gate", '"Take over"'),
+    ],
 }
 
 

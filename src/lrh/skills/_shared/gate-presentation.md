@@ -77,3 +77,5 @@ criteria met" / "Merge only"). A later signed-answer question record
 | `/lrh-export-claude` | Step 3 confirm before writing |
 | `/lrh-export-codex` | Step 3 confirm before writing |
 | `/lrh-export-antigravity` | Step 2 confirm before writing; Step 3 overwrite confirm |
+| `/lrh-steward-start` | Step 4 confirm gate |
+| `/lrh-steward-resume` | Step H3 hand over; Step R1 run still open; Step R3 take over |

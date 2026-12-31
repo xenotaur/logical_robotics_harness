@@ -20,6 +20,8 @@
 - `/lrh-pr-triage` — Investigate an open PR (bot-authored or otherwise) and produce a grounded go/no-go landing recommendation; report-only, takes no action
 - `/lrh-pr-explain` — Explain a PR to a human as a visual HTML briefing (summary, file treemap, diagrams, file-by-file breakdown, tests, pre-merge notes) built with `lrh pr-brief`; report-only, takes no action on the PR
 - `/lrh-session-triage` — Judge one Claude Code session (verdict, evidence, hard stops and review flags from `lrh steward scan`, loose ends, recommendation, snapshot-schema judgment); wakes it with a read-only `/lrh-work-remains` before any archive recommendation; report-only
+- `/lrh-steward-start` — Open a long-lived steward run over sessions, folders, repositories or the machine: shows the scope and current runs, then one confirm; creates the store only if missing and never overlaps a run without a separate yes
+- `/lrh-steward-resume` — Hand a steward run to the next session: `--hand-over RUN_ID` in the outgoing steward writes the handoff and closes the run; `RUN_ID` in the new one opens the successor and reports open questions; reads linked sessions, never messages them
 - `/lrh-work-remains` — Summarize session accomplishments and report what work remains, grounded in tracked repo state rather than conversational recall
 - `/lrh-config-gates` — Inspect and change chain-defaults gate policy (the 4 human-decidable fields, consent-hash validity, staleness) in one read; field changes and the skip-consent grant each require their own separate confirm
 - `/lrh-config-skills` — Inspect and set project/agent_skills.yaml install policy (sources, targets, scope); install.overwrite is shown read-only; may create the file from scratch since nothing else does

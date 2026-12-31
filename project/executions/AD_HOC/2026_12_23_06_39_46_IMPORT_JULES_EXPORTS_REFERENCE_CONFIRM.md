@@ -2,10 +2,10 @@
 execution_id: 2026_12_23_06_39_46_IMPORT_JULES_EXPORTS_REFERENCE_CONFIRM
 prompt_id: PROMPT(AD_HOC:IMPORT_JULES_EXPORTS_REFERENCE_CONFIRM)[2026-12-23T06:39:43+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1023
-commit:
+commit: a9ec0a8a0ca0a60d85d7dbb92f3d3a81db914f61
 created_at: 2026-12-23T06:39:46+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1023

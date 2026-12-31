@@ -2,7 +2,7 @@
 execution_id: 2026_09_22_03_51_00_WI_LRH_BRANCH_HYGIENE_SURVEY_CLOSEOUT_NOTE
 prompt_id: PROMPT(AD_HOC:WI_LRH_BRANCH_HYGIENE_SURVEY_CLOSEOUT_NOTE)[2026-09-22T03:50:35+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_09_21_21_15_40_WI_LRH_BRANCH_HYGIENE_SURVEY
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/690
 commit: aff129e2f0d84338240f5f981974d455c6f4cc5e

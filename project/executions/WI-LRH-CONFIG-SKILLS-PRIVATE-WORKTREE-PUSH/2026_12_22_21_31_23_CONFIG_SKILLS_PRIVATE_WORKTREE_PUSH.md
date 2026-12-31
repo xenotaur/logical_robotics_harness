@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_21_31_23_CONFIG_SKILLS_PRIVATE_WORKTREE_PUSH
 prompt_id: PROMPT(WI-LRH-CONFIG-SKILLS-PRIVATE-WORKTREE-PUSH:CONFIG_SKILLS_PRIVATE_WORKTREE_PUSH)[2026-12-22T20:54:28+00:00]
 work_item: WI-LRH-CONFIG-SKILLS-PRIVATE-WORKTREE-PUSH
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1013
-commit:
+commit: 8265a6ef548b4e18f6d7c0ff32831ef9d35b8b72
 created_at: 2026-12-22T21:31:23+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CONFIG-SKILLS-PRIVATE-WORKTREE-PUSH.md

@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_23_19_56_CONFIG_PUSH_IMPL_REVIEW
 prompt_id: PROMPT(AD_HOC:CONFIG_PUSH_IMPL_REVIEW)[2026-12-22T22:15:42+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_31_23_CONFIG_SKILLS_PRIVATE_WORKTREE_PUSH
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1013
-commit:
+commit: 8265a6ef548b4e18f6d7c0ff32831ef9d35b8b72
 created_at: 2026-12-22T23:19:56+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1013

@@ -62,9 +62,11 @@ file in a worktree and not a directory; the file goes away with the worktree):
 git rev-parse origin/<base> > "$(git rev-parse --git-dir)/lrh-closeout-base-<tag>"
 ```
 
+<!-- GATE-DEFINITION -->
 If `git worktree add` fails because the path exists, stop and report: it is
 either a previous run's worktree (check `git worktree list`, and whether its
 commit was pushed, before anything is removed) or an unrelated directory.
+<!-- /GATE-DEFINITION -->
 
 **Location.** The path is a sibling of the session checkout. For a Claude
 desktop session the checkout is `<repo>/.claude/worktrees/<name>`, so the
@@ -124,12 +126,14 @@ Before using the worktree, look in the session checkout (`git status --short`):
   A re-stamp already written into the session checkout is an uncommitted
   tracked change, covered by the next bullet.
   <!-- /GATE-DEFINITION -->
+  <!-- GATE-DEFINITION -->
 - **Any other uncommitted tracked change** (modified, deleted or staged): stop
   and report. Clearing it would need `git restore` or `git checkout --`, which
   this repository's `permissions.deny` blocks.
 - **Unrelated untracked files** (a skill directory, a scratch file) are not
   closeout state. Leave them; they cannot block anything because the session
   checkout is never switched.
+<!-- /GATE-DEFINITION -->
 
 ## Step C: assess and edit inside the worktree
 
@@ -141,6 +145,7 @@ the PR branch checkout.
 
 ## Step D: commit, record the SHA, check the range
 
+<!-- GATE-DEFINITION -->
 Stage by explicit path (never `git add -A` or `git add .`), commit, and record
 the SHA. Then fetch again and check, before any push:
 
@@ -150,6 +155,7 @@ git rev-parse HEAD
 git log --format='%h %s' origin/<base>..<sha>
 git diff --name-only --no-renames origin/<base>...<sha>
 ```
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 - The log must list only this run's closeout commit(s).
@@ -162,9 +168,11 @@ git diff --name-only --no-renames origin/<base>...<sha>
   `docs/**`, limited to edited links).
 - A path outside that set stops the run and asks the human. The human can
   approve it for this run and continue; the approval is not remembered.
-  <!-- /GATE-DEFINITION -->
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 Re-run this check after any rebase.
+<!-- /GATE-DEFINITION -->
 
 ## Step E: read base-branch protection and pick the route
 
@@ -221,6 +229,7 @@ the range and path checks above are the guard. Confirm with
 
 ## Step G: PR route
 
+<!-- GATE-DEFINITION -->
 ```bash
 git ls-remote --exit-code --heads origin closeout-<tag>
 ```
@@ -234,6 +243,7 @@ it or overwrite it; stop and report. If it exits anything other than `0` or `2`
 git push origin <sha>:refs/heads/closeout-<tag>
 gh pr create --base <base> --head closeout-<tag> --title "chore(closeout): <summary> (PR #<N>)" --body-file <file>
 ```
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 - Check the closeout PR's required checks and review threads
@@ -248,6 +258,7 @@ gh pr create --base <base> --head closeout-<tag> --title "chore(closeout): <summ
   reply that merged the PR being landed does not cover this one. Classify the
   reply as `/lrh-land` Step 6 does (execute, wait, ambiguous).
   <!-- /GATE-DEFINITION -->
+  <!-- GATE-DEFINITION -->
 - Exit `1` (queued) is waited on until the PR reads `MERGED`.
 - A declined or ambiguous reply leaves the PR open and the worktree in place;
   report both the PR URL and the worktree path.
@@ -267,3 +278,4 @@ Never pass `--force`. If it refuses, report why. Removing a worktree whose
 commit was never pushed leaves that commit unreferenced and eventually
 garbage-collected, so if the push never succeeds the worktree stays and its
 path is reported. No local branch is created or deleted at any point.
+<!-- /GATE-DEFINITION -->

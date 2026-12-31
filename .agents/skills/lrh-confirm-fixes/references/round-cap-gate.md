@@ -23,6 +23,7 @@ the canonical policy-derived mechanism.
 
 ## What "round" means now
 
+<!-- GATE-DEFINITION -->
 One **substitute review round**: a fresh `/lrh-self-review` PR-mode pass
 dispatched by `/lrh-confirm-fixes` Step 8 because no matching automatic
 reviewer response has landed for the `_CONFIRM` commit after a reasonable wait.
@@ -30,6 +31,7 @@ reviewer response has landed for the `_CONFIRM` commit after a reasonable wait.
 Automatic first-push or ready-for-review responses are not substitute rounds.
 They can satisfy REVIEW-LANDED when they match the current head and are clean,
 but this skill does not start a new hosted review-bot round.
+<!-- /GATE-DEFINITION -->
 
 ## What this bounds — and what it does not
 
@@ -47,6 +49,7 @@ progress. It does **not**:
 
 ## No-progress definition
 
+<!-- GATE-DEFINITION -->
 A substitute round counts as **no progress** when both are true:
 
 1. The current `/lrh-confirm-fixes` run resolved no previously-unresolved
@@ -57,6 +60,7 @@ Reset the consecutive no-progress counter to zero when either condition is
 false. A new finding is progress because it gives the next run something
 concrete to fix; resolving a previously-unresolved thread is progress because
 the PR moved closer to merge readiness.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 ## Threshold and gate
@@ -80,6 +84,7 @@ skill. The manual escape hatch exists outside the skill workflow.
 
 ## State
 
+<!-- GATE-DEFINITION -->
 This cap may be tracked in the execution record or run notes for now; no
 dedicated round-state branch is required in Stage 1. Record enough evidence for
 the next invocation to see:
@@ -92,6 +97,7 @@ the next invocation to see:
 
 If this evidence is missing or ambiguous, fail safe: ask the human whether to
 treat the previous substitute round as no-progress rather than guessing.
+<!-- /GATE-DEFINITION -->
 
 ## Historical risk notes
 

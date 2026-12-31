@@ -18,6 +18,7 @@ site carries its own inlined copy.
 
 ---
 
+<!-- GATE-DEFINITION -->
 ## Profile file
 
 `project/config/chain-defaults.yaml`, repo-level and git-tracked (Decision 1
@@ -60,6 +61,7 @@ to change `confirm_fixes_batch` (or any other field) invalidates any
 previously-granted `skip_if_opted_in` git-config consent, since that
 consent is bound to this file's exact blob hash — re-grant it after
 confirming the new values if `skip_if_opted_in` is in use.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 ## Propose-and-confirm flow

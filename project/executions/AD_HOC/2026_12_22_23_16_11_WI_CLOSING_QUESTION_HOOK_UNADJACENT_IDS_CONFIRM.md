@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_23_16_11_WI_CLOSING_QUESTION_HOOK_UNADJACENT_IDS_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_CLOSING_QUESTION_HOOK_UNADJACENT_IDS_CONFIRM)[2026-12-22T23:16:11+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_11_42_WI_CLOSING_QUESTION_HOOK_UNADJACENT_IDS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1008
-commit:
+commit: 58c0b5b41d392fa0e005890ed800a5970a6c6ea8
 created_at: 2026-12-22T23:16:11+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1008

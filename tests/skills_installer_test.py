@@ -1700,8 +1700,60 @@ class TestInspectSkills(unittest.TestCase):
         self.assertEqual(
             report.results[0].status, installer.SkillInspectionStatus.UP_TO_DATE
         )
-        self.assertEqual(report.results[0].issues[0].code, "unsupported_metadata")
+        issue = report.results[0].issues[0]
+        self.assertEqual(issue.code, "unsupported_metadata")
+        self.assertIs(issue.severity, installer.SkillIssueSeverity.WARNING)
+        self.assertFalse(installer.inspection_report_has_failures(report))
+        output = installer.format_inspection_report(report)
+        self.assertIn("  warning: sample-skill: `argument-hint`", output)
+        self.assertNotIn("error:", output)
+
+    def test_inspect_fails_for_stale_codex_copy_with_stripping_warning(self) -> None:
+        source_dir = self._make_source(
+            '---\nname: sample-skill\nargument-hint: "[thing]"\n---\n\n# Sample\n'
+        )
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(
+            skills_dir=skills_dir, source=source_dir, target=installer.SkillTarget.CODEX
+        )
+        (skills_dir / "sample-skill" / "SKILL.md").write_text("stale\n")
+
+        report = installer.inspect_skills(
+            skills_dir=skills_dir, source=source_dir, target=installer.SkillTarget.CODEX
+        )
+
+        self.assertEqual(
+            report.results[0].status, installer.SkillInspectionStatus.MODIFIED
+        )
+        self.assertEqual(
+            [issue.severity for issue in report.results[0].issues],
+            [installer.SkillIssueSeverity.WARNING],
+        )
         self.assertTrue(installer.inspection_report_has_failures(report))
+
+    def test_inspect_fails_for_up_to_date_copy_with_error_and_warning(self) -> None:
+        source_dir = self._make_source(
+            '---\nname: sample-skill\nargument-hint: "[thing]"\n---\n\n# Sample\n'
+        )
+        skill_dir = source_dir / "sample-skill"
+        (skill_dir / "agents").mkdir()
+        (skill_dir / "agents" / "openai.yaml").write_text("- not-a-mapping\n")
+        skills_dir = self._make_skills_dir()
+        installer.install_skills(
+            skills_dir=skills_dir, source=source_dir, target=installer.SkillTarget.CODEX
+        )
+
+        report = installer.inspect_skills(
+            skills_dir=skills_dir, source=source_dir, target=installer.SkillTarget.CODEX
+        )
+
+        self.assertEqual(
+            report.results[0].status, installer.SkillInspectionStatus.UP_TO_DATE
+        )
+        self.assertTrue(installer.inspection_report_has_failures(report))
+        output = installer.format_inspection_report(report)
+        self.assertIn("  warning: sample-skill: `argument-hint`", output)
+        self.assertIn("  error: sample-skill: Codex metadata", output)
 
     def test_inspect_reports_invalid_codex_metadata(self) -> None:
         source_dir = self._make_source()

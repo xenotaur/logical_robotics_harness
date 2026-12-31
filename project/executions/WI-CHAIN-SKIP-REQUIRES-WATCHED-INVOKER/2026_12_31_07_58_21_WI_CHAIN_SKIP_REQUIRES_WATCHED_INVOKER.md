@@ -2,14 +2,14 @@
 execution_id: 2026_12_31_07_58_21_WI_CHAIN_SKIP_REQUIRES_WATCHED_INVOKER
 prompt_id: PROMPT(WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER:WI_CHAIN_SKIP_REQUIRES_WATCHED_INVOKER)[2026-12-31T07:41:54+00:00]
 work_item: WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1040
-commit:
+commit: 816a54d50b58bc4992b47afa4bbbc414eb4ed662
 created_at: 2026-12-31T07:58:21+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER.md
-session_transcript: pending
+session_transcript: claude-app:708f8a5c-20da-4910-bafb-fdecde18e51e
 ---
 
 # Summary

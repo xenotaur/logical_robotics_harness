@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_06_37_12_WI_LRH_STEWARD_START_RESUME_IMPL
 prompt_id: PROMPT(WI-LRH-STEWARD-START-RESUME:WI_LRH_STEWARD_START_RESUME_IMPL)[2026-12-22T23:08:51+00:00]
 work_item: WI-LRH-STEWARD-START-RESUME
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1026
-commit:
+commit: 16686d37e73bb828736b9471d4c9712393f6a3de
 created_at: 2026-12-31T06:37:12+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-STEWARD-START-RESUME.md

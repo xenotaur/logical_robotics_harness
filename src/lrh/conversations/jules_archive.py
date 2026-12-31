@@ -165,7 +165,10 @@ def run_import_jules_exports_cli(
     parser.add_argument(
         "--force",
         action="store_true",
-        help="replace an already-archived session whose zip content differs",
+        help=(
+            "replace an already-archived session whose zip content differs "
+            "or cannot be checked"
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -272,17 +275,24 @@ def _archive_inspected(
                 "skipped_existing",
                 (f"sha256 {inspection.sha256[:12]} already archived",),
             )
-        if existing is None and _intact_different_zip(
-            dest / source.name, inspection.sha256
+        unverifiable = existing is None and _exists_but_unreadable(dest / source.name)
+        if unverifiable or (
+            existing is None
+            and _intact_different_zip(dest / source.name, inspection.sha256)
         ):
-            # attempt.json is unreadable but an intact, different zip is
-            # archived: never overwrite it without --force.
+            # attempt.json is unreadable and the archived zip is either intact
+            # and different, or unreadable too: never overwrite without --force.
             if not force:
+                reason = (
+                    "archived zip and record cannot be read"
+                    if unverifiable
+                    else "session already archived with different content"
+                )
                 return JulesImportResult(
                     source,
                     None if dry_run else dest,
                     "conflict",
-                    ("session already archived with different content; use --force",),
+                    (f"{reason}; use --force",),
                 )
             replacing = True
         elif existing is None or existing == inspection.sha256:
@@ -426,6 +436,18 @@ def _intact_different_zip(path: pathlib.Path, source_sha256: str) -> bool:
     except (JulesArchiveError, OSError):
         return False
     return True
+
+
+def _exists_but_unreadable(path: pathlib.Path) -> bool:
+    """True when something is at ``path`` but its content cannot be read."""
+
+    try:
+        _sha256_file(path)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return False
 
 
 def _sha256_or_none(path: pathlib.Path) -> str | None:

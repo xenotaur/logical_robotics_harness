@@ -272,6 +272,30 @@ class TestJulesArchive(unittest.TestCase):
         self.assertEqual(first.status, "invalid")
         self.assertEqual(second.status, "imported")
 
+    @unittest.skipIf(os.geteuid() == 0, "root ignores file permissions")
+    def test_unreadable_entry_is_not_overwritten_without_force(self) -> None:
+        self._import()
+        dest = self.archive / "jules" / "imports" / SESSION_ID
+        archived = dest / self.zip_path.name
+        original = archived.read_bytes()
+        archived.chmod(0)
+        (dest / "attempt.json").chmod(0)
+        _write_zip(self.zip_path, {"src/a.py": b"print('b')\n"})
+
+        (preview,) = self._import(dry_run=True)
+        (result,) = self._import()
+
+        self.assertEqual(preview.status, "conflict")
+        self.assertEqual(result.status, "conflict")
+        archived.chmod(0o600)
+        self.assertEqual(archived.read_bytes(), original)
+        archived.chmod(0)
+
+        (forced,) = self._import(force=True)
+
+        self.assertEqual(forced.status, "updated")
+        self.assertEqual(archived.read_bytes(), self.zip_path.read_bytes())
+
     def test_cli_marks_only_dry_run_results_as_dry_run(self) -> None:
         broken = self.root / "jules_session_1.zip"
         broken.write_bytes(b"not a zip")

@@ -38,4 +38,5 @@ and `lrh validate` passed with the follow-up changes.
 
 # Follow-up
 
-Decide whether to fix the unreadable-entry overwrite.
+The unreadable-entry overwrite was later fixed in the same PR at the user's
+request.

@@ -329,7 +329,8 @@ where supported.
 - `--archive-root ROOT` — session archive root override. The default is
   `$LRH_SESSION_ARCHIVE_ROOT`, else `~/.local/share/lrh/session-archive`.
 - `--dry-run` — report classification without writing to the archive.
-- `--force` — replace an archived session whose zip content differs.
+- `--force` — replace an archived session whose zip content differs or cannot
+  be checked.
 
 ### Statuses
 
@@ -338,7 +339,7 @@ where supported.
 | `imported` | Archived, or an incomplete or damaged entry was repaired from a zip that does not conflict with it. |
 | `updated` | An entry with different content was replaced (`--force`). |
 | `skipped_existing` | The same session and zip content are already archived. |
-| `conflict` | The session is archived with different content; nothing changed. |
+| `conflict` | The session is archived with different content, or its archived zip and record cannot be read; nothing changed. |
 | `invalid` | Wrong file name, unreadable zip, no file members, or unsafe member name. |
 | `error` | The archive entry could not be written. |
 

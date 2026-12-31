@@ -3,8 +3,8 @@ execution_id: 2026_12_31_07_58_04_WI_CHAIN_SKIP_REQUIRES_WATCHED_INVOKER_SELFREV
 prompt_id: PROMPT(AD_HOC:WI_CHAIN_SKIP_REQUIRES_WATCHED_INVOKER_SELFREVIEW)[2026-12-31T07:58:04+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
-pr:
+rerun_of: 2026_12_31_07_58_21_WI_CHAIN_SKIP_REQUIRES_WATCHED_INVOKER
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/1040
 commit:
 created_at: 2026-12-31T07:58:04+00:00
 agent: claude_app

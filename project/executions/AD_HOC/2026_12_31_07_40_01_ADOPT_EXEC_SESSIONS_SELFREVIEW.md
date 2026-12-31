@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_07_40_01_ADOPT_EXEC_SESSIONS_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:ADOPT_EXEC_SESSIONS_SELFREVIEW)[2026-12-31T07:40:00+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_12_39_ADOPT_PROP_LRH_EXECUTION_SESSIONS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1011
-commit:
+commit: 05aa7c8b18acd23a47b18693b6621e4ff265aa63
 created_at: 2026-12-31T07:40:01+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1011

@@ -37,10 +37,10 @@ acceptance:
   - 'On a vX.Y.Z tag push, the release workflow exports ChatGPT bundles from the tagged source in the build job, before any PyPI publish, and fails the release if the export fails'
   - 'After a successful PyPI publish, the workflow creates a GitHub Release for the tag with the per-skill ZIPs, one combined lrh-chatgpt-skills-vX.Y.Z.zip, and a SHA256SUMS file attached'
   - 'Release assets contain the default export set only; manual-only skills are not attached'
-  - 'testpypi-rehearsal.yml rehearses the release step on the same tag: it creates a draft GitHub Release through the same script as the real job, checks the uploaded assets against SHA256SUMS, and deletes the draft without deleting the tag'
+  - 'testpypi-rehearsal.yml rehearses the release step on the same tag: it creates a draft GitHub Release through the same script as the real job, checks the uploaded assets against SHA256SUMS, and deletes only the draft that run created, never the tag, a published release, or a draft it did not create'
   - 'The combined archive and checksum file are built by a script that is covered by tests and can be run locally'
-  - 'docs/how-to/run-a-release.md describes and verifies the new step, and docs/how-to/use-lrh-with-agent-assistants.md §4 offers downloading bundles from the release, keeping lrh skills export for custom or manual-only sets'
-  - 'The first real release after merge is rehearsed before its PyPI approval, then checked and recorded: the rehearsal passed and left no draft, the GitHub Release exists, its assets match the checksums, and one downloaded bundle uploads to ChatGPT'
+  - 'docs/how-to/run-a-release.md describes and verifies the new step, and docs/how-to/use-lrh-with-agent-assistants.md §4 offers downloading bundles from the release, says which releases have them, and keeps lrh skills export for custom or manual-only sets'
+  - 'The first real release after merge is rehearsed before its PyPI approval, then checked and recorded: the rehearsal passed and left no draft, the GitHub Release exists, its assets match the checksums, and one downloaded bundle uploads to ChatGPT. The work item stays open until this is recorded'
   - 'scripts/format --check --diff, scripts/lint, scripts/test, scripts/check-workflows, and lrh validate complete successfully'
 required_evidence:
   - manual_review
@@ -56,6 +56,7 @@ artifacts_expected:
   - docs/how-to/run-a-release.md
   - docs/how-to/use-lrh-with-agent-assistants.md
   - 'project/executions/WI-SKILLS-CHATGPT-RELEASE-BUNDLES/<implementation-execution-record>.md'
+  - 'project/executions/WI-SKILLS-CHATGPT-RELEASE-BUNDLES/<first-release-check-record>.md'
 ---
 
 # Publish ChatGPT skill bundles as GitHub Release assets on each LRH release
@@ -124,8 +125,11 @@ and toolchain, so a committed-tree drift test could fail across machines.
 
 1. In `.github/workflows/release.yml`'s `build-check-smoke` job, run
    `lrh skills export --target chatgpt --out <dir>` from the tagged source.
-   Then build the combined archive and checksums, and upload them as a
-   workflow artifact alongside `dist/*`.
+   Then build the combined archive and checksums, and upload them as their own
+   workflow artifact, with a different name from the `dist/*` one. Keep
+   `<dir>` and everything built from it outside the checkout, for example
+   under `$RUNNER_TEMP`: `publish-pypi` uploads everything in the `dist/*`
+   artifact, and `scripts/version verify` fails if the checkout is not clean.
 2. Add a script under `scripts/` that, given an export directory and a tag,
    writes `lrh-chatgpt-skills-<tag>.zip` (the per-skill ZIPs) and a
    `SHA256SUMS` covering every asset. Add tests for it under `tests/`.
@@ -140,8 +144,15 @@ and toolchain, so a committed-tree drift test could fail across machines.
    `build-check-smoke`, and add a job with `contents: write` only that:
    - creates a draft GitHub Release for the tag through the script from step 3;
    - downloads the draft's assets and checks them against `SHA256SUMS`;
-   - deletes the draft, even if an earlier step failed, and never deletes the
-     tag.
+   - deletes the draft that this run created, even if an earlier step failed.
+
+   Delete by the release ID recorded when this run created the draft, and only
+   while it is still a draft. Never look the release up by tag for deletion:
+   `gh release delete <tag>` also deletes a published release. If creation was
+   refused because a release or draft already exists, delete nothing, fail, and
+   leave it for the maintainer. Never delete the tag. Put the cleanup in the
+   tested script, and cover the refused, already-published and
+   failed-partway cases.
 
    The job needs `build-check-smoke` but not `publish-testpypi`. TestPyPI
    refuses a version it already has, and that must not stop a repeat
@@ -154,12 +165,16 @@ and toolchain, so a committed-tree drift test could fail across machines.
 6. Update `docs/how-to/use-lrh-with-agent-assistants.md` §4. Add "download
    the bundles from the latest GitHub Release" as the default path, keep
    `lrh skills export` for custom or manual-only sets, and note that release
-   bundles match the PyPI version.
+   bundles match the PyPI version. Say which release is the first to have
+   bundles ("releases after `vX.Y.Z`", the latest tag when the PR is written),
+   and give `lrh skills export` as the route until then.
 7. For the first real release that includes this change, run the rehearsal
-   before approving the `pypi` deployment. Afterwards, record in the
-   implementation execution record that the rehearsal passed and left no
+   before approving the `pypi` deployment. Afterwards, record in a new
+   execution record for this work item that the rehearsal passed and left no
    draft, the release exists, its assets match `SHA256SUMS`, and one
-   downloaded bundle uploads to ChatGPT.
+   downloaded bundle uploads to ChatGPT. A maintainer cuts that release, after
+   the implementation PR merges. Do not resolve this work item when that PR
+   merges; it stays open until this check is recorded.
 
 ## Non-Goals
 
@@ -187,18 +202,19 @@ and toolchain, so a committed-tree drift test could fail across machines.
   not attached.
 - `testpypi-rehearsal.yml` rehearses the release step on the same tag. It
   creates a draft GitHub Release through the same script as the real job,
-  checks the uploaded assets against `SHA256SUMS`, and deletes the draft
-  without deleting the tag.
+  checks the uploaded assets against `SHA256SUMS`, and deletes only the draft
+  that run created. It never deletes the tag, a published release, or a draft
+  it did not create.
 - A script builds the combined archive and checksum file. It is covered by
   tests and can be run locally.
 - `docs/how-to/run-a-release.md` describes and verifies the new step.
   `docs/how-to/use-lrh-with-agent-assistants.md` §4 offers downloading
-  bundles from the release, and keeps `lrh skills export` for custom or
-  manual-only sets.
+  bundles from the release, says which releases have them, and keeps
+  `lrh skills export` for custom or manual-only sets.
 - The first real release after merge is rehearsed before its PyPI approval,
   then checked and recorded: the rehearsal passed and left no draft, the
   GitHub Release exists, its assets match the checksums, and one downloaded
-  bundle uploads to ChatGPT.
+  bundle uploads to ChatGPT. The work item stays open until this is recorded.
 - `scripts/format --check --diff`, `scripts/lint`, `scripts/test`,
   `scripts/check-workflows`, and `lrh validate` complete successfully.
 
@@ -231,7 +247,12 @@ and toolchain, so a committed-tree drift test could fail across machines.
   who skips the rehearsal would first see a mistake after PyPI has published.
 - The rehearsal draft uses the same tag as the real release. A leftover draft
   would make the release job fail after PyPI has published, so the rehearsal
-  must always clean up and the maintainer must check before approving.
+  must always clean up its own draft and the maintainer must check before
+  approving. A cancelled run can still leave one, which the maintainer
+  removes by hand.
+- The rehearsal accepts any release tag that contains it, including one that
+  is already released. Cleanup that finds the release by tag would delete the
+  published release and its assets.
 - Bundles are built on the CI runner. Users who re-export locally may get
   different ZIP bytes for the same skill, because determinism holds only on
   the same toolchain. The checksums cover the release assets only.

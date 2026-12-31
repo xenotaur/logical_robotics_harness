@@ -31,6 +31,8 @@ acceptance:
   - a qualifier-preservation check flags a catalog row whose condensation drops a scope-limiting qualifier its SKILL.md frontmatter carries
   - the qualifier check runs in both directions, flagging an added normative modal as well as a dropped qualifier
   - qualifier matching is token-based, so a seeded term is never matched inside a longer term
+  - qualifier matching folds case and strips punctuation from both ends of a token, so frontmatter's (read-only, and a cell's Read-only. compare equal
+  - a multi-word seeded term matches only as a consecutive run of whole tokens, so by default does not match by defaults
   - both checks fail on a seeded drift fixture and pass on the catalog as landed
   - both checks run under scripts/test, and every exception-list entry carries its own inline justification
 required_evidence:
@@ -52,17 +54,16 @@ there is no forcing function.
 R1 predicted the catalog would drift and recommended a CI check before
 considering a generator. R2 predicted the specific failure mode:
 
-> Condensing `description:` risks dropping normative content ... where a
+> Condensing `description:` risks dropping normative content ... [w]here a
 > description carries a safety property, keep the property and cut the
 > narrative instead.
 
 PR #961 bore R2 out. Its three cold-context review rounds are recorded in
-`project/executions/AD_HOC/` as
-`2026_12_22_05_43_38_..._ROUND1_SELFREVIEW.md`, `..._05_43_38_..._ROUND2_...`
-and `..._05_43_39_..._ROUND3_...` — note that the ROUND3 stem differs in its
-seconds field, so the first two names do not generalize to the third. **Those
-records, not this work item, are the authoritative account of what each round
-found.**
+`project/executions/AD_HOC/` as `2026_12_22_05_43_38_..._ROUND1_SELFREVIEW.md`,
+`..._05_43_38_..._ROUND2_...` and `..._05_43_39_..._ROUND3_...` — note that the
+ROUND3 stem differs in its seconds field, so the first two names do not
+generalize to the third. **Those records, not this work item, are the
+authoritative account of what each round found.**
 
 This work item deliberately does not restate them. A hand-written summary of
 those records would be one more condensation of a source, free to drift from it
@@ -106,7 +107,12 @@ structurally incapable of detecting.
 - The page's narrative sections, as distinct from its table rows. Two of PR
   #961's defects were there (the sibling-page description and the `CLAUDE.md`
   comparison, both outside the table); these checks read cells against
-  frontmatter and cannot see them.
+  frontmatter and cannot see them. This exclusion has a cost worth stating
+  rather than leaving implicit: those sections hand-maintain the same lists the
+  table does — the three deprecated stubs, the two skills that set
+  `disable-model-invocation: false` explicitly, and the four session-ID skills
+  — so item 2's stub-row assertion is protected while the identical list a few
+  sections above it stays unchecked.
 - Intra-row consistency — a row whose When-to-use contradicts its own Argument
   cell, which PR #961's round 3 found on `/lrh-closeout`. A frontmatter-to-cell
   check cannot detect a cell-to-cell contradiction. Worth its own check if the
@@ -121,7 +127,19 @@ structurally incapable of detecting.
    set under `src/lrh/skills/`. The exclusion rule already exists in
    `SkillSource.skill_names()` (`src/lrh/skills/installer.py`); call that
    method rather than restating its behaviour here, so the two cannot diverge.
-   It raises on a symlinked entry, which the test must handle.
+   Resolve the instance as
+   `resolve_skill_source(SkillSourceKind.CURRENT_REPO.value,
+   project_root=...)`. That function's default is `PACKAGE`, which reads
+   `importlib.resources.files` and under a non-editable install resolves to
+   `site-packages` rather than this tree — so the default would compare the
+   page against an installed copy and pass while the repo drifted.
+   `skill_names()` raises `SkillSourceError` on a symlinked entry; let that
+   propagate as a test failure rather than catching or skipping it, so a
+   symlinked skill directory surfaces instead of silently dropping a row. Map a
+   row to a directory from the first column of the catalog table: unwrap a
+   Markdown link if present (some rows are plain `` `/name` ``, others link to
+   the sibling page), strip the backticks and the leading `/`, which yields the
+   bare directory name `skill_names()` returns.
 2. The same test asserts the three deprecated stubs —
    `/lrh-antigravity-export`, `/lrh-codex-export`, `/lrh-codex-session` — are
    present as ordinary rows. They are real directories and real rows, so they
@@ -129,7 +147,9 @@ structurally incapable of detecting.
    absence, which would blind it to a genuine row removal. Audit note N2's
    false positive concerns `CLAUDE.md`'s narrower index, not this page.
 3. A qualifier-preservation check: for each row, parse the matching `SKILL.md`
-   frontmatter and assert that scope-limiting qualifiers from a curated
+   frontmatter's `description:` and `when_to_use:` — the two fields the page's
+   own catalog section names as what those cells condense, not the whole
+   frontmatter — and assert that scope-limiting qualifiers from a curated
    vocabulary survive into that row's Purpose or When-to-use cell. Seed it with
    the terms that failed on #961 (`human-initiated`, `by default`), the scope
    words (`only`, `proactively`, `report-only`, `read-only`), and the normative
@@ -141,12 +161,21 @@ structurally incapable of detecting.
    on. A hyphenated compound is one token, so `only` must not match inside
    `report-only` or `read-only` — a plain word-boundary regex does **not**
    deliver this, since `\bonly\b` matches both (`-` is a non-word character).
-   Case is folded and trailing punctuation stripped before comparing, so a
-   cell's "Read-only." matches frontmatter's "read-only". A seeded term
-   containing a space (`by default`, and `should not` in the fixtures) is
-   matched as a phrase rather than a token. Two implementations differing on
-   any of these produce different exception lists, so all three are
-   requirements rather than details left to the implementer.
+   Case is folded and punctuation stripped from **both** ends of a token before
+   comparing, so a cell's "Read-only." and frontmatter's "(read-only," both
+   normalize to `read-only`. Stripping the trailing end alone is not enough,
+   and the gap is not hypothetical: `/lrh-config-skills` carries exactly one
+   frontmatter occurrence of that term, written `(read-only,`, so a
+   trailing-only rule yields `(read-only`, matches nothing, and never flags the
+   row — its cell condenses the term to "display-only", which may well preserve
+   the force, but a check that cannot surface the row never lets a reviewer
+   decide. Leading backticks and parentheses occur throughout both the cells
+   and the frontmatter, so this is the common case, not an edge. A seeded term
+   containing a space — `by default` is the only one in the vocabulary — is
+   matched as a consecutive run of whole tokens, never as a substring, so it
+   does not match `by defaults` or `by defaulting`. Two implementations
+   differing on any of these produce different exception lists, so all three
+   are requirements rather than details left to the implementer.
 6. Carry a reviewed exception list for rows where a flag is legitimate
    paraphrase. These flags are the expected *consequence* of items 3 and 4, not
    evidence against them. Two real examples, verified against the landed page:
@@ -156,21 +185,39 @@ structurally incapable of detecting.
    passing mention of Codex." — so the added-modal direction flags `never` on
    all four. Those four skills' frontmatter does carry `should`, which no
    catalog cell of theirs repeats, so the dropped-qualifier direction flags
-   that as well — a second entry on the same rows. And `/lrh-work-remains`'s
-   frontmatter carries `Report-only` and `never`, while its Purpose cell reads
-   "Read-only.", so the dropped-qualifier direction flags both of those. Keep
-   the list as a module-level constant in the test file, one entry per row with
-   its justification inline as a comment — not in the PR body and not as an
+   that as well — a second flag on each of those four rows. And
+   `/lrh-work-remains`'s frontmatter carries `Report-only` and `never` against
+   a Purpose cell reading "Read-only.", drawing three flags of its own
+   (`report-only`, `never`, and the bare `only` the cell does not carry as a
+   token). Keep the list as a module-level constant in the test file, keyed one
+   entry per (row, direction, term) flag rather than per row — both examples
+   above draw more than one flag on a single row — each carrying its
+   justification inline as a comment, not in the PR body and not as an
    annotation on the page, neither of which survives as a reviewable artifact.
-   The list must stay small, or it becomes a place to hide drift.
-7. Wire both checks into `scripts/test`.
+   Implementing items 3-5 as specified and running them over the catalog as
+   landed yields **28 flags across 17 of the 34 rows**, 24 dropped-qualifier
+   and 4 added-modal. That is the list's starting size, not a defect to
+   engineer away — but a list that long is itself somewhere drift can hide, so
+   each entry must name the term and say why the cell preserves its force. An
+   entry justified only as "paraphrase" has not been reviewed; prune the
+   vocabulary instead.
+7. Add the module as `tests/<name>_test.py`. `scripts/test` already runs
+   `unittest discover -s tests -p "*_test.py"`, so a module under `tests/`
+   whose filename ends `_test.py` runs with no change to that script — while a
+   module named `test_<name>.py`, the commoner convention elsewhere, is
+   silently never discovered, which is exactly the failure class this work item
+   exists to prevent.
 
 ## Likely Files
 
 - `tests/` — new test module for both checks, including the exception list.
+  `scripts/test` needs no edit; its existing discovery pattern picks the module
+  up.
 - `src/lrh/skills/installer.py` — `SkillSource.skill_names()`, called by the
   roster test; read, not changed.
-- `docs/reference/skills.md` — the subject; not expected to change.
+- `docs/reference/skills.md` — the subject. Expected to change only if the
+  implementer resolves the `/lrh-config-skills` flag by fixing the cell rather
+  than excepting it.
 - `project/audits/docs/docs-audit-2026-12-13.md` — R1 and R2, the source.
 
 ## Validation
@@ -181,6 +228,11 @@ structurally incapable of detecting.
 - A token-boundary case is covered: a row whose frontmatter carries
   `report-only` does not satisfy the check merely because some cell contains
   `only`.
+- A normalization case is covered: frontmatter's `(read-only,` and a cell's
+  "Read-only." compare equal, and `/lrh-config-skills` is flagged rather than
+  passing silently.
+- A phrase case is covered: the seeded `by default` does not match a cell
+  containing `by defaults`.
 - `lrh validate` reports 0 errors.
 
 ## Acceptance Criteria
@@ -193,6 +245,10 @@ structurally incapable of detecting.
 - A dropped scope-limiting qualifier fails the build.
 - An added normative modal with no frontmatter counterpart fails the build.
 - Matching is token-based, so a seeded term never matches inside a longer term.
+- Matching folds case and strips punctuation from both ends of a token, so
+  frontmatter's `(read-only,` and a cell's "Read-only." compare equal.
+- A multi-word seeded term matches only as a consecutive run of whole tokens,
+  so `by default` does not match `by defaults`.
 - Both checks fail on a seeded drift fixture and pass on the landed catalog.
 - Both checks run under `scripts/test`, and every exception-list entry carries
   its own inline justification.
@@ -202,10 +258,14 @@ structurally incapable of detecting.
 - How wide should the curated vocabulary be before false positives outweigh the
   catch rate? Round 3 of PR #961 re-swept all 34 rows in both directions after
   its fixes and recorded 15 cells flagged in the dropped-qualifier direction,
-  none of which was a defect. Its record does not state a figure for the
-  added-modal direction of that same re-sweep. So the vocabulary may need
-  tightening, or the exception mechanism needs to be ergonomic enough that a
-  15-entry list is not a burden.
+  none of which was a defect; its record states no figure for the added-modal
+  direction of that same re-sweep, and does not record the vocabulary it swept.
+  Item 6 gives the measured figure for the vocabulary as seeded here, so the
+  question is not whether the list will be long but which of the ten terms earn
+  their place: `only` and `never` account for six flags each, `should` and `by
+  default` for four each, `read-only` for three, and `cannot` and
+  `human-initiated` for none at all. Prune against measured yield rather than
+  intuition.
 - Should the check cover `docs/reference/export-and-session-id-skills.md`,
   which condenses the same frontmatter for 11 of the same skills and carries
   the same drift exposure?

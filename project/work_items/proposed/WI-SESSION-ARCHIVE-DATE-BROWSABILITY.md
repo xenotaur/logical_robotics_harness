@@ -34,6 +34,7 @@ acceptance:
   - The user has explicitly chosen a direction before any code change or migration is made
   - The chosen direction is implemented (or, if the decision is to wait/defer, that decision and its trigger condition are recorded instead)
   - If any existing archived file is moved or restructured, bucketlib.archived_copy()'s independent path re-derivation and prompt_workflow_memory.py's memory-sync path convention are confirmed still correct, not just the primary sync path
+  - New and re-synced Claude transcripts are written under claude/sessions/<YYYY>/<MM>/<project-slug>/, and each sync also moves any transcript or session sidecar found in the old raw/<project-slug>/ location, without replacing a longer copy with a shorter one
   - lrh validate reports 0 errors
 required_evidence:
   - manual_review
@@ -114,6 +115,61 @@ this item genuinely re-open the option set at implementation time.
 - Backlog: No matching entries found.
 - Recommendation: No action beyond this item.
 
+## Decision
+
+**Chosen by the user on 2026-12-31:** migrate once to a date-based layout, now
+(option 5 below), with a sweep that keeps moving anything written to the old
+location.
+
+**Facts observed that day** (one machine's archive):
+
+- `raw/` held 165 project folders (133 from worktrees), median 3 entries,
+  maximum 33. Growth is in the number of folders.
+- 413 transcripts, of which 94 no longer existed under `~/.claude/projects`, so
+  the archive cannot be rebuilt by syncing again.
+- 51 session IDs appeared under more than one project folder, so the project
+  folder has to stay in the new path.
+- Every transcript sampled for a start time had one (411 of 411, 405 within the
+  first 10 lines). File modification month differed from it for 326.
+
+**Why this option.** A new-sessions-only change (option 3) keeps two layouts for
+good. Supporting both layouts while waiting to migrate (a variant of 3 and 5)
+adds temporary code, and a resumable session is never surely finished. The
+remaining hazard of a plain one-time move is an older `lrh` recreating
+`raw/<project-slug>/`, which the sweep repairs.
+
+## Scope
+
+In scope: the Claude transcript mirror layout, its readers, a one-time migration
+and the sweep. Out of scope: memory mirrors (`raw/<project-slug>/memory/`),
+`history/`, and the Codex, Antigravity and export layouts.
+
+## Required Changes
+
+1. Write mirrored transcripts to
+   `claude/sessions/<YYYY>/<MM>/<project-slug>/<session-id>.jsonl`, dated by the
+   session's start time, with its sidecar directory beside it. Use
+   `claude/sessions/undated/<project-slug>/` when no start time can be read.
+   Affects `mirror_transcript()` and the dry-run message in
+   `sessions_workflow.py`.
+2. Read the new layout when listing archived sessions
+   (`_archived_claude_child_ids()`) and in the rescue script's
+   `bucketlib.archived_copy()`.
+3. On every sync, move anything found under `raw/<project-slug>/` other than
+   `memory/` into the new layout. If both copies exist, keep the longer one when
+   the shorter is its prefix; otherwise keep both and report it. Never delete a
+   copy that differs.
+4. Support a dry run of the migration that lists every old and new path, and
+   verify file counts and checksums after moving.
+5. Before the real migration, clone `raw/` (`cp -c -R`), and get the user's
+   confirmation.
+6. Update tests, `docs/reference/cli/sessions.md` and
+   `PROP-LRH-SESSION-ARCHIVE-SYNC`.
+
+Coordinate with `WI-SESSION-ARCHIVE-CLOSEOUT-SAFETY` and
+`WI-SESSION-ARCHIVE-SYNC-CLOSEOUT-SCOPE` (proposed in PR #1006), which change
+the same sync code.
+
 ## Investigation Goals
 
 Present the user with, at minimum, these candidate directions before any
@@ -172,6 +228,9 @@ actually solves the stated browsing problem at hundreds-of-sessions scale.
 - Options are presented and a direction is explicitly chosen by the user.
 - The chosen direction is implemented, or a defer decision with a trigger
   condition is recorded.
+- New and re-synced transcripts land in the date-based layout, and each sync
+  moves anything found in the old location without replacing a longer copy with
+  a shorter one.
 - Both documented load-bearing consumers are confirmed correct if the
   physical layout changes.
 - `lrh validate` reports 0 errors.

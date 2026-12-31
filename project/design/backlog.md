@@ -2810,3 +2810,32 @@ refreshing and opening sessions.
 (Decisions 6 and 8); `project/work_items/proposed/WI-LRH-STEWARD-DASHBOARD-REFRESH.md`;
 `apps/desktop/src-tauri/src/browser.rs`; `src/lrh/steward_dashboard/render.py`;
 PR #976.
+
+---
+
+## Execution session discovery: known gaps against `PROP-LRH-EXECUTION-SESSIONS`
+
+**Noted:** 2026-12-31, comparing the delivered `lrh sessions` commands with
+Stages 2 and 3 of the proposal. Accepted for now because nobody has yet needed
+to audit sessions in batches.
+
+**Gaps:**
+
+- `lrh sessions discover` does not list the execution records linked to each
+  session. `lrh search executions "<id>"` covers one session at a time.
+- `discover` covers one project folder per run, so sessions from worktrees and
+  other checkouts are easy to miss. A count on 2026-12-31 found 192 transcripts
+  in 94 folders with harness-related names, against 15 in the main checkout's
+  folder.
+- `lrh snapshot project` reports neither record counts by `agent` nor missing
+  local transcripts (a Stage 2 item `WI-EXEC-SESSIONS-SCHEMA` left out).
+
+**Next step:** revisit if batch auditing is needed, for example to find sessions
+that did work but left no record. Treat folder coverage as part of that work,
+not only the record listing.
+
+**Status:** Open.
+
+**Related:** `docs/reference/cli/sessions.md`;
+`project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md`;
+`project/work_items/resolved/WI-SESSION-ARCHIVE-SYNC-RECONCILER.md`; PR #509.

@@ -163,6 +163,11 @@ def run_sessions_cli(argv: list[str], *, prog: str = "lrh sessions") -> int:
             "List local transcripts for the current project, cross-referenced "
             "against the index."
         ),
+        description=(
+            "List local transcripts for one folder, cross-referenced against "
+            "the index. Does not show linked execution records; see "
+            "docs/reference/cli/sessions.md."
+        ),
     )
     discover_parser.add_argument(
         "--claude-projects-root",

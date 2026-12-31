@@ -349,8 +349,9 @@ source session JSONL; integrates execution sessions into the existing workstream
 execution-record hierarchy; and notes where Taurcode meta-prompts belong in LRH's distribution
 model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). Status: `proposed` /
 `partial` (the proposal PR itself was documentation-only; the docs and `lrh validate` schema
-changes it called for have since landed via `WI-EXEC-SESSIONS-DOCS` and `WI-EXEC-SESSIONS-SCHEMA`;
-session-discovery CLI commands remain deferred).
+changes it called for have since landed via `WI-EXEC-SESSIONS-DOCS` and `WI-EXEC-SESSIONS-SCHEMA`,
+and session discovery, as redesigned, via `WI-SESSION-ARCHIVE-SYNC-RECONCILER`; `lrh snapshot`
+reporting is not built).
 
 [`proposed/lrh-open-work/`](proposed/lrh-open-work/)
 — Proposes the `/lrh-open-work` skill and companion `lrh request open-work`

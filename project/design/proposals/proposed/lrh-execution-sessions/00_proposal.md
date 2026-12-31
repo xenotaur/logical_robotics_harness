@@ -4,11 +4,12 @@ type: design_proposal
 title: LRH Execution Sessions — Three-Phase Model and Claude.app Session Traceability
 status: proposed
 created_on: 2026-06-23
-updated_on: 2026-07-29
+updated_on: 2026-12-31
 implementation_status: partial
 implemented_by:
   - WI-EXEC-SESSIONS-DOCS
   - WI-EXEC-SESSIONS-SCHEMA
+  - WI-SESSION-ARCHIVE-SYNC-RECONCILER
 supersedes: []
 superseded_by: null
 related_design:
@@ -319,10 +320,10 @@ lrh search executions "claude_app" --project-root .
 lrh search executions "session_transcript" --project-root .
 ```
 
-No new CLI command is required for Stage 1. A future `lrh sessions
-discover` command (Stage 3) could scan
-`~/.claude/projects/<project-slug>/` to list all sessions associated
-with the current project — but that is deferred.
+No new CLI command is required for Stage 1. `lrh sessions discover`
+(Stage 3, since delivered) scans
+`~/.claude/projects/<project-slug>/` to list the transcripts for one
+project folder.
 
 ### 3. LRH control plane integration
 
@@ -476,7 +477,7 @@ sentinels, and the multi-backend sequence form — and on absolute-path
 (no enum warning), matching its definition above
 (`claude_app | codex_cloud | manual | <other>`).
 
-### Stage 3 — Session discovery (`WI-EXEC-SESSIONS-DISCOVERY`, PR #435) — scope expanded under `PROP-LRH-SESSION-ARCHIVE-SYNC`
+### Stage 3 — Session discovery (`WI-SESSION-ARCHIVE-SYNC-RECONCILER`) — done as redesigned
 
 - `lrh sessions discover [--project-root .]` — scan
   `~/.claude/projects/<project-slug>/` for JSONL files and list
@@ -500,6 +501,18 @@ index, and both-identifier capture at record creation and closeout. That
 proposal treats `discover`/`link` as one leaf of a four-stage plan; PR
 #435 is to be reconciled against the adopted design once that proposal
 lands. This bullet is retained for history.
+
+**Update (2026-12-31): delivered as redesigned.** PR #435 was closed
+unmerged. `lrh sessions discover` and `lrh sessions link` landed in
+PR #509 (`WI-SESSION-ARCHIVE-SYNC-RECONCILER`). `link` takes
+`--execution-id` and `--child-id` and writes the host id from the
+session index. Two limits are known and accepted for now:
+
+- `discover` does not list linked execution records.
+- `discover` covers one project folder per run.
+
+See `docs/reference/cli/sessions.md` for the manual steps and
+`project/design/backlog.md` for when to revisit.
 
 ### Stage 4 — Skill — done (subsumed by /lrh-implement)
 
@@ -602,17 +615,16 @@ This proposal can be considered effectively implemented when:
 
 ## Work items
 
-Status as of 2026-07-29:
+Status as of 2026-12-31:
 
 - `WI-EXEC-SESSIONS-DOCS` — update `project/executions/README.md`
   and `PROMPTS.md` to document the three-phase model and optional
   new fields — **resolved** (README: PR #411; PROMPTS.md: PR #432)
 - `WI-EXEC-SESSIONS-SCHEMA` — update `lrh validate` for the new
   optional fields; add tests — **resolved** (PR #421)
-- `WI-EXEC-SESSIONS-DISCOVERY` — implement `lrh sessions discover` and
-  `lrh sessions link` commands — filed as open PR #435; **scope expanded
-  under `PROP-LRH-SESSION-ARCHIVE-SYNC`** (see Stage 3 update above),
-  which folds discovery into a durable-archive-and-sync design
+- `WI-EXEC-SESSIONS-DISCOVERY` — closed unmerged (PR #435);
+  `lrh sessions discover` and `lrh sessions link` were delivered by
+  `WI-SESSION-ARCHIVE-SYNC-RECONCILER` — **resolved** (PR #509)
 - `WI-EXEC-SESSIONS-SKILL` — **superseded** by `/lrh-implement`
   (WS-SKILLS); no separate skill needed
 

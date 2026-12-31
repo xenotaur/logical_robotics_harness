@@ -29,4 +29,5 @@ Moved the work item to resolved/ with a resolution note, and filled the empty pr
 
 # Follow-up
 
-PROP-LRH-PROJECT-LOCAL-SKILLS remains partial: lrh setup does not exist.
+- lrh setup shipped in PR #325 and was later renamed to lrh skills install. Why PROP-LRH-PROJECT-LOCAL-SKILLS is still marked partial was not checked here; its README may be stale.
+- WS-SKILLS cites PR numbers that appear to be wrong (#316, #317, #321).

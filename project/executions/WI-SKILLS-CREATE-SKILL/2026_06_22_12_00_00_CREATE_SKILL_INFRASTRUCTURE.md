@@ -5,7 +5,7 @@ work_item: WI-SKILLS-CREATE-SKILL
 status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/314
-commit: 'd1ec65b'
+commit: '0b9cbc0'
 created_at: 2026-06-22T19:00:00+00:00
 ---
 

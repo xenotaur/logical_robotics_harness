@@ -182,9 +182,12 @@ def run_import_jules_exports_cli(
 
     counts: dict[str, int] = {}
     for result in results:
-        destination = (
-            "(dry-run)" if result.destination is None else str(result.destination)
-        )
+        if result.destination is not None:
+            destination = str(result.destination)
+        elif result.status in ("invalid", "error"):
+            destination = "(not archived)"
+        else:
+            destination = "(dry-run)"
         detail_text = f" ({'; '.join(result.details)})" if result.details else ""
         print(f"{result.status}: {result.source} -> {destination}{detail_text}")
         counts[result.status] = counts.get(result.status, 0) + 1
@@ -214,7 +217,8 @@ def _import_one(
 ) -> JulesImportResult:
     try:
         inspection = _inspect_zip(source)
-    except JulesArchiveError as error:
+    except (JulesArchiveError, OSError) as error:
+        # An unreadable source must not stop the rest of a directory import.
         return JulesImportResult(source, None, "invalid", (str(error),))
     try:
         return _archive_inspected(

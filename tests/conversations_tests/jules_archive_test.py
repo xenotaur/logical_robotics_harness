@@ -215,6 +215,43 @@ class TestJulesArchive(unittest.TestCase):
         imports = self.archive / "jules" / "imports"
         self.assertEqual(list(imports.iterdir()), [])
 
+    def test_source_read_error_does_not_stop_a_directory_import(self) -> None:
+        source = self.root / "incoming"
+        source.mkdir()
+        bad = _write_zip(source / "jules_session_1.zip", {"a.py": b"a\n"})
+        _write_zip(source / "jules_session_2.zip", {"b.py": b"b\n"})
+        real_sha256_file = jules_archive._sha256_file
+
+        def failing_sha256_file(path: Path) -> str:
+            if path == bad:
+                raise OSError("read failed")
+            return real_sha256_file(path)
+
+        with patch.object(jules_archive, "_sha256_file", failing_sha256_file):
+            first, second = self._import(source)
+
+        self.assertEqual(first.status, "invalid")
+        self.assertIn("read failed", first.details[0])
+        self.assertEqual(second.status, "imported")
+
+    def test_cli_marks_only_dry_run_results_as_dry_run(self) -> None:
+        broken = self.root / "jules_session_1.zip"
+        broken.write_bytes(b"not a zip")
+        lines = {}
+        for name, argv in (
+            ("broken", [str(broken)]),
+            ("dry_run", [str(self.zip_path), "--dry-run"]),
+        ):
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                jules_archive.run_import_jules_exports_cli(
+                    argv + ["--archive-root", str(self.archive)], prog="lrh"
+                )
+            lines[name] = stdout.getvalue().splitlines()[0]
+
+        self.assertIn("-> (not archived)", lines["broken"])
+        self.assertIn("-> (dry-run)", lines["dry_run"])
+
     def test_conflict_exits_nonzero(self) -> None:
         self._import()
         _write_zip(self.zip_path, {"src/a.py": b"changed\n"})

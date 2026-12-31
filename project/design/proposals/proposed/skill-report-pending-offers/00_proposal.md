@@ -67,21 +67,23 @@ report itself is already in the final message.
 
 ### Decision 2: Canonical wording
 
-Chosen: a "Pending offers" paragraph adapted from `/lrh-closeout` Step 8 (structure and omit-when-empty
-line kept; the closeout-specific bullets replaced with placeholders):
+Chosen: a "Pending offers" paragraph adapted from `/lrh-closeout` Step 8. The
+heading, the one-line-reason requirement and the omit-when-empty line are kept.
+The selection rule is rewritten to match Decision 1, because closeout's
+"offered during the skill run" and "confirmed plan" do not fit skills that have
+several confirm gates or no plan:
 
 ```
-**Pending offers:** re-state any action that was offered during the skill run
-but was not included in the confirmed plan. For each skipped action, give a
-one-line reason:
+**Pending offers:** re-state any offer this skill made before this report step
+that the user did not take. For each one, give a one-line reason:
 - "<offer>: skipped — <reason>"
-- Any offer the user deferred at <confirm step>
+- "<offer>: deferred by the user at <step>"
 
-If no offers were skipped, omit this section.
+If there are none, omit this section.
 ```
 
-The section is omitted when empty. The paragraph structure is copied verbatim, not
-paraphrased; only the example bullets are skill-specific. Outcome statements (for example
+The section is omitted when empty. Each skill copies the paragraph verbatim;
+only the example bullets are skill-specific. Outcome statements (for example
 which memory was written) stay skill-specific.
 
 ### Decision 3: Where the rule lives
@@ -95,20 +97,31 @@ Options considered: `CLAUDE.md`, a skill-local reference, or a
 
 ### Decision 4: Survey of affected skills
 
-Surveyed against the canonical `src/lrh/skills/` corpus; each WI must
-re-verify its skill before editing.
+Surveyed against the canonical `src/lrh/skills/` corpus by keyword search and
+targeted reads, not a full read of every skill; each WI must re-verify its
+skill before editing. All 34 skills are listed once.
 
-- Compliant: `/lrh-closeout`.
-- Needs the section: `/lrh-confirm-fixes` (`--subagent` and
+- Compliant (1): `/lrh-closeout`.
+- Needs the section (4): `/lrh-confirm-fixes` (`--subagent` and
   `/lrh-review-response` offers), `/lrh-config-gates` (Step 3, 3b and 4
-  offers), `/lrh-execute` (profile-update offer), `/lrh-land` (partial:
-  skipped closeout actions are reported as unconfirmed offers).
-- Prior-art demand-match skills, to verify: `/lrh-work-item`,
-  `/lrh-proposal`, `/lrh-workstream`, `/lrh-design`, `/lrh-implement`.
-- Out of scope (offers are made in the final step): `/lrh-doc-audit`,
-  `/lrh-work-audit`, and the Step 11 follow-on offers in `/lrh-work-item`, `/lrh-proposal` and
-  `/lrh-workstream`.
-- Not affected: the doc-organize, doc-work, session-id and export skills.
+  offers), `/lrh-execute` (profile-update offer), `/lrh-land` (profile-update
+  offer; skipped closeout actions are already reported as unconfirmed offers).
+- Prior-art demand-match skills, to verify (4): `/lrh-work-item`,
+  `/lrh-proposal`, `/lrh-workstream`, `/lrh-implement`.
+- Out of scope, offers are made in the final step (5): `/lrh-doc-audit`,
+  `/lrh-work-audit`, `/lrh-design` (its demand-match offer is made at Step 4,
+  its final step), `/lrh-create-skill`, `/lrh-pr-explain`. The Step 11
+  follow-on offers in `/lrh-work-item`, `/lrh-proposal` and `/lrh-workstream`
+  are also out of scope.
+- Not affected, no declinable offer found before a report step (20):
+  `/lrh-antigravity-export`, `/lrh-codex-export`, `/lrh-codex-session`,
+  `/lrh-config-skills` (declining its field-change question ends the run),
+  `/lrh-doc-organize`, `/lrh-doc-work`, `/lrh-export`,
+  `/lrh-export-antigravity`, `/lrh-export-claude`, `/lrh-export-codex`,
+  `/lrh-pr-triage`, `/lrh-readiness`, `/lrh-review-response`,
+  `/lrh-self-review`, `/lrh-session-id`, `/lrh-session-id-antigravity`,
+  `/lrh-session-id-claude`, `/lrh-session-id-codex`, `/lrh-session-triage`,
+  `/lrh-work-remains`.
 
 ## Non-Goals
 

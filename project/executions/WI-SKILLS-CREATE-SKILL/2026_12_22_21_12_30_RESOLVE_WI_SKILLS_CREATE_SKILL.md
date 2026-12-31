@@ -14,16 +14,19 @@ session_transcript: claude-app:cd4072ca-6a92-4d37-87b7-534342281880
 
 # Summary
 
-TODO: Briefly summarize the intended prompt-driven work.
+Resolve WI-SKILLS-CREATE-SKILL, whose skill shipped in PR #314 while the work item stayed in proposed/.
 
 # Result
 
-TODO: Fill in what happened.
+Moved the work item to resolved/ with a resolution note, and filled the empty pr and commit fields of the original execution record. All seven acceptance criteria are met in substance; the skill is now named lrh-create-skill and disable-model-invocation was later removed.
 
 # Validation
 
-TODO: List tests or checks run.
+- lrh validate: 0 errors, 1 unrelated warning.
+- import lrh.skills succeeded.
+- src/lrh/skills/lrh-create-skill and .claude/skills/lrh-create-skill are identical.
+- scripts/version tools was not run.
 
 # Follow-up
 
-TODO: List deferred work.
+PROP-LRH-PROJECT-LOCAL-SKILLS remains partial: lrh setup does not exist.

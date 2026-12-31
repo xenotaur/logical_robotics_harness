@@ -91,13 +91,16 @@ procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
 section is self-contained for installed client skills.
 
 
+<!-- GATE-DEFINITION -->
 Work through these steps in order. Do not skip Step 4 (confirm gate).
+<!-- /GATE-DEFINITION -->
 
 ### Step 1 — Parse input
 
 **If a PR URL was provided:**
 Use it directly as the target. Proceed to Step 2 with this URL.
 
+<!-- GATE-DEFINITION -->
 **If a WI ID was provided:**
 Locate the execution record for this WI:
 ```bash
@@ -130,12 +133,14 @@ at all, there is nothing to detect from: ask the user for the merged PR URL,
 then continue as for a PR URL input. Name the detected target before
 continuing; if the user says the closeout is for a different PR, take its
 URL instead.
+<!-- /GATE-DEFINITION -->
 
 ### Step 2 — Assess state → build closeout plan
 
 Apply the decision matrix from `references/closeout-workflow.md` to all
 discovered artifacts. Assess in this order:
 
+<!-- GATE-DEFINITION -->
 **Where this step runs.** Item 1 below reads the PR from wherever you are.
 Once it reports `MERGED`, create the private worktree from a freshly fetched
 `origin/<base>` (`references/closeout-private-worktree.md` Steps A and B,
@@ -150,7 +155,9 @@ session checkout and run `git worktree remove <path>` (no `--force`); no commit
 exists, so nothing is stranded. When `/lrh-land` Step 7 inlines this skill it has
 already created the worktree (its Step 6 ask covered that); use it rather than
 creating a second one.
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **1. PR state:**
 ```bash
 gh pr view <pr-url> --json state,mergeCommit \
@@ -159,6 +166,7 @@ gh pr view <pr-url> --json state,mergeCommit \
 - `MERGED` → proceed; record the commit SHA
 - `OPEN` or `CLOSED` without merge → **abort** and report; do not proceed
   past this point
+<!-- /GATE-DEFINITION -->
 
 **2. Execution record(s):**
 Find all execution records linked to this PR by `pr:` field:
@@ -215,6 +223,7 @@ git grep -l '^status: in_progress' -- 'project/executions/*.md' | while read -r 
   echo
 done
 ```
+<!-- GATE-DEFINITION -->
 A record is a candidate when any of these holds:
 
 - Its `execution_id` contains `_<slug>`. This also catches the PR's side
@@ -345,6 +354,7 @@ PR may belong to stays unresolved on this path; note it as a pending offer.
   Exit `2` or `3` means the check did not run: report it and do not read it
   as "no prior run". Step 5 always re-runs this check on the confirmed
   `slug` and `work_item`, and re-asks if the result changed.
+<!-- /GATE-DEFINITION -->
 
 See `references/closeout-workflow.md`'s "Creating a record when none exists"
 section.
@@ -356,6 +366,7 @@ find project/work_items/ -name "<WI-ID>.md"
 Check which bucket (`proposed/` vs. `resolved/`) the file is in. See
 decision matrix for actions.
 
+<!-- GATE-DEFINITION -->
 **4. Workstream (if linked from WI):**
 Read the `related_workstreams:` field of the WI. For each workstream:
 - Read `work_items:` from the WS file
@@ -418,6 +429,7 @@ Present the full plan as a table:
 | WS `<WS-ID>` | in `proposed/`, 1/2 WIs resolved | skip — not all WIs resolved |
 | WS `<WS-ID>` | in `active/`, all WIs resolved | offer closeout — exit criteria confirmation required |
 | PROP-`<slug>` | in `proposed/` | skip — governing WS not closing |
+<!-- /GATE-DEFINITION -->
 
 ### Step 3 — Resolve session transcript
 
@@ -464,6 +476,7 @@ use JSONL-filename auto-detection: on Claude.app sessions it returns the child
 id, which differs from the host id on resumed/continued sessions and produces
 a pointer that session-management tools cannot resolve.
 
+<!-- GATE-DEFINITION -->
 **Resolve it with `/lrh-session-id-claude`.** That skill owns the
 resolution order, so it is not restated here. In summary:
 
@@ -542,6 +555,7 @@ reply. If any material field differs, ask this gate live with a structured
 diff, exactly as below. This special path applies only when `/lrh-land`
 provided a preview; direct `/lrh-closeout` invocation always uses the
 normal live gate below.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 Before touching any files, show the user:
@@ -599,9 +613,11 @@ plan and show it again.
 
 ### Step 5 — Execute confirmed actions
 
+<!-- GATE-DEFINITION -->
 Execute all confirmed actions. Abort on any error rather than partially completing.
 Run every command in this step, and every file edit, in the private worktree
 (`--project-root <worktree>`), not in the session checkout.
+<!-- /GATE-DEFINITION -->
 
 **Execution records** (for each record marked `update to landed`):
 
@@ -652,6 +668,7 @@ lrh prompt record-execution \
   --project-root .
 ```
 
+<!-- GATE-DEFINITION -->
 Run the slug check before `lrh prompt label`: `label` mints a fresh
 timestamped ID every call, so the `--prompt-id` check after it can only
 catch an ID collision, never an earlier run under the same slug
@@ -687,6 +704,7 @@ rather than creating a second record. Step 2's `pr:` search is the main
 duplicate guard; the slug check covers an earlier run under the same slug,
 and the `--prompt-id` check a prompt-ID collision. `record-execution` prints the new file's path. Replace
 its `TODO` body sections with an after-the-fact account:
+<!-- /GATE-DEFINITION -->
 
 - `# Summary`: what the PR changed, in one or two sentences.
 - `# Result`: that the work was done without `/lrh-implement`, so this record
@@ -746,19 +764,23 @@ withheld. See
 Apply these **before** any `resolve and move` below, so every edit targets
 the WI's `proposed/` file while it is still there:
 
+<!-- GATE-DEFINITION -->
 Edit the WI's frontmatter in place, in its `proposed/` file; never move it.
 Write the `blocked` and quoted `blocked_reason` values shown at Step 4,
 following `lrh-work-item/references/work-item-schema.md` § Several blockers,
 and clearing them. Commit the edit in the closeout commit, with the
 execution-record updates.
+<!-- /GATE-DEFINITION -->
 
 **Work items** (for each WI marked `resolve and move`):
 
+<!-- GATE-DEFINITION -->
 A WI may be resolved only once it is unblocked: `lrh validate` rejects
 `blocked: true` outside `proposed` and `active`. If a WI marked
 `resolve and move` is still `blocked: true` after the blocked marks above
 (a clause remains), do not resolve it here; Step 2 should already have
 shown this at Step 4, and if it did not, stop and ask.
+<!-- /GATE-DEFINITION -->
 
 Edit the frontmatter in-place:
 - `status: proposed` → `status: resolved`
@@ -782,6 +804,7 @@ mv project/work_items/proposed/<WI-ID>.md project/work_items/resolved/<WI-ID>.md
 Do not use `cp` — a copy in both locations triggers `WORK_ITEM_ID_DUPLICATE`
 in `lrh validate`.
 
+<!-- GATE-DEFINITION -->
 **Workstream** (if offered closeout and user confirmed):
 
 Edit the frontmatter in-place:
@@ -805,7 +828,9 @@ Then move the entire proposal directory:
 ```bash
 mv project/design/proposals/proposed/<slug>/ project/design/proposals/adopted/<slug>/
 ```
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Closeout-triggered session archive sync** (always run after confirmed
 control-plane actions and before validation):
 
@@ -831,6 +856,7 @@ bodies. If it exits non-zero, stop and report the error before committing. Do
 not silently skip it unless the user explicitly asked for a dry-run or disabled
 archive sync for this closeout. For a dry-run, use `--dry-run` and record that
 no archive writes were attempted.
+<!-- /GATE-DEFINITION -->
 
 ### Step 6 — Validate
 
@@ -838,6 +864,7 @@ no archive writes were attempted.
 lrh validate
 ```
 
+<!-- GATE-DEFINITION -->
 If any errors are reported: stop, report each error to the user, and ask how
 to proceed. Do not commit with `lrh validate` errors.
 
@@ -893,6 +920,7 @@ the base does not require a pull request, or by the closeout-PR route when it
 does; stop and report when protection cannot be determined or the harness
 denies the push; and remove the worktree only after the push is confirmed.
 No local branch is created or deleted.
+<!-- /GATE-DEFINITION -->
 
 Report to the user:
 
@@ -1023,6 +1051,7 @@ Before reporting completion, verify:
 
 ---
 
+<!-- GATE-DEFINITION -->
 ## What This Skill Does Not Do
 
 - Does not close GitHub PRs — the skill records an already-merged PR; closing
@@ -1047,3 +1076,4 @@ Before reporting completion, verify:
   was given (a PR, work item or workstream), so a clean closeout report does
   not mean the session's other work is finished. `/lrh-work-remains` is the
   session-wide check.
+<!-- /GATE-DEFINITION -->

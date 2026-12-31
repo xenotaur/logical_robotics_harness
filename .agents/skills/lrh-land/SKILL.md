@@ -82,8 +82,10 @@ procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
 section is self-contained for installed client skills.
 
 
+<!-- GATE-DEFINITION -->
 Work through these steps in order. Do not skip Step 2 (chain authorization
 gate) — it must precede all automated steps.
+<!-- /GATE-DEFINITION -->
 
 ### Step 1 — Assess PR state
 
@@ -93,8 +95,10 @@ Verify the PR is open:
 gh pr view <pr-url> --json state,headRefName,title --jq '{state: .state, branch: .headRefName, title: .title}'
 ```
 
+<!-- GATE-DEFINITION -->
 If `state` is not `OPEN`, stop and report — merged or closed PRs cannot be
 landed through this skill.
+<!-- /GATE-DEFINITION -->
 
 **Primary record selection rule** (from `references/land-workflow.md`):
 
@@ -112,6 +116,7 @@ Run the provenance-check algorithm from `references/land-workflow.md` § Primary
 vs. side-record provenance check against `$candidates` to get `$primary` and
 `$ambiguous`.
 
+<!-- GATE-DEFINITION -->
 Classify the result:
 - **Found** (`$primary` non-empty) — primary record exists; body is
   immutable; CHAIN-NOTE goes in a new `_CLOSEOUT_NOTE` record with
@@ -124,7 +129,9 @@ Classify the result:
   should make silently.
 - **Not found** (both empty) — backfill path; the record authored in Step 7 receives the
   CHAIN-NOTE directly.
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 ### Step 2 — Chain authorization gate
 
 Per `DEC-DELIBERATE-CHAIN-INITIATION`, this gate must be reached before any
@@ -169,10 +176,12 @@ applied. Do not proceed past this step without either the user confirming
 them or a validated skip. If the user's live reply diverges from the stored
 values, ask the profile-update offer with the Step 6 summary (see the
 propose-and-confirm flow doc) rather than silently persisting the override.
+<!-- /GATE-DEFINITION -->
 
 **Valid replies** (Step 2 gate; shown per Gate presentation below):
 "Yes, start" · "Change conditions" · "Not now". A validated `skip_if_opted_in` skip shows the conditions without asking.
 
+<!-- GATE-DEFINITION -->
 **Where a re-stamp is committed.** When this gate ends in a re-stamp
 (`lrh chain-defaults restamp`), it goes in the closeout commit made in Step 7's
 private worktree — never on the PR branch, and never in the session checkout,
@@ -181,6 +190,7 @@ here as an informational preview, and keep its output. Its digest cannot be
 reused later, because it covers the stamp commit and Step 7 stamps the
 post-merge `origin/<base>`; Step 7 runs a fresh dry run in the private worktree,
 compares it with this preview, and uses that run's digest for the real stamp.
+<!-- /GATE-DEFINITION -->
 
 ### Step 3 — Resolve session transcript
 
@@ -216,6 +226,7 @@ retrievable session exists but its durable ID is unavailable, mark it as
 
 ### Step 4 — Review-response
 
+<!-- GATE-DEFINITION -->
 **REVIEW-LANDED check:** An empty unresolved-thread list immediately after
 pushing does not satisfy this check — it may mean review has not run yet
 (bots post after push, not simultaneously). The correct check uses
@@ -225,12 +236,14 @@ queries `reviewThreads` via GraphQL internally and also fetches plain PR
 issue comments via REST (surfaced in its output alongside unresolved
 threads, and factored into its own "Nothing to resolve" gate — see
 `WI-REVIEW-RESPONSE-ISSUE-COMMENTS`):
+<!-- /GATE-DEFINITION -->
 
 ```bash
 gh pr view <pr-url> --json headRefOid,commits --jq '{head: .headRefOid, lastPush: (.commits | last | .committedDate)}'
 lrh request review_response <pr-url> 2>&1 | head -3
 ```
 
+<!-- GATE-DEFINITION -->
 If `lrh request review_response` output starts with `Nothing to resolve:`,
 there are no threads matching *this check's* definition of unresolved and no
 top-level PR comments worth triaging. The command ignores bot status comments
@@ -247,6 +260,7 @@ this check sees no findings. A reviewer that has not run, or whose summary was
 filtered out, looks the same, so Step 5's confirm-fixes pass, which needs an
 affirmative review signal, is what establishes that review landed → proceed to
 Step 5.
+<!-- /GATE-DEFINITION -->
 
 **This wait is a bot-response wait, not a CI wait — deliberately
 unspecified here, not an oversight.** `WI-REVIEW-WAIT-POSTURE-BOUNDED-
@@ -259,6 +273,7 @@ deferred to Stage 4 per `PROP-INVOCATION-AND-GATE-RESET`'s own
 Non-Goals. "Wait and re-check" above remains the current guidance for
 this specific wait.
 
+<!-- GATE-DEFINITION -->
 **`lastPush` is a timing signal only — never a content filter.** Its sole
 purpose here is judging "have bots had time to run." Never construct or
 apply a `since <timestamp>` filter over review comments, threads, or
@@ -269,12 +284,14 @@ landed promptly against an *earlier* commit. Coverage is determined only
 by `isResolved` state, `commit_id` vs. current head, and SHA-matched text
 for the no-thread issue-comment case (see `/lrh-confirm-fixes` Step 8) —
 never by comment recency.
+<!-- /GATE-DEFINITION -->
 
 If the output contains review threads or top-level PR comments → open items
 present (top-level comments have no resolved state); execute the
 review-response workflow inline (Phase 1: read `/lrh-review-response/SKILL.md`
 steps and execute them in the current session).
 
+<!-- GATE-DEFINITION -->
 **Loop-exit condition:** do not loop on `Nothing to resolve:` here.
 `/lrh-review-response` does not itself resolve GitHub review threads — its
 own "What This Skill Does Not Do" states this is a human decision, and
@@ -305,6 +322,7 @@ malformed. Step 5 has a governed recovery path for exactly this case
 (Unaddressed, Partial, or Problematic resolution buckets only) — see
 Step 5's exception below; every other not-green reason is still Step 5's
 plain hard stop.
+<!-- /GATE-DEFINITION -->
 
 ### Step 5 — Confirm-fixes
 
@@ -319,6 +337,7 @@ its own Step 8 CI-wait mechanism (a bounded background-poll loop —
 background-poll wait) applies automatically once that inlined step runs;
 no separate wait logic exists or is needed here.
 
+<!-- GATE-DEFINITION -->
 **Check `mergeable` before reading "no checks reported" as CI silence.** A PR
 whose merge state is `CONFLICTING` stops triggering CI entirely, and reports no
 checks, which looks the same as slow CI. Before treating an empty check list as
@@ -405,7 +424,9 @@ to the PR, changing the PR head. Re-run the REVIEW-LANDED check from Step 4
 against the new HEAD before proceeding to Step 6. Only advance to the merge
 gate once automated review of the `_CONFIRM` commit has landed (or has had
 sufficient time to run).
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 ### Step 6 — Merge and closeout (single ask)
 
 Per `DEC-SINGLE-ASK-RUN-GATES` rule 5 / `PROP-INVOCATION-AND-GATE-RESET`
@@ -413,6 +434,7 @@ Decision 7 (`closeout_with_merge`): the merge and closeout questions are one
 question, asked once. Compute both halves below before presenting anything;
 present them together; take one live authorization; execute merge, verify
 `MERGED`, then execute the previewed closeout without a second ask.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 **Half A — merge command.** Explicit in-session human authorization is
@@ -548,6 +570,7 @@ still running) is non-authorizing for the same reason: present the summary,
 then ask the question again.
 <!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Check the PR's merge state before the summary above is presented.** Read
 `gh pr view <pr-url> --json mergeable,mergeStateStatus`. A `CONFLICTING` PR is a
 stop-and-report — do not present a merge command for it, and do not read its
@@ -574,6 +597,7 @@ re-check rather than proceeding — Step 7 commits control-plane files to
 `main` and must not race a merge that could still fail or be dequeued. A
 merge that never reaches `MERGED` (rejected, dequeued, failed) is a
 stop-work condition, not a silent retry — report it and wait for direction.
+<!-- /GATE-DEFINITION -->
 
 **Valid replies** (Step 6 gate; shown per Gate presentation below):
 "Merge it" · "I'll merge" · "Not now". When a workstream closeout is offered: "Merge, criteria met" · "Merge only" · "I'll merge" · "Not now"; "Merge only" merges and runs the non-branching closeout but never closes the workstream or adopts the proposal, as Step 6 already says.
@@ -609,6 +633,7 @@ closeout PR itself, because merge authorization is per PR
 landed. That ask is about a different PR and is required, not optional.
 <!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Make the closeout in a private worktree, never in the session checkout**
 (`/lrh-closeout/references/closeout-private-worktree.md` is the one copy of
 the procedure; read it before this step runs, and `references/land-workflow.md`'s
@@ -652,6 +677,7 @@ No local branch is created or deleted, so nothing here touches
 and is reported with the PR route offered — never retried under another
 spelling. A plain non-fast-forward rejection is handled by fetching and
 rebasing the commit in the worktree, per the reference.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 **Where the chain-defaults re-stamp goes.** If a gate left a re-stamp pending
@@ -694,6 +720,7 @@ The flags populate the frontmatter, so write the CHAIN-NOTE directly in the
 record's `# Result` section before committing. Then invoke the
 closeout workflow, which will find and land this newly created record.
 
+<!-- GATE-DEFINITION -->
 **Execute `/lrh-closeout`'s Steps 1–8 inline against the now-merged PR,
 inside the private worktree.** Re-run its Step 1–3 assessment for real, from
 the worktree (the actual current state of `main`, not the Step 6 preview) and
@@ -729,10 +756,12 @@ compare against the Step 6 preview:
   not execute it here either — report it as an unconfirmed offer, the same
   as any other skipped closeout action, rather than treating the merge
   reply as having covered it after the fact.
+<!-- /GATE-DEFINITION -->
 
 Execute the closeout workflow inline (Phase 1: read `/lrh-closeout/SKILL.md`
 steps and execute them in the current session).
 
+<!-- GATE-DEFINITION -->
 **CHAIN-NOTE placement rule** (from `references/land-workflow.md`):
 
 - **Found primary (Step 1)** — place CHAIN-NOTE in a new `_CLOSEOUT_NOTE`
@@ -789,6 +818,7 @@ CHAIN-NOTE format: `cycles=<N>; stops=<N>; gates=[<list>]; friction=<phrase or n
 
 See `references/land-workflow.md` § CHAIN-NOTE format for full field
 definitions.
+<!-- /GATE-DEFINITION -->
 
 ### Step 8 — Run journal
 
@@ -924,6 +954,7 @@ Before reporting completion, verify:
 
 ---
 
+<!-- GATE-DEFINITION -->
 ## What This Skill Does Not Do
 
 - Does not land multiple PRs in one invocation — one PR per run.
@@ -953,3 +984,4 @@ Before reporting completion, verify:
   fresh live ask at Step 7.
 - Does not commit closeout content to the PR branch before merge, or write
   any file with a placeholder SHA — the placeholder is display-only.
+<!-- /GATE-DEFINITION -->

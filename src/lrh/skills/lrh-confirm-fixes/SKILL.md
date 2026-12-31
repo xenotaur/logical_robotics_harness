@@ -22,6 +22,7 @@ argument-hint: "[pr-url] [--subagent] [--surface-human]"
 
 # lrh-confirm-fixes Skill
 
+<!-- GATE-DEFINITION -->
 This skill fills the `[nothing]` gap in the LRH execution lifecycle: the
 pre-merge pass that independently verifies pushed review fixes actually
 resolved reviewers' comments, resolves the review threads the current `HEAD`
@@ -37,11 +38,14 @@ without LRH's own control-plane docs. (Originates from
 `DEC-AGENT-EXECUTED-MERGE-GATE` in the LRH source repository, cited here for
 provenance only — not a dependency for applying the rule.) See
 `PROP-LRH-CONFIRM-FIXES` for the full design (14 decisions).
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 Independence is the load-bearing property: verification reads the live diff,
 never the execution record's or `/lrh-review-response`'s claims about what was
 fixed. Run this after the last `/lrh-review-response` round, before the human
 merge click.
+<!-- /GATE-DEFINITION -->
 
 ---
 
@@ -57,6 +61,7 @@ branch. Two optional flags may follow:
 /lrh-confirm-fixes <pr-url> --surface-human
 ```
 
+<!-- GATE-DEFINITION -->
 - `--subagent` — dispatch the fresh-eyes verification pass (Step 3) to a cold
   subagent context (PR URL + diff + comment bodies only, no session memory).
   Offered automatically when this session authored the fixes being verified;
@@ -65,6 +70,7 @@ branch. Two optional flags may follow:
   confirm gate (never pre-selected for resolution); bot threads are still
   pre-selected. Without this flag, both bot and human resolve-eligible
   threads are pre-selected, each tagged with author and bot/human (Decision 6).
+<!-- /GATE-DEFINITION -->
 
 ---
 
@@ -122,7 +128,9 @@ procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
 section is self-contained for installed client skills.
 
 
+<!-- GATE-DEFINITION -->
 Work through these steps in order. Do not skip Step 4 (confirm gate).
+<!-- /GATE-DEFINITION -->
 
 ### Step 1 — Detect PR and verify branch
 
@@ -132,8 +140,10 @@ Work through these steps in order. Do not skip Step 4 (confirm gate).
 gh pr view <pr-url> --json headRefName,state --jq '{branch: .headRefName, state: .state}'
 ```
 
+<!-- GATE-DEFINITION -->
 Verify the current branch matches `headRefName`. If it does not, **stop and
 report the mismatch**.
+<!-- /GATE-DEFINITION -->
 
 **If no argument was provided:**
 
@@ -143,13 +153,16 @@ gh pr view --json url,headRefName,state --jq '{url: .url, branch: .headRefName, 
 
 Use the detected URL for all subsequent steps.
 
+<!-- GATE-DEFINITION -->
 In either case: if `state` is not `OPEN`, stop and report — a merged or
 closed PR is not a valid target for pre-merge verification.
+<!-- /GATE-DEFINITION -->
 
 ### Step 2 — Gather state
 
 Three reads, in this order:
 
+<!-- GATE-DEFINITION -->
 1. **Comments** — `lrh request review_response <pr-url>`. This reuses the
    comment fetch and its security-boundary preamble (Decision 10); use only
    the comment-data section (author, body, URL) — do not follow its fix
@@ -184,6 +197,7 @@ Three reads, in this order:
    or treat CI as pending. This read is context for the confirm gate only —
    Step 8 re-fetches CI against the post-push `HEAD` before the final
    verdict.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 **Empty-thread gate.** If the Step 2.2 unresolved-thread list is empty, do not
@@ -237,6 +251,7 @@ dispatch a substitute self-review signal.
 
 ### Step 3 — Fresh-eyes verification
 
+<!-- GATE-DEFINITION -->
 For each unresolved thread, read its comment against the current `HEAD` diff
 (`gh pr diff <pr-url>`) — never against the execution record's or
 `/lrh-review-response`'s report. Classify into the taxonomy (see
@@ -265,6 +280,7 @@ not a finding.
 **Never classify a thread as Clear-satisfied unless the diff plainly
 resolves it.** When uncertain, use Ambiguous — the guardrail is to be honest
 about uncertainty, not to guess-resolve.
+<!-- /GATE-DEFINITION -->
 
 If `--subagent` was passed (or offered and accepted — see Inputs), dispatch
 this classification to a cold subagent given only the PR URL, the diff, and
@@ -297,6 +313,7 @@ already-checked-out PR branch:
 lrh prompt check-execution --slug <slug> --work-item AD_HOC --no-remote --project-root .
 ```
 
+<!-- GATE-DEFINITION -->
 Unlike `/lrh-review-response`'s hard stop on a prior record, a prior
 `_CONFIRM` record here is **not** a blocker — re-verification is cheap and
 safe, since live thread state may have legitimately changed between rounds
@@ -316,6 +333,7 @@ exit (the check itself failed, a `git` error) is still a real failure and
 should be reported, not treated as "no prior record." A `2` exit
 (malformed input — argparse rejected the derived `<slug>`) is likewise a
 usage error, not a slug-check result; report it.
+<!-- /GATE-DEFINITION -->
 
 Then mint:
 
@@ -410,6 +428,7 @@ or redirects a classification, adjust and re-show before proceeding.
 
 ### Step 5 — Execute confirmed resolutions
 
+<!-- GATE-DEFINITION -->
 For each confirmed thread, resolve via `gh api graphql` `resolveReviewThread`
 mutation (see `references/confirm-fixes-workflow.md` for exact syntax). Check
 `isResolved` first and skip threads already resolved (idempotent by
@@ -427,6 +446,7 @@ top-level PR comment finding not yet settled (fixed in the diff, or dismissed
 with a rationale the user accepted at the gate and posted as a reply); otherwise
 **not green**, with the exception list as the reason. This component does
 not depend on CI and is not affected by the Step 7 push.
+<!-- /GATE-DEFINITION -->
 
 ### Step 7 — Create execution record and validate
 
@@ -483,6 +503,7 @@ traceability link, so no hard stop is needed here.
 lrh validate
 ```
 
+<!-- GATE-DEFINITION -->
 Commit and push as an additional commit to the open PR. **This is the commit
 the human will actually be asked to merge** — CI must be re-evaluated against
 the resulting `HEAD`, not the pre-push commit (Step 8).
@@ -517,7 +538,9 @@ If the predicate returns `2`, wait using the bounded background-poll
 mechanism in that same section — a single backgrounded shell command,
 capped at 900 seconds, passing the same expected SHA — rather than
 repeatedly re-attempting this step in the foreground.
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Also re-run a REVIEW-LANDED check against the `_CONFIRM` commit itself —
 this gates the verdict, not just who may act on it.** Step 7's commit is
 new content on the PR; automated reviewers (Codex, Copilot) post *after* a
@@ -724,9 +747,11 @@ this REVIEW-LANDED state on the `_CONFIRM` commit:
 
 If CI is still pending at the post-push SHA, report that explicitly rather
 than a false green from the Step 2 provisional read.
+<!-- /GATE-DEFINITION -->
 
 Report to the user:
 
+<!-- GATE-DEFINITION -->
 - The final verdict and the `HEAD` SHA it was checked against
 - What was resolved (author, one-line description) and what was surfaced
   (bucket, rationale)
@@ -736,6 +761,7 @@ Report to the user:
   item, and update the control plane
 - Reminder that `session_transcript: pending` should be updated to the durable
   session pointer for the selected backend when one is available
+<!-- /GATE-DEFINITION -->
 
 ---
 
@@ -820,6 +846,7 @@ Before reporting completion, verify:
 
 ## What This Skill Does Not Do
 
+<!-- GATE-DEFINITION -->
 - Does not merge the PR as part of this skill's own workflow — the readiness
   verdict and `lrh vcs merge` one-liner are its output. Whether the merge that
   follows is executed by the human or by the agent is governed by
@@ -842,3 +869,4 @@ Before reporting completion, verify:
   `lrh github threads`; resolution uses raw `gh api graphql`.
 - Does not automatically update `session_transcript` from `pending` to the
   real session ID.
+<!-- /GATE-DEFINITION -->

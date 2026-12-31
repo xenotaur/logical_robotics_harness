@@ -28,7 +28,7 @@ forbidden_actions:
 acceptance:
   - a test asserts the catalog's skill-name set equals the directory set under src/lrh/skills/, using the exclusion rule SkillSource.skill_names() already applies rather than restating it
   - the name-set check asserts the three deprecated stubs are present as rows rather than tolerating their absence
-  - a qualifier-preservation check flags a catalog row whose condensation drops a scope-limiting qualifier its SKILL.md frontmatter carries
+  - 'a qualifier-preservation check flags a catalog row whose condensation drops a scope-limiting qualifier its SKILL.md description: or when_to_use: carries'
   - the qualifier check runs in both directions, flagging an added normative modal as well as a dropped qualifier
   - qualifier matching is token-based, so a seeded term is never matched inside a longer term
   - qualifier matching folds case and strips punctuation from both ends of a token, so frontmatter's (read-only, and a cell's Read-only. compare equal
@@ -40,6 +40,8 @@ required_evidence:
   - ci_run_log
 artifacts_expected:
   - code
+  - docs
+
 ---
 
 ## Problem
@@ -133,13 +135,13 @@ structurally incapable of detecting.
    `importlib.resources.files` and under a non-editable install resolves to
    `site-packages` rather than this tree — so the default would compare the
    page against an installed copy and pass while the repo drifted.
-   `skill_names()` raises `SkillSourceError` on a symlinked entry; let that
-   propagate as a test failure rather than catching or skipping it, so a
-   symlinked skill directory surfaces instead of silently dropping a row. Map a
-   row to a directory from the first column of the catalog table: unwrap a
-   Markdown link if present (some rows are plain `` `/name` ``, others link to
-   the sibling page), strip the backticks and the leading `/`, which yields the
-   bare directory name `skill_names()` returns.
+   `skill_names()` raises `SkillSourceError` on a symlinked entry; let it
+   propagate, surfacing as a `unittest` error rather than being caught or
+   skipped, so a symlinked skill directory surfaces instead of silently
+   dropping a row. Map a row to a directory from the first column of the
+   catalog table: unwrap a Markdown link if present (some rows are plain ``
+   `/name` ``, others link to the sibling page), strip the backticks and the
+   leading `/`, which yields the bare directory name `skill_names()` returns.
 2. The same test asserts the three deprecated stubs —
    `/lrh-antigravity-export`, `/lrh-codex-export`, `/lrh-codex-session` — are
    present as ordinary rows. They are real directories and real rows, so they
@@ -150,9 +152,17 @@ structurally incapable of detecting.
    frontmatter's `description:` and `when_to_use:` — the two fields the page's
    own catalog section names as what those cells condense, not the whole
    frontmatter — and assert that scope-limiting qualifiers from a curated
-   vocabulary survive into that row's Purpose or When-to-use cell. Seed it with
-   the terms that failed on #961 (`human-initiated`, `by default`), the scope
-   words (`only`, `proactively`, `report-only`, `read-only`), and the normative
+   vocabulary survive into that row's Purpose or When-to-use cell. Treat an
+   absent field as an empty source string, not an error: seven of the 34 skills
+   carry no `when_to_use:` at all — the three deprecated stubs and the four
+   session-ID skills — so their cells are sourced from `description:` alone.
+   Leave those rows in both directions rather than excluding them. A normative
+   modal in a cell whose frontmatter has no `when_to_use:` to source it from is
+   precisely what this check should surface: the page would be asserting a
+   constraint the frontmatter does not state. None of the seven carries one
+   today, so this costs nothing now and holds the line later. Seed it with the
+   terms that failed on #961 (`human-initiated`, `by default`), the scope words
+   (`only`, `proactively`, `report-only`, `read-only`), and the normative
    modals (`should`, `must`, `never`, `cannot`).
 4. Run the check in both directions — a modal present in the cell but absent
    from frontmatter, and a qualifier present in frontmatter but absent from the
@@ -167,8 +177,9 @@ structurally incapable of detecting.
    and the gap is not hypothetical: `/lrh-config-skills` carries exactly one
    frontmatter occurrence of that term, written `(read-only,`, so a
    trailing-only rule yields `(read-only`, matches nothing, and never flags the
-   row — its cell condenses the term to "display-only", which may well preserve
-   the force, but a check that cannot surface the row never lets a reviewer
+   row. Its cell reads "display-only", which is `when_to_use:`'s own wording
+   carried over while `description:`'s `read-only` was dropped — the force may
+   well survive, but a check that cannot surface the row never lets a reviewer
    decide. Leading backticks and parentheses occur throughout both the cells
    and the frontmatter, so this is the common case, not an edge. A seeded term
    containing a space — `by default` is the only one in the vocabulary — is
@@ -185,9 +196,11 @@ structurally incapable of detecting.
    passing mention of Codex." — so the added-modal direction flags `never` on
    all four. Those four skills' frontmatter does carry `should`, which no
    catalog cell of theirs repeats, so the dropped-qualifier direction flags
-   that as well — a second flag on each of those four rows. And
-   `/lrh-work-remains`'s frontmatter carries `Report-only` and `never` against
-   a Purpose cell reading "Read-only.", drawing three flags of its own
+   that as well — a second flag on each of those four rows, and not the last:
+   three of them also drop `by default` and `/lrh-export-codex` also drops
+   `proactively`, so the family draws 12 flags in all, from two to four a row.
+   And `/lrh-work-remains`'s frontmatter carries `Report-only` and `never`
+   against a Purpose cell reading "Read-only.", drawing three flags of its own
    (`report-only`, `never`, and the bare `only` the cell does not carry as a
    token). Keep the list as a module-level constant in the test file, keyed one
    entry per (row, direction, term) flag rather than per row — both examples
@@ -207,6 +220,11 @@ structurally incapable of detecting.
    module named `test_<name>.py`, the commoner convention elsewhere, is
    silently never discovered, which is exactly the failure class this work item
    exists to prevent.
+8. Build the seeded drift fixture both checks are tested against: a removed
+   row, an added row, a dropped `human-initiated`, and an invented `should`.
+   Acceptance and Validation both require it, and items 1-7 would otherwise
+   leave an implementer working the list as a checklist with no fixture and a
+   failing acceptance criterion.
 
 ## Likely Files
 
@@ -262,13 +280,18 @@ structurally incapable of detecting.
   direction of that same re-sweep, and does not record the vocabulary it swept.
   Item 6 gives the measured figure for the vocabulary as seeded here, so the
   question is not whether the list will be long but which of the ten terms earn
-  their place: `only` and `never` account for six flags each, `should` and `by
-  default` for four each, `read-only` for three, and `cannot` and
-  `human-initiated` for none at all. Prune against measured yield rather than
-  intuition.
+  their place. All ten, by measured yield: `only` 6, `never` 6, `should` 4, `by
+  default` 4, `read-only` 3, `must` 2, `report-only` 2, `proactively` 1,
+  `cannot` 0, `human-initiated` 0 — 28 in all. Prune against that rather than
+  intuition. `human-initiated` scores zero because #961's fix landed, not
+  because the term is inert.
 - Should the check cover `docs/reference/export-and-session-id-skills.md`,
-  which condenses the same frontmatter for 11 of the same skills and carries
-  the same drift exposure?
+  which covers 11 of the same skills and carries the same drift exposure? Not a
+  drop-in: that page has no Purpose or When-to-use column at all — its columns
+  are Kind, Wraps, Invocation rule, Writes, Pointer format, Archive default and
+  Confirm gate — so only its Invocation rule column condenses `description:`
+  and `when_to_use:`, and the rest would need their own frontmatter sources
+  identified first.
 - Is a frontmatter-to-prose check better expressed as a test, or as an `lrh
   validate` rule alongside the other control-plane checks?
   `project/work_items/resolved/WI-PROPOSALS-README-INDEX-SYNC.md` is prior art

@@ -44,12 +44,13 @@ artifacts_expected:
 
 Add CLI-level wiring tests for `lrh validate`, `lrh github`, and
 `lrh workstreams organize` — three subcommands whose `main.py` dispatch
-paths are currently exercised only by library-level tests or not at all.
+paths have little or no test coverage.
 
 ## Problem / Context
 
 A survey conducted during the test-layout design session found three
-subcommands with no test that routes through `src/lrh/cli/main.py`:
+subcommands with almost no tests that route through `src/lrh/cli/main.py`
+(one for `lrh validate`, none for the other two):
 
 - **`lrh validate`** (dispatches `validate_project()` from `src/lrh/cli/main.py`):
   parses `--project-dir` and `--work-items`, calls `validate_project()`,
@@ -100,6 +101,8 @@ dispatch correctness in the wiring layer.
 2. Create `tests/cli_tests/main_tests/github_test.py`:
    - Add at least one test routing through `cli_main.main()` with
      `sys.argv = ["lrh", "github", ...]`.
+   - Test one argument-parsing edge case that needs no network, such as
+     `lrh github` with no further arguments exiting 2.
    - The test may mock `github_cli.run_github_cli` to avoid network calls;
      the goal is to verify the dispatch path in `main.py`, not re-test
      `github_cli` behavior already covered in `github_cli_test.py`.
@@ -123,7 +126,8 @@ dispatch correctness in the wiring layer.
   valid and complementary.
 - Do not add exhaustive coverage for every argument; the goal is to close the
   wiring gap, not replace the library tests.
-- Do not address `meta_tests/` — that is `WI-META-TESTS-LAYOUT-AUDIT`.
+- Do not address `meta_tests/` — that was `WI-META-TESTS-LAYOUT-AUDIT`
+  (resolved).
 - Do not move existing test files. The layout moves are done
   (`WI-TEST-LAYOUT-SUBDIRECTORY-CONVENTION` and
   `WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION`, both resolved).
@@ -152,11 +156,22 @@ dispatch correctness in the wiring layer.
 ## Risk Notes
 
 - `lrh validate` tests require a temporary project directory fixture; use
-  `tempfile.TemporaryDirectory` with a minimal `project/` scaffold, similar
-  to the pattern in `tests/cli_tests/main_tests/work_items_test.py`.
+  `tempfile.TemporaryDirectory`, as
+  `tests/cli_tests/main_tests/work_items_test.py` does. An empty directory
+  is not a valid project: full validation exits 1 with `FILE_NOT_FOUND` for
+  `focus/current_focus.md`. The exit-0 test needs at least a valid focus
+  file; `_seed_valid_focus` in `tests/control_tests/validator_test.py` is a
+  model. `--work-items` exits 0 on an empty directory, so it does not prove
+  the full exit-0 path.
+- `main.py` imports `validate_project` by name, so a patch must target
+  `lrh.cli.main.validate_project`.
 - `lrh github` makes network calls; mock `github_cli.run_github_cli` at the
   boundary to keep tests hermetic.
 - `lrh workstreams organize` reads `project/workstreams/` under
   `--project-root`, which defaults to the current directory; use a temp
   directory with a minimal workstream fixture so no test reads or moves the
-  repository's own workstreams.
+  repository's own workstreams. The fixture must be schema-valid (`id`,
+  `kind: planning_node`, `title`, `status`, `stage`) with a `status` that
+  differs from its bucket; a file without `kind` is reported as skipped and
+  `--check` exits 0. `_write_workstream` in
+  `tests/workstreams_tests/organize_test.py` is a model.

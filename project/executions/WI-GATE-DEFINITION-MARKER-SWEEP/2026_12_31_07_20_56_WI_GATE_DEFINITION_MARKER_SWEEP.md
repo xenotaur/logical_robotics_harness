@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_07_20_56_WI_GATE_DEFINITION_MARKER_SWEEP
 prompt_id: PROMPT(WI-GATE-DEFINITION-MARKER-SWEEP:WI_GATE_DEFINITION_MARKER_SWEEP)[2026-12-31T06:58:09+00:00]
 work_item: WI-GATE-DEFINITION-MARKER-SWEEP
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1032
-commit:
+commit: 3d20c5f23cdeeee1abcf082289cf52f524ec41df
 created_at: 2026-12-31T07:20:56+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-GATE-DEFINITION-MARKER-SWEEP.md

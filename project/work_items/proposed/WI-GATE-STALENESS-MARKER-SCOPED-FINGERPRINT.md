@@ -3,8 +3,8 @@ id: WI-GATE-STALENESS-MARKER-SCOPED-FINGERPRINT
 title: "Fingerprint only gate-definition regions for untracked installed skill targets"
 type: deliverable
 status: proposed
-blocked: true
-blocked_reason: "Gate-marker coverage of the watched skill files is not audited: gate text outside the markers (for example lrh-land Step 2) would stop being watched on untracked installs. Clear when an audit has marked or dismissed that text."
+blocked: false
+blocked_reason: null
 resolution: null
 owner: anthony
 contributors:

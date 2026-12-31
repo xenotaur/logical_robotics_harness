@@ -2,14 +2,14 @@
 execution_id: 2026_12_22_22_27_46_WI_SESSION_INDEX_WRITTEN_BRANCHES_HISTORY
 prompt_id: PROMPT(WI-SESSION-INDEX-WRITTEN-BRANCHES-HISTORY:WI_SESSION_INDEX_WRITTEN_BRANCHES_HISTORY)[2026-10-24T21:12:23+00:00]
 work_item: WI-SESSION-INDEX-WRITTEN-BRANCHES-HISTORY
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1017
-commit:
+commit: fd9e923b0af0875d5f7fea11c32e385d2823a1a5
 created_at: 2026-12-22T22:27:46+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-SESSION-INDEX-WRITTEN-BRANCHES-HISTORY.md
-session_transcript: pending
+session_transcript: claude-app:5a942286-523d-4024-a56b-96e1f2a712b6
 ---
 
 # Summary

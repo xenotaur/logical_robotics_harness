@@ -2,10 +2,10 @@
 id: WI-SESSION-INDEX-WRITTEN-BRANCHES-HISTORY
 title: "Retain prior branches in written_branches when a session's branch changes"
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #1017 (commit fd9e923b): earlier branches are kept in written_branches when a session''s branch changes.'
 owner: anthony
 contributors:
   - anthony

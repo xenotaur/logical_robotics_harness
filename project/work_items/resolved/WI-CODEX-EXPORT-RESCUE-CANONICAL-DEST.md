@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: completed
 blocked_reason: null
 blocked: false
 id: WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST
 title: Consolidate stranded rescue exports via the production Codex importer and correct stale docs
 type: operation
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

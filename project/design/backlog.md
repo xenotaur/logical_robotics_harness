@@ -1592,7 +1592,7 @@ import-codex-exports`. The source directories were left in place.
 
 **Related:** `experimental/rescue_codex_exports/README.md`;
 `project/work_items/resolved/WI-CODEX-EXPORT-DURABLE-ARCHIVE-DEFAULT.md`;
-`project/work_items/proposed/WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST.md`.
+`project/work_items/resolved/WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST.md`.
 
 ---
 

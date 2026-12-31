@@ -2,14 +2,14 @@
 execution_id: 2026_12_22_22_18_20_CODEX_EXPORT_RESCUE_CANONICAL_DEST
 prompt_id: PROMPT(WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST:CODEX_EXPORT_RESCUE_CANONICAL_DEST)[2026-12-22T22:16:41+00:00]
 work_item: WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1014
-commit:
+commit: 30415d3d5db348496eba740c9553195128b15c5b
 created_at: 2026-12-22T22:18:20+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CODEX-EXPORT-RESCUE-CANONICAL-DEST.md
-session_transcript: pending
+session_transcript: claude-app:dcf660e9-d89f-41e7-a220-edcede420919
 ---
 
 # Summary

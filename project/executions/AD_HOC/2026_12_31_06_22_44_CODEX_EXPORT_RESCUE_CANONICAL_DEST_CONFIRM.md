@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_06_22_44_CODEX_EXPORT_RESCUE_CANONICAL_DEST_CONFIRM
 prompt_id: PROMPT(AD_HOC:CODEX_EXPORT_RESCUE_CANONICAL_DEST_CONFIRM)[2026-12-31T06:22:37+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_22_18_20_CODEX_EXPORT_RESCUE_CANONICAL_DEST
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1014
-commit:
+commit: 30415d3d5db348496eba740c9553195128b15c5b
 created_at: 2026-12-31T06:22:44+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1014

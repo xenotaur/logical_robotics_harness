@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_07_39_33_WI_STYLE_META_TESTS_GROUPING_NOTE
 prompt_id: PROMPT(WI-STYLE-META-TESTS-GROUPING-NOTE:WI_STYLE_META_TESTS_GROUPING_NOTE)[2026-12-31T06:44:48+00:00]
 work_item: WI-STYLE-META-TESTS-GROUPING-NOTE
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1037
-commit:
+commit: 913d0e15175595fdcbc7a86a37138c7f8c474898
 created_at: 2026-12-31T07:39:33+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-STYLE-META-TESTS-GROUPING-NOTE.md

@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_07_19_22_FOCUS_DESIGN_SESSION_HANDOFF_REVIEW
 prompt_id: PROMPT(AD_HOC:FOCUS_DESIGN_SESSION_HANDOFF_REVIEW)[2026-12-31T07:19:13+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1020
-commit:
+commit: 7604b107e77997d0a5e0018b772f46f8dd33b272
 created_at: 2026-12-31T07:19:22+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1020

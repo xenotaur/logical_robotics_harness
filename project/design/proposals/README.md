@@ -61,6 +61,17 @@ The rejected, superseded, and deferred buckets have no proposal sets yet.
 
 ### Adopted
 
+[`adopted/lrh-execution-sessions/`](adopted/lrh-execution-sessions/)
+— Formalizes the three-phase execution session model (design → instruction → execution) for
+Claude.app and Codex Cloud workflows; proposes optional `agent`, `instruction_source`, and
+`session_transcript` fields for execution records to make Claude.app-driven PRs traceable to their
+source session JSONL; integrates execution sessions into the existing workstream → work-item →
+execution-record hierarchy; and notes where Taurcode meta-prompts belong in LRH's distribution
+model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). Status: `adopted` /
+`implemented` (docs and `lrh validate` changes landed via `WI-EXEC-SESSIONS-DOCS` and
+`WI-EXEC-SESSIONS-SCHEMA`; session discovery via `PROP-LRH-SESSION-ARCHIVE-SYNC`; the skill stage
+via `/lrh-implement`; `lrh snapshot` reporting is deferred).
+
 [`adopted/design-proposal-lifecycle-traceability/`](adopted/design-proposal-lifecycle-traceability/)
 — Proposes first-class design-proposal decision lifecycle metadata,
 separate implementation lifecycle metadata, and traceability to work
@@ -340,17 +351,6 @@ adapter design as an early manual capture path from browser Save as PDF exports
 to private-by-default, non-authoritative Markdown transcripts. Status: `proposed`
 / `not_started` (documentation-only direction; no storage, chat UI, converter,
 scanner, MCP, GitHub, HTTP, model-provider, or run execution implementation).
-
-[`proposed/lrh-execution-sessions/`](proposed/lrh-execution-sessions/)
-— Formalizes the three-phase execution session model (design → instruction → execution) for
-Claude.app and Codex Cloud workflows; proposes optional `agent`, `instruction_source`, and
-`session_transcript` fields for execution records to make Claude.app-driven PRs traceable to their
-source session JSONL; integrates execution sessions into the existing workstream → work-item →
-execution-record hierarchy; and notes where Taurcode meta-prompts belong in LRH's distribution
-model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). Status: `proposed` /
-`partial` (the proposal PR itself was documentation-only; the docs and `lrh validate` schema
-changes it called for have since landed via `WI-EXEC-SESSIONS-DOCS` and `WI-EXEC-SESSIONS-SCHEMA`;
-session-discovery CLI commands remain deferred).
 
 [`proposed/lrh-open-work/`](proposed/lrh-open-work/)
 — Proposes the `/lrh-open-work` skill and companion `lrh request open-work`

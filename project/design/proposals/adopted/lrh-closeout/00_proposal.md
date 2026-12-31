@@ -15,7 +15,7 @@ supersedes: []
 superseded_by: null
 related_design:
   - project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
   - project/workstreams/resolved/WS-SKILLS.md
   - project/workstreams/resolved/WS-SKILLS-DOC.md
   - src/lrh/skills/lrh-implement/references/lrh-implement-workflow.md
@@ -36,7 +36,7 @@ mechanism once the CLI is implemented.
 ## Background / Motivation
 
 The three-phase execution session model (documented in
-`project/design/proposals/proposed/lrh-execution-sessions/`) ends at
+`project/design/proposals/adopted/lrh-execution-sessions/`) ends at
 execution — no closeout phase is defined, and no tooling exists for
 post-execution closeout. In practice, closeout has been performed manually
 in every LRH session:
@@ -62,7 +62,7 @@ Two prior proposals establish the context:
 
 - `PROP-LRH-PROJECT-LOCAL-SKILLS` introduced the skill pattern
   (`src/lrh/skills/<name>/`, `lrh setup`) and the confirm-gate convention.
-- `PROP-LRH-EXECUTION-SESSIONS` (proposed) defines the three-phase model,
+- `PROP-LRH-EXECUTION-SESSIONS` (adopted) defines the three-phase model,
   execution record fields, and the `session_transcript` convention.
 
 `/lrh-closeout` is the missing post-execution complement to `/lrh-implement`
@@ -310,7 +310,7 @@ both phases.
 
 - Three-phase execution session model (design → instruction → execution;
   closeout workflow extends it):
-  `project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md`
+  `project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`
 - Skill distribution pattern:
   `project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md`
 - Execution record fields and session transcript format reference:

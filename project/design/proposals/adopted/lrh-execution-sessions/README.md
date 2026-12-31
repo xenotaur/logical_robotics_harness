@@ -2,9 +2,9 @@
 
 ## Status summary
 
-- `00_proposal.md` — umbrella proposal. Status: `proposed` / `partial`
-  (Stages 1 and 2 done — docs and schema validation; Stage 3, session
-  discovery, remains deferred and unfiled)
+- `00_proposal.md` — umbrella proposal. Status: `adopted` / `implemented`
+  (docs, schema validation, session discovery and the skill stage are
+  delivered; `lrh snapshot` reporting by `agent` is deferred)
 
 ## What this proposal set covers
 

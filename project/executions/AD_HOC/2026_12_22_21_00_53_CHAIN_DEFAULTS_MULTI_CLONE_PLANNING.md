@@ -2,14 +2,14 @@
 execution_id: 2026_12_22_21_00_53_CHAIN_DEFAULTS_MULTI_CLONE_PLANNING
 prompt_id: PROMPT(AD_HOC:CHAIN_DEFAULTS_MULTI_CLONE_PLANNING)[2026-11-14T01:47:36+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1005
-commit:
+commit: 49d92218a3b75bb849e2c4ab4d0d51be4a77263d
 created_at: 2026-12-22T21:00:53+00:00
 agent: claude_app
 instruction_source: project/design/proposals/proposed/chain-defaults-multi-clone/00_proposal.md
-session_transcript: pending
+session_transcript: claude-app:708f8a5c-20da-4910-bafb-fdecde18e51e
 ---
 
 # Summary

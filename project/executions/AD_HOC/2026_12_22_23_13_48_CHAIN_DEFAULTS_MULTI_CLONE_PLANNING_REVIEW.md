@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_23_13_48_CHAIN_DEFAULTS_MULTI_CLONE_PLANNING_REVIEW
 prompt_id: PROMPT(AD_HOC:CHAIN_DEFAULTS_MULTI_CLONE_PLANNING_REVIEW)[2026-12-22T23:13:48+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_00_53_CHAIN_DEFAULTS_MULTI_CLONE_PLANNING
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1005
-commit:
+commit: 49d92218a3b75bb849e2c4ab4d0d51be4a77263d
 created_at: 2026-12-22T23:13:48+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1005

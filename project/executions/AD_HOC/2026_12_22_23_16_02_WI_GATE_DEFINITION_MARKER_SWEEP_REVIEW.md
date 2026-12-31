@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_23_16_02_WI_GATE_DEFINITION_MARKER_SWEEP_REVIEW
 prompt_id: PROMPT(AD_HOC:WI_GATE_DEFINITION_MARKER_SWEEP_REVIEW)[2026-12-22T23:15:55+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_00_06_WI_GATE_DEFINITION_MARKER_SWEEP
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1004
-commit:
+commit: 0259974cea84f9639818f8edd3b3657f90bdd832
 created_at: 2026-12-22T23:16:02+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1004

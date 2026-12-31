@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_21_11_59_WI_LRH_CONSOLE_PROFILES
 prompt_id: PROMPT(AD_HOC:WI_LRH_CONSOLE_PROFILES)[2026-12-22T20:59:16+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1009
-commit:
+commit: 9dd3da3c8cbbfef4fa43bf29333e60e15fc3d070
 created_at: 2026-12-22T21:11:59+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-LRH-CONSOLE-PROFILES.md

@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_23_17_51_WI_LRH_CONSOLE_PROFILES_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:WI_LRH_CONSOLE_PROFILES_SELFREVIEW)[2026-12-22T23:17:48+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_11_59_WI_LRH_CONSOLE_PROFILES
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1009
-commit:
+commit: 9dd3da3c8cbbfef4fa43bf29333e60e15fc3d070
 created_at: 2026-12-22T23:17:51+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1009

@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_06_22_33_GATE_QUESTION_RECORD_REVIEW_FINDINGS_CONFIRM
 prompt_id: PROMPT(AD_HOC:GATE_QUESTION_RECORD_REVIEW_FINDINGS_CONFIRM)[2026-12-31T06:22:33+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_24_21_20_52_GATE_QUESTION_RECORD_REVIEW_FINDINGS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1025
-commit:
+commit: 6454a652711f02a367c743b342626c11b0e90abc
 created_at: 2026-12-31T06:22:33+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1025

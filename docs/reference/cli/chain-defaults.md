@@ -27,6 +27,8 @@ the fingerprint store. It never touches git config.
 
 ```bash
 lrh chain-defaults status [--head HEAD] [--project-root PROJECT_ROOT] [--format {text,json}]
+                          [--invoker {claude,codex,antigravity}]
+                          [--invoker-scope {user,project}] [--invoker-skills-dir DIR]
 ```
 
 | Option | Behavior |
@@ -34,6 +36,9 @@ lrh chain-defaults status [--head HEAD] [--project-root PROJECT_ROOT] [--format 
 | `--head` | Commit-ish to check staleness against (default: `HEAD`). |
 | `--project-root` | Target repository root (default: current directory). |
 | `--format` | `text` (default) or `json`. |
+| `--invoker` | The agent running the chain: `claude`, `codex` or `antigravity`. Adds `invoker_watched` to the output; without it, nothing about the invoker is reported. |
+| `--invoker-scope` | `user` (default) or `project`: which of the agent's installations to look up. Requires `--invoker`. |
+| `--invoker-skills-dir` | The skills directory the agent loaded its skill from, that is, the parent of the skill's own folder. When given, it decides the result and `--invoker-scope` is ignored. Requires `--invoker`. |
 
 Reports:
 
@@ -67,6 +72,18 @@ Reports:
   unless every installation is watched, so a clean result is "configured
   targets verified", not "all installations verified". See
   [Agent Skills Config](../schemas/agent-skills-config.md).
+- **Invoker** (`invoker_watched` and `invoker` in JSON, only with
+  `--invoker`): whether the installation the agent is running skills from is
+  watched. `skip_if_opted_in` does not apply to a chain started from an
+  unwatched one.
+  - `true`: it is watched.
+  - `false`: it is not, or the watched installations could not be resolved.
+    With `--invoker-skills-dir`, a directory that is not a watched installation
+    is `false` even when that agent's standard installation is watched, as with
+    the LRH Claude plugin.
+  - `null`: the LRH harness repository, which watches its own sources.
+
+  `invoker.reason` explains the value.
 - **CLI** (`cli` in JSON) — the running CLI's version, module path, and
   `chain-defaults` subcommands, for diagnosing a CLI older than the
   installed skills.

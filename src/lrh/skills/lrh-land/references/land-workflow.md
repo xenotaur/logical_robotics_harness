@@ -550,10 +550,11 @@ and `stop_work_condition` values rather than re-deriving them. Then branch on
   change from pre-Increment-1 behavior is that the proposed text is now
   pulled from the stored profile instead of freshly invented each time.
 - **`skip_if_opted_in`:** check user-local skip consent (below). If valid
-  (hash matches, no special condition fires), proceed without a live reply
-  for the conditions — but still *display* what's being used, so the run is
-  never silent about what it's operating under. If consent is invalid,
-  missing, or a special condition fires, fall back to the `always_confirm`
+  (hash matches, no special condition fires, and requirement 6's evidence
+  holds), proceed without a live reply for the conditions — but still
+  *display* what's being used, so the run is never silent about what it's
+  operating under. If consent is invalid or missing, a special condition
+  fires, or that evidence is unavailable, fall back to the `always_confirm`
   path for this run only (do not overwrite the stored `chain_init_confirmation`
   value).
 
@@ -631,14 +632,36 @@ profile was not written.
      treated as the human-initiation act for this run;
    - local skip consent exists and is bound to the exact current
      `project/config/chain-defaults.yaml` blob hash (requirement 4 above);
-   - no special condition from requirement 5 above fired.
+   - no special condition from requirement 5 above fired;
+   - the skill installation this run was started from is watched. The
+     staleness check says nothing about gate text in an installation it does
+     not watch, so ask the CLI about the copy you are running:
+     ```bash
+     lrh chain-defaults status --project-root . --invoker <claude|codex|antigravity> \
+       --invoker-skills-dir <dir> --format json
+     ```
+     `--invoker` is the agent you are. `<dir>` is the directory that holds the
+     invoked chain skill's own folder: a skill loaded from
+     `~/.claude/skills/lrh-land` has `<dir>` `~/.claude/skills`. Pass it
+     whenever you can see where the skill was loaded from, because one agent
+     can have several copies (Claude Code can also run the LRH plugin's, which
+     is never watched). If you cannot see it, omit the option and pass
+     `--invoker-scope project` when you know the skill is a project-scope
+     install. The condition is met when `invoker_watched` is `true`, or `null`
+     for the LRH harness repository. On `false`, name the unwatched
+     installation from `invoker.reason` when you present the live gate. The
+     condition also fails for an agent that is none of the three, and when the
+     command gives no `invoker_watched`. If the CLI rejects `--invoker` as an
+     unrecognized argument, or succeeds without printing `invoker_watched`, say
+     that it is older than these skills; if it fails any other way, show its
+     error.
 
    Missing UI transcript access to confirm the live user message, an
    ambiguous target, a model-initiated handoff, a missing or mismatched
-   consent hash, or any special-condition hit means this evidence is
-   unavailable for this run. **This does not block the run — it falls back
-   to the `always_confirm` path for this run only**, exactly as an
-   invalid/missing consent already does under requirement 4. This
+   consent hash, an unwatched invoking installation, or any special-condition
+   hit means this evidence is unavailable for this run. **This does not block
+   the run — it falls back to the `always_confirm` path for this run only**,
+   exactly as an invalid/missing consent already does under requirement 4. This
    requirement activates the mechanism `skip_if_opted_in` describes above;
    before it was wired in here, a user who had validly completed the
    two-step consent (requirements 1–5) would still have had no live check

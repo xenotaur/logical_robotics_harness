@@ -563,6 +563,11 @@ class WatchCoverage:
         return not self.unwatched
 
 
+def _is_harness_repo(project_root: pathlib.Path) -> bool:
+    """True when the watch set is this repo's own `src/lrh/skills/` tree."""
+    return (project_root / "src" / "lrh" / "skills").is_dir()
+
+
 def describe_watch_coverage(project_root: pathlib.Path) -> WatchCoverage | None:
     """Report watched vs. present-but-unwatched LRH skill installations.
 
@@ -572,7 +577,7 @@ def describe_watch_coverage(project_root: pathlib.Path) -> WatchCoverage | None:
     project scope, and lists those where at least one canonical gate-bearing
     skill is present but whose directory is not being watched.
     """
-    if (project_root / "src" / "lrh" / "skills").is_dir():
+    if _is_harness_repo(project_root):
         return None
     try:
         from lrh.skills import installer
@@ -616,6 +621,77 @@ def describe_watch_coverage(project_root: pathlib.Path) -> WatchCoverage | None:
         watched=watched,
         unwatched=tuple(unwatched),
     )
+
+
+@dataclasses.dataclass(frozen=True)
+class InvokerCheck:
+    """Whether the installation an agent is running skills from is watched."""
+
+    #: True: watched. False: not watched, or not provably watched. None: the
+    #: question does not apply (the harness repo watches its own sources).
+    watched: bool | None
+    target: str
+    scope: str
+    #: The directory the caller said its skills were loaded from, if any.
+    skills_dir: pathlib.Path | None
+    reason: str
+
+
+def check_invoker(
+    project_root: pathlib.Path,
+    target: str,
+    scope: str = "user",
+    skills_dir: pathlib.Path | None = None,
+) -> InvokerCheck:
+    """Decide whether the invoking agent's skill installation is watched.
+
+    `skills_dir`, when given, decides the result on its own: one agent can
+    have several copies of the skills (Claude Code can load them from
+    `~/.claude/skills` or from the LRH plugin), so its name does not identify
+    the copy it is running. Without it, `target` and `scope` are matched
+    against the watched installations.
+
+    Fails closed: when the watch set cannot be resolved the result is False,
+    never None, so a caller cannot mistake an error for the harness case.
+    """
+
+    def result(watched: bool | None, reason: str) -> InvokerCheck:
+        return InvokerCheck(watched, target, scope, skills_dir, reason)
+
+    if _is_harness_repo(project_root):
+        return result(
+            None,
+            "this is the LRH harness repository: its watched files are the "
+            "sources under src/lrh/skills, not an installation",
+        )
+    coverage = describe_watch_coverage(project_root)
+    if coverage is None:
+        return result(
+            False,
+            "the watched installations could not be resolved; check "
+            "project/agent_skills.yaml",
+        )
+    if skills_dir is not None:
+        try:
+            loaded_from = skills_dir.expanduser().resolve()
+        except (OSError, RuntimeError) as err:
+            return result(False, f"{skills_dir} could not be resolved: {err}")
+        for ref in coverage.watched:
+            if ref.skills_dir.expanduser().resolve() == loaded_from:
+                return result(
+                    True,
+                    f"{skills_dir} is the watched {ref.target} ({ref.scope}) "
+                    "installation",
+                )
+        return result(False, f"{skills_dir} is not a watched installation")
+    for ref in coverage.watched:
+        if (ref.target, ref.scope) == (target, scope):
+            return result(
+                True,
+                f"the {target} ({scope}) installation is watched; the directory "
+                "the skill was loaded from was not given, so it was not checked",
+            )
+    return result(False, f"the {target} ({scope}) installation is not watched")
 
 
 def compute_fingerprint(content: bytes) -> str:

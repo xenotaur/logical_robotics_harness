@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_06_16_08_WI_SKILLS_CHATGPT_RELEASE_BUNDLES_REVIEW
 prompt_id: PROMPT(AD_HOC:WI_SKILLS_CHATGPT_RELEASE_BUNDLES_REVIEW)[2026-12-31T06:15:55+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_20_57_33_WI_SKILLS_CHATGPT_RELEASE_BUNDLES
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1003
-commit:
+commit: 9ccf4681538113e0906bf1e1c4733e62d307e170
 created_at: 2026-12-31T06:16:08+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1003

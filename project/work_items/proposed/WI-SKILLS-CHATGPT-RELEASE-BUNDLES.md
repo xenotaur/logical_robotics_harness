@@ -1,7 +1,7 @@
 ---
 resolution: null
-blocked_reason: null
-blocked: false
+blocked_reason: "Open decision: whether the GitHub Release carries release notes (generated or hand-written) or only the assets"
+blocked: true
 id: WI-SKILLS-CHATGPT-RELEASE-BUNDLES
 title: 'Publish ChatGPT skill bundles as GitHub Release assets on each LRH release'
 type: deliverable

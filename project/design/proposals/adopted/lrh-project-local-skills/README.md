@@ -19,7 +19,8 @@ Deferred, with no work items filed:
 - Stage 3: installed-version tracking, and asking about each conflict on
   upgrade. Today modified skills are skipped with a warning, `--diff`
   previews the differences, and `--force` overwrites.
-- Stage 4: adding an "LRH Skills" section to a project's `CLAUDE.md`.
+- Stage 4: project integration, meaning an "LRH Skills" section in a
+  project's `CLAUDE.md`, plus work item and skill index integration.
 
 ## Documents
 

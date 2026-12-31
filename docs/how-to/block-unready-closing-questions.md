@@ -20,9 +20,15 @@ every contributor. Design: D5 in
 
 The hook acts only on `mcp__ccd_turn__wrap_up`. It looks in the question
 (`ask`) and each button label for `/lrh-execute`, `/lrh-implement`,
-`/lrh:lrh-execute` or `/lrh:lrh-implement` followed directly by a `WI-*` ID.
-Only those IDs are offers. In "Run /lrh-execute WI-A instead of WI-B?" only
-`WI-A` is checked, and a bare `Run /lrh-execute` button adds no ID.
+`/lrh:lrh-execute` or `/lrh:lrh-implement`. A `WI-*` ID directly after a
+command is an offer. In "Run /lrh-execute WI-A instead of WI-B?" only `WI-A`
+is checked.
+
+If there is a command but no `WI-*` or `WS-*` ID directly follows any command,
+as in "Implement WI-A now with /lrh-execute?" or with a bare `/lrh-execute`
+button, every `WI-*` ID in the box is checked, except items already `resolved`
+on `origin/main`. The deny reason then asks Claude to remove the command or the
+ID from the box.
 
 If at least one ID is offered, it runs `git fetch origin main` once and checks
 each ID against that `origin/main` commit with `/lrh-execute` Step 1's rules.
@@ -121,9 +127,11 @@ actionable yet)".
 
 - Claude only, and only the desktop app's closing box. `AskUserQuestion` cards
   and questions in plain message text are not checked.
-- It catches only an ID written directly after the command. "Implement
-  WI-X now?" with a bare `/lrh-execute` button is not caught, and neither are
-  workstream targets (`/lrh-execute WS-X`).
+- When one ID directly follows a command, other IDs in the box are not
+  checked. A box with no command ("Implement WI-X now?") is not checked, and
+  neither are workstream targets (`/lrh-execute WS-X`).
+- An item that is only mentioned, in a box with a bare command, is checked and
+  can be denied although it was not being offered. Claude then rewords.
 - It sees only what is recorded on `origin/main`. A decision that lives only in
   chat, or a blocker cleared on a branch that has not merged, is invisible to it.
 - Each `wrap_up` that offers a work item fetches `origin/main`, which usually

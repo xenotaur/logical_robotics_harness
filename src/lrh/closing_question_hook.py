@@ -6,9 +6,13 @@ question that offers ``/lrh-execute`` or ``/lrh-implement`` (or the plugin
 forms ``/lrh:lrh-execute`` and ``/lrh:lrh-implement``) for a work item that
 ``/lrh-execute`` Step 1 would stop on. Every other call gets no decision.
 
-Only an *offered* ID counts: a ``WI-*`` ID directly after the command, in
-``tool_input.ask`` or a ``tool_input.actions[].label``. An ID elsewhere in the
-text ("instead of WI-Y") is ignored, and a bare command adds no ID.
+Offers come from ``tool_input.ask`` and ``tool_input.actions[].label``. A
+``WI-*`` ID directly after a command is an offer, and then an ID elsewhere in
+the text ("instead of WI-Y") is ignored. If a command is present but no
+``WI-*`` or ``WS-*`` ID directly follows any command ("Implement WI-X now with
+/lrh-execute?"), every ``WI-*`` ID in the box is a fallback offer, except that
+one which is ``resolved`` on ``origin/main`` is skipped. A workstream offer
+(``/lrh-execute WS-X``) turns the fallback off and is not itself checked.
 
 The check applies ``/lrh-execute`` Step 1's rules
 (``lrh-execute/SKILL.md`` and ``references/creation-pr-check.md``) to a single
@@ -44,11 +48,21 @@ WORK_ITEMS_DIR = "project/work_items"
 FETCH_TIMEOUT_SECONDS = 20
 GIT_TIMEOUT_SECONDS = 10
 
-# A command, then whitespace or backticks, then the WI-* ID. The lookbehind
-# keeps a path such as ``docs/lrh-execute`` from counting as the command.
-_OFFER_RE = re.compile(
+# The lookbehind keeps a path such as ``docs/lrh-execute`` from counting as
+# the command; the lookaheads do the same for ``/lrh-implementation`` and
+# ``/lrh-execute/SKILL.md``, while allowing a sentence-ending period.
+_COMMAND = (
     r"(?<![\w/:.-])(?P<command>/(?:lrh:)?lrh-(?:execute|implement))"
-    r"[\s`]+(?P<id>WI-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)(?![A-Za-z0-9_-])"
+    r"(?![A-Za-z0-9_/-])(?!\.[A-Za-z])"
+)
+_WORK_ITEM_ID = r"WI-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*"
+_COMMAND_RE = re.compile(_COMMAND)
+# A command, then whitespace or backticks, then the WI-* or WS-* ID.
+_OFFER_RE = re.compile(_COMMAND + rf"[\s`]+(?P<id>{_WORK_ITEM_ID})(?![A-Za-z0-9_-])")
+_WORKSTREAM_OFFER_RE = re.compile(_COMMAND + r"[\s`]+WS-[A-Za-z0-9_]")
+# A WI-* ID anywhere; ``<WI-ID>`` is a placeholder, not an ID.
+_MENTION_RE = re.compile(
+    rf"(?<![A-Za-z0-9_<-])(?P<id>{_WORK_ITEM_ID})(?![A-Za-z0-9_-])"
 )
 # The ID grammar is the one `lrh work-items validate` uses.
 _WORK_ITEM_PATH_RE = re.compile(
@@ -62,6 +76,9 @@ class Offer:
 
     work_item_id: str
     command: str
+    # True when the ID was only mentioned next to no command, so the box as a
+    # whole is read as offering it.
+    fallback: bool = False
 
     @property
     def text(self) -> str:
@@ -79,7 +96,9 @@ Fetcher = typing.Callable[[Path], None]
 def find_offers(tool_input: object) -> list[Offer]:
     """Return the work items offered in ``ask`` and the action labels, in order.
 
-    The first offer of each ID wins; later repeats are dropped.
+    The first offer of each ID wins; later repeats are dropped. With no ID
+    directly after any command, a bare command makes every mentioned ID a
+    fallback offer, named with the first command found.
     """
 
     if not isinstance(tool_input, dict):
@@ -101,7 +120,16 @@ def find_offers(tool_input: object) -> list[Offer]:
             if work_item_id not in seen:
                 seen.add(work_item_id)
                 offers.append(Offer(work_item_id, match.group("command")))
-    return offers
+    if offers or any(_WORKSTREAM_OFFER_RE.search(text) for text in texts):
+        return offers
+    commands = (_COMMAND_RE.search(text) for text in texts)
+    command = next((match.group("command") for match in commands if match), None)
+    if command is None:
+        return []
+    mentioned = dict.fromkeys(
+        match.group("id") for text in texts for match in _MENTION_RE.finditer(text)
+    )
+    return [Offer(work_item_id, command, fallback=True) for work_item_id in mentioned]
 
 
 def find_project_root(cwd: Path) -> Path | None:
@@ -330,7 +358,35 @@ def check_work_item(work_item_id: str, snapshot: _Snapshot) -> str | None:
     )
 
 
+def _is_resolved(work_item_id: str, snapshot: _Snapshot) -> bool:
+    """Whether the item is plainly ``status: resolved`` on the snapshot."""
+
+    paths = snapshot.paths(work_item_id)
+    if len(paths) != 1:
+        return False
+    try:
+        return snapshot.frontmatter(paths[0]).get("status") == "resolved"
+    except ValueError:
+        return False
+
+
+_FALLBACK_RETRY = (
+    "Before retrying, remove the bare command from `ask` and every button label; "
+    "only if the command is meant for something else, remove the work item ID "
+    "instead. Keeping both is denied again."
+)
+
+
 def _deny_reason(offer: Offer, finding: str) -> str:
+    if offer.fallback:
+        return (
+            f"lrh closing-question hook: this closing question names "
+            f"{offer.work_item_id} and has a bare `{offer.command}`, but "
+            f"/lrh-execute would stop on that item: {finding}. Do not offer to run "
+            f"it; ask the user about what it is waiting on. {_FALLBACK_RETRY} "
+            f"If you mention `{offer.text}`, put it only in your closing message "
+            f'text as "After that (not actionable yet): {offer.text}".'
+        )
     return (
         f"lrh closing-question hook: this closing question offers `{offer.text}`, "
         f"but /lrh-execute would stop on it: {finding}. Ask the user about what "
@@ -342,6 +398,14 @@ def _deny_reason(offer: Offer, finding: str) -> str:
 
 
 def _fetch_failed_reason(offers: list[Offer], detail: str) -> str:
+    if offers[0].fallback:
+        named = ", ".join(offer.work_item_id for offer in offers)
+        return (
+            f"lrh closing-question hook: this closing question names {named} and "
+            f"has a bare `{offers[0].command}`, but origin/main could not be "
+            f"checked ({detail}), so whether it is ready is unknown. Tell the user "
+            f"the check failed. {_FALLBACK_RETRY}"
+        )
     offered = ", ".join(f"`{offer.text}`" for offer in offers)
     return (
         f"lrh closing-question hook: this closing question offers {offered}, but "
@@ -382,6 +446,8 @@ def evaluate(
         return _fetch_failed_reason(offers, str(err))
     for offer in offers:
         try:
+            if offer.fallback and _is_resolved(offer.work_item_id, snapshot):
+                continue
             finding = check_work_item(offer.work_item_id, snapshot)
         except CheckError as err:
             finding = f"{offer.work_item_id} could not be checked ({err})"

@@ -102,15 +102,17 @@ _BLANK_RE = re.compile(
     "\ufe00-\ufe0f\uffa0\ufffc\U00013441\U00013442\U00016fe4\U0001d159\U000e0100-\U000e01ef]"
 )
 _EMOJI_SELECTOR = "\ufe0f"
-_EMOJI_BASE_CATEGORIES = ("So", "Sm")
-_EMOJI_BASES = "#*0123456789\u203c\u2049\u2139\u3030"  # emoji bases in others
-# What may not follow a shown value: more of a name, a path or a version. A
-# record or work item named by its Markdown file still counts.
-_NAME_END = r"(?![\w-]|[./](?!md\b)\w)"
-_EMPHASIS_RE = re.compile(
-    r"(?<![\w-])(__?)(?=[^\s_])((?:(?!\n[ \t>]*\n)[^`]){1,500}?)(?<=[^\s_])\1"
-    + _NAME_END
+# Emoji bases outside category So, which U+FE0F may also follow.
+_EMOJI_BASES = (
+    "#*0123456789\u203c\u2049\u2139\u2194\u25fb\u25fc\u25fd\u25fe\u2934\u2935"
+    "\u3030\u303d"
 )
+# What stands around a value that the text shows: a space, table bar or line end,
+# with only quotes, brackets, emphasis or closing punctuation in between. A value
+# may also end a path or be the text of a Markdown link.
+_BEFORE = r"""(?:^|[\s|/])["'“‘(\[<*]{0,8}"""
+_AFTER = r"""[)"'”’\],;:.!?*>`]{0,8}(?:[\s|]|$|(?<=\])\()"""
+_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 _QUOTE_LIMIT = 100
 
 
@@ -240,8 +242,8 @@ def _is_hidden(char: str, previous: str) -> bool:
     if char in "\n\t":
         return False
     if char == _EMOJI_SELECTOR and previous:  # as in a warning sign emoji
-        base = unicodedata.category(previous) in _EMOJI_BASE_CATEGORIES
-        return not (base or previous in _EMOJI_BASES)
+        is_symbol = unicodedata.category(previous) == "So"
+        return not (is_symbol or previous in _EMOJI_BASES)
     if unicodedata.category(char) in _HIDDEN_CATEGORIES:
         return True
     return bool(_BLANK_RE.match(char))
@@ -267,34 +269,57 @@ def _check_match(value: object, pattern: re.Pattern[str], where: str) -> str:
 
 
 def _plain(text: str) -> str:
-    """Undo line wrapping and table escaping, for comparison only."""
-    return re.sub(r"\s+", " ", text.replace("\\|", "|")).strip()
+    """Undo line wrapping and table escaping, keeping paragraphs apart."""
+    paragraphs = re.split(r"\n[ \t]*\n", text.replace("\\|", "|"))
+    return "\n".join(" ".join(part.split()) for part in paragraphs).strip()
+
+
+def _split_quote(line: str) -> tuple[str, str]:
+    """Split a line into its leading blockquote markers and the rest."""
+    match = re.match(r"[ \t]*(?:>(?!=)[ \t]?)*", line)
+    end = match.end() if match and ">" in match[0] else 0
+    return line[:end], line[end:]
 
 
 def _unquote(text: str) -> str:
-    """Drop the ``>`` markers that open wrapped blockquote lines."""
-    return re.sub(r"\n[ \t]*(?:>(?!=)[ \t]?)+", "\n", text)
-
-
-def _unemphasize(text: str) -> str:
-    """Drop ``_`` and ``__`` pairs that emphasize text within one paragraph."""
-    return _EMPHASIS_RE.sub(r"\2", text)
+    """Drop blockquote markers; a quote starts a new paragraph."""
+    lines: list[str] = []
+    was_quoted = False
+    for line in text.split("\n"):
+        markers, rest = _split_quote(line)
+        if markers and not was_quoted:
+            lines.append("")
+        was_quoted = bool(markers)
+        lines.append(rest)
+    return "\n".join(lines)
 
 
 def _shows(text: str, value: str) -> bool:
     """True if ``text`` contains ``value`` whole, not as part of a longer name.
 
-    A line that starts with ``>`` is read both as a quote and as written, and
-    paired underscores both as emphasis and as written.
+    ``_value_`` and ``__value__`` count, and so does a value that names a
+    Markdown file. A line that starts with ``>`` is read both as a quote and as
+    written.
     """
-    pattern = re.compile(r"(?<![\w-])" + re.escape(_plain(value)) + _NAME_END)
-    for form in (text, _unquote(text)):
-        for reading in (form, _unemphasize(form)):
-            plain = _plain(reading)
-            for match in pattern.finditer(plain):
-                # A combining mark would change the value's last letter.
-                if not unicodedata.category(plain[match.end() :][:1] or " ")[0] == "M":
-                    return True
+    name = re.escape(_plain(value))
+    pattern = re.compile(rf"{_BEFORE}(?:`{{0,2}}{name}(?:\.md)?|(__?){name}\1){_AFTER}")
+    return any(pattern.search(_plain(form)) for form in (text, _unquote(text)))
+
+
+def _shows_command(text: str, command: str) -> bool:
+    """True if ``text`` has ``command`` exactly, as a whole line or code span."""
+    continued = False
+    for line in text.split("\n"):
+        _, rest = _split_quote(line)
+        rest = rest.strip()
+        candidates = [match[2].strip() for match in _CODE_SPAN_RE.finditer(rest)]
+        if rest.startswith("|"):  # a table row, where \| stands for |
+            candidates = [item.replace("\\|", "|") for item in candidates]
+        else:
+            candidates.append(rest)
+        if command in candidates and not continued:
+            return True
+        continued = rest.endswith("\\")
     return False
 
 
@@ -304,6 +329,7 @@ def _check_plan(plan: object, *, repository: str, pr: int, head_sha: str) -> Non
 
     # (where, value) for everything the presented text has to contain.
     shown: list[tuple[str, str]] = []
+    shown_commands: list[tuple[str, str]] = []
 
     command = _check_text(plan["merge_command"], "plan.merge_command")
     url = f"https://github.com/{repository}/pull/{pr}"
@@ -317,11 +343,15 @@ def _check_plan(plan: object, *, repository: str, pr: int, head_sha: str) -> Non
             "--merge|--squash|--rebase --match-head-commit <head_sha>` for this "
             "record's pull request and head"
         )
-    shown.append(("plan.merge_command", command))
+    shown_commands.append(("plan.merge_command", command))
 
-    for field in ("deferred_threads", "proposals", "commands"):
+    for field, target in (
+        ("deferred_threads", shown),
+        ("proposals", shown),
+        ("commands", shown_commands),
+    ):
         for index, item in enumerate(_check_text_list(plan[field], f"plan.{field}")):
-            shown.append((f"plan.{field}[{index}]", item))
+            target.append((f"plan.{field}[{index}]", item))
 
     records = _check_list(plan["execution_records"], "plan.execution_records")
     for index, record in enumerate(records):
@@ -378,6 +408,12 @@ def _check_plan(plan: object, *, repository: str, pr: int, head_sha: str) -> Non
     for where, value in shown:
         if not _shows(text, value):
             raise RecordError(f"{where}: plan.text does not show {_quote(value)}")
+    for where, value in shown_commands:
+        if not _shows_command(text, value):
+            raise RecordError(
+                f"{where}: plan.text does not show {_quote(value)} as a whole line "
+                "or code span"
+            )
 
 
 def _check_common(data: dict[str, typing.Any]) -> None:

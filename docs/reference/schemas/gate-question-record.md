@@ -53,8 +53,8 @@ Text fields may contain newlines and tabs, but no character a reader could miss:
   not assign, which can include very new emoji;
 - blank and placeholder characters, such as Hangul fillers, the blank braille
   pattern and U+FFFC;
-- variation selectors, except U+FE0F directly after a character that has an
-  emoji form, as in "⚠️" and "1️⃣".
+- variation selectors, except U+FE0F directly after a symbol (category So) or
+  another character that has an emoji form, as in "⚠️" and "1️⃣".
 
 Letters that merely look alike are not detected.
 
@@ -78,12 +78,21 @@ refused.
 
 Every value in the other fields must appear in `text`, or the record is
 refused. Two are not checked and must be described there: `action`, and a
-`blocked_reason` of `null`. The comparison ignores line wrapping, `>` quote
-markers, `\|` table escapes, and paired `_` or `__` emphasis. A value does not count
-as shown inside a longer name, path or version: `WI-A` is not shown by `WI-A.2`,
-though it is by `WI-A.md`. Other Markdown escapes, underscore emphasis around
-text with backticks, `<br>`, or a command split with a trailing `\` make it
-fail, and the gate is then asked live.
+`blocked_reason` of `null`. If a value is refused although a reader can see it,
+the gate is asked live.
+
+- **Commands** (`merge_command` and `commands`) must appear exactly, as a whole
+  line or as a whole code span. Only indentation, `>` quote markers and, in a
+  table row, `\|` escapes are ignored. A line that continues one ending in `\`
+  does not count. Shell syntax is not read otherwise, so a line that follows one
+  ending in `&&` does.
+- **Other values** must have a space, table bar or line end on both sides, with
+  only quotes, brackets, `*`, backticks or closing punctuation in between. So
+  `WI-A` is not shown by `WI-A.2`, `2:WI-A` or `WI-A,WI-B`. Line wrapping within
+  a paragraph, `>` quote markers and `\|` escapes are ignored. A value may be
+  wrapped as a whole in `_` or `__`, end a path, be the text of a link, or name a
+  Markdown file (`work_items/WI-A.md`). Other Markdown escapes and `<br>` inside
+  or next to a value make it fail.
 
 This is a consistency check, not proof that a reader noticed the value: a value
 inside an HTML comment passes. The reverse is not checked either: a closeout

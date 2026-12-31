@@ -154,7 +154,7 @@ branch split):
 path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
   | grep -x "project/work_items/[a-z]*/<WI-ID>.md" || true)
 status=$([ -n "$path" ] && git show "origin/main:./$path" \
-  | awk 'NR>1 && /^---$/ {exit} /^status:/ {print $2; exit}' | tr -d "'\"")
+  | awk 'NR>1 && /^---$/ {exit} /^status:/ {print $(2); exit}' | tr -d "'\"")
 ```
 
 If `$path` is empty (absent) or `$status` is anything other than
@@ -181,9 +181,9 @@ shell state may not survive between commands) and fails safe:
 path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
   | grep -x "project/work_items/[a-z]*/<WI-ID>.md" || true)
 fm=$([ -n "$path" ] && git show "origin/main:./$path" \
-  | awk 'NR==1 {if ($0 != "---") exit; next}
+  | awk 'NR==1 {if ($(0) != "---") exit; next}
          /^---$/ {printf "%s", buf; exit}
-         {buf = buf $0 "\n"}')
+         {buf = buf $(0) "\n"}')
 blocked=$(printf '%s\n' "$fm" | awk '/^blocked:/ {
   sub(/^blocked:[ \t]*/, ""); sub(/[ \t]+#.*$/, ""); sub(/[ \t]+$/, "");
   print; exit}')
@@ -263,7 +263,7 @@ state on `origin/main` exactly as in the `WI-ID` case:
 path=$(git ls-tree -r --name-only origin/main -- project/work_items/ \
   | grep -x "project/work_items/[a-z]*/<candidate-WI-ID>.md" || true)
 status=$([ -n "$path" ] && git show "origin/main:./$path" \
-  | awk 'NR>1 && /^---$/ {exit} /^status:/ {print $2; exit}' | tr -d "'\"")
+  | awk 'NR>1 && /^---$/ {exit} /^status:/ {print $(2); exit}' | tr -d "'\"")
 ```
 
 If `$path` is empty or `$status` is not `proposed`, this candidate is

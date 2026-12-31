@@ -1526,12 +1526,10 @@ class TestLrhServeRoutes(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(json.loads(body)["error"], "no_project_directory")
 
-    def test_explicit_project_dir_loop_is_reported_when_resolve_does_not_raise(
-        self,
-    ) -> None:
+    def _make_resolve_lenient(self) -> None:
         # From Python 3.13, non-strict Path.resolve() returns a looping path
         # instead of raising RuntimeError. Simulate that on older Pythons so
-        # the stat-based ELOOP check is exercised in CI.
+        # the stat-based ELOOP checks are exercised there too.
         original_resolve = pathlib.Path.resolve
 
         def lenient_resolve(path: pathlib.Path, strict: bool = False):
@@ -1543,6 +1541,15 @@ class TestLrhServeRoutes(unittest.TestCase):
         patcher = unittest.mock.patch.object(pathlib.Path, "resolve", lenient_resolve)
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    def test_project_file_fixes_when_resolve_does_not_raise(self) -> None:
+        self._make_resolve_lenient()
+        self.test_project_routes_offer_only_fixes_that_work_around_a_project_file()
+
+    def test_explicit_project_dir_loop_is_reported_when_resolve_does_not_raise(
+        self,
+    ) -> None:
+        self._make_resolve_lenient()
         root, _base_url = self._registered_selector_server()
         repo = root / "repos" / "loopnew"
         repo.mkdir(parents=True)
@@ -1580,9 +1587,9 @@ class TestLrhServeRoutes(unittest.TestCase):
         "permission bits are not enforced for root or on Windows",
     )
     def test_unreadable_project_path_when_path_checks_swallow_errors(self) -> None:
-        # From Python 3.13, Path.is_dir() and Path.exists() return False on
+        # On Python 3.14, Path.is_dir() and Path.exists() return False on
         # any OSError, EACCES included, instead of raising. Simulate that on
-        # older Pythons so the stat-based fallback is exercised in CI.
+        # older Pythons so the stat-based fallback is exercised there too.
         original_is_dir = pathlib.Path.is_dir
         original_exists = pathlib.Path.exists
 

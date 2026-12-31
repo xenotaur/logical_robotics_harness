@@ -68,8 +68,8 @@ changes).
 
 ## Work Items
 
-Items 1 to 4 below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD` and
-`WI-LRH-PROFILES-RESOLVER` are resolved. Item 5 is still planned (see
+Items 1 to 4 below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD`,
+`WI-LRH-PROFILES-RESOLVER` and `WI-LRH-PROFILES-WIRING` are resolved. Item 5 is still planned (see
 PROP-LRH-PROFILES, "Decisions Recorded"). The stage moves from `designed` to `planned` once they all exist.
 In proposed order:
 

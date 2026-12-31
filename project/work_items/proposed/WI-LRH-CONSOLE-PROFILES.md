@@ -32,9 +32,9 @@ forbidden_actions:
 - "publish_package"
 - "deploy_remote_service"
 acceptance:
-- "With no profile selected, LRH Console behaves as it does today."
+- "With no profile selected, LRH Console behaves as it does today, except that it removes an inherited LRH_PROFILE from the backend."
 - "Two profiles run side by side with separate app settings and Meta data."
-- "A named profile never reads or writes the default profile's files."
+- "A named profile never reads or writes the default profile's settings or Meta data, nor its web data where macOS can separate it (14 and later)."
 - "A bad or missing profile gives a clear message."
 - "The macOS spike results are recorded, including any isolation limit."
 - "Tests, desktop tests, format, lint and lrh validate pass."
@@ -47,6 +47,7 @@ artifacts_expected:
 - "apps/desktop/src-tauri/src/settings.rs"
 - "apps/desktop/src-tauri/src/supervisor.rs"
 - "apps/desktop/src-tauri/src/lib.rs"
+- "apps/desktop/ui/status.js"
 - "src/lrh/serve.py"
 - "src/lrh/desktop_protocol.py"
 - "docs/reference/desktop-server-protocol.md"
@@ -107,22 +108,29 @@ Decided by the owner when this item was written (2026-12-22):
    separate `data_store_identifier` isolates web data, and what happens before
    macOS 14 (the app supports 11).
 2. Select the profile from `--profile` or `LRH_CONSOLE_PROFILE`; the flag wins.
-   Empty or `default` means no profile. A bad name stops with a message and
-   never falls back to the default.
+   Empty or `default` means no profile. A bad name shows a message on the
+   status page, starts no backend and reads or writes no settings files; it
+   never falls back to the default. A message only on stderr is not enough,
+   since an app started with `open` shows none.
 3. Add a Rust path function for name validation, the app config path and the
-   profile's `LRH_CONFIG` path, tested against
-   `tests/fixtures/meta/profile_layout.json`.
+   profile's `LRH_CONFIG` path. Test names and `LRH_CONFIG` against
+   `tests/fixtures/meta/profile_layout.json`, and the app config path, which
+   the fixture does not have, with a Rust unit test.
 4. Keep a named profile's settings, window position and zoom under
    `app_config_dir()/profiles/<name>/`. The default keeps today's locations.
 5. Start a named profile's backend with `LRH_PROFILE` and `LRH_CONFIG`. For the
    default profile, remove an inherited `LRH_PROFILE`, which needs a way for the
-   supervisor to remove a variable.
+   supervisor to remove a variable. Apply this to every place that builds a
+   launch: startup, the developer override and Save.
 6. Show the profile name in the window and Settings titles.
 7. Give each named profile a `data_store_identifier` derived from its name,
    where the spike shows it works.
 8. Report a bad or missing Meta profile from the desktop protocol as
    `profile_unavailable` rather than `bind_failed`, and update the protocol
-   reference.
+   reference. Explain the code in `apps/desktop/ui/status.js`: show
+   `lrh meta init --profile <name>` with that literal placeholder, say the
+   profile name is in the window title, and point to Server Details. The
+   status page receives only a code, so it cannot show the name itself.
 
 ## Non-Goals
 
@@ -132,9 +140,11 @@ Decided by the owner when this item was written (2026-12-22):
 
 ## Acceptance Criteria
 
-- With no profile, the app behaves as it does today.
+- With no profile, the app behaves as it does today, except that it removes an
+  inherited `LRH_PROFILE` from the backend.
 - Two profiles run side by side with separate settings and Meta data.
-- A named profile never reads or writes the default profile's files.
+- A named profile never reads or writes the default profile's settings or
+  Meta data, nor its web data where macOS can separate it (14 and later).
 - A bad or missing profile gives a clear message.
 - The spike results are recorded, including any isolation limit.
 - All checks pass.

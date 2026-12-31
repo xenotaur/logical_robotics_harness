@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_22_20_28_SKILLS_TUTORIAL_CATALOG_LINK
 prompt_id: PROMPT(AD_HOC:SKILLS_TUTORIAL_CATALOG_LINK)[2026-12-22T22:20:10+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1015
-commit: 7edd86f761e9d4c96aee14c47453fcd7d44c2eed
+commit: 3f9e5987b3ec913ed4f59607ded2301e9151fb1f
 created_at: 2026-12-22T22:20:28+00:00
 agent: claude-code
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1015

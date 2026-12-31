@@ -15,7 +15,7 @@ related_design:
   - project/design/proposals/proposed/lrh-serve-operational-triage-mvp/00_proposal.md
   - project/design/proposals/proposed/meta-operational-triage-semantics/00_proposal.md
   - project/design/proposals/proposed/workstream-execution-framework/00_proposal.md
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
   - project/design/execution_framework_mvp.md
   - project/design/proposals/adopted/workstreams-and-recursive-planning-tree/00_proposal.md
   - project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md
@@ -313,7 +313,7 @@ independent-lifecycle delegation; both source forms compile to the same
   triage semantics the assistant's communication model renders into.
 - **Run-tree integration (cross-links):**
   `project/design/proposals/proposed/workstream-execution-framework/00_proposal.md`,
-  `.../lrh-execution-sessions/00_proposal.md`, and
+  `project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`, and
   `project/design/execution_framework_mvp.md`.
 - **Substrate:**
   `project/design/proposals/adopted/workstreams-and-recursive-planning-tree/00_proposal.md`

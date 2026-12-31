@@ -18,7 +18,7 @@ related_workstreams:
   - WS-SESSION-ARCHIVE-SYNC
 related_design:
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
   - docs/reference/cli/sessions.md
   - src/lrh/skills/lrh-closeout/SKILL.md
 depends_on:

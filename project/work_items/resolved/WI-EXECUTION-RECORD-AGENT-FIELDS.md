@@ -14,7 +14,7 @@ related_focus: []
 related_roadmap: []
 related_workstreams: []
 related_design:
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -87,7 +87,7 @@ which suggests the manual-edit design may be deliberate. `lrh-self-review`
 and never populates `agent`, `instruction_source`, or `session_transcript`, so
 it has no manual fallback at all. That is the likely cause of the three
 self-review records in the LCATS report. The governing design is
-`project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md`, which
+`project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`, which
 defines these three fields, the `pending` creation semantics for
 `session_transcript`, and the initial allowance for manual population; the
 investigation must read it before reaching a verdict. This investigation must
@@ -96,7 +96,7 @@ non-LRH-skill callers (such as downstream repos) have no such instruction to
 follow.
 
 ### Duplication search
-- In-repo: Related, not a duplicate: `project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md` defines the three fields and their semantics but does not address CLI-side population (grep over `src/`, `project/design/proposals/`, `project/workstreams/`, `project/work_items/`, `.claude/skills/` surfaces no work item covering this gap)
+- In-repo: Related, not a duplicate: `project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md` defines the three fields and their semantics but does not address CLI-side population (grep over `src/`, `project/design/proposals/`, `project/workstreams/`, `project/work_items/`, `.claude/skills/` surfaces no work item covering this gap)
 - Sibling repos: LCATS (reporting repo) has the downstream convention doc but no code fix
 - External libraries: None identified; this is LRH-specific CLI/schema behavior
 - Recommendation: Proceed, using the proposal as the governing design
@@ -117,7 +117,7 @@ follow.
 
 ## Required Changes
 
-1. Read `project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md`, `src/lrh/prompt_workflow.py`, `src/lrh/prompt_workflow_records.py`, and each skill reference that touches these three fields. `lrh-implement`, `lrh-work-item`, `lrh-review-response`, and `lrh-confirm-fixes` instruct a manual edit; `lrh-self-review` provides no fallback at all and must be assessed separately.
+1. Read `project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`, `src/lrh/prompt_workflow.py`, `src/lrh/prompt_workflow_records.py`, and each skill reference that touches these three fields. `lrh-implement`, `lrh-work-item`, `lrh-review-response`, and `lrh-confirm-fixes` instruct a manual edit; `lrh-self-review` provides no fallback at all and must be assessed separately.
 2. Determine design intent: deliberate (e.g. a correct `agent`/`instruction_source` cannot be known CLI-side, or the proposal's manual-population allowance) or an oversight from when the schema grew after the CLI shipped.
 3. Record the verdict and rationale in this work item or its execution record.
 4. If a fix is warranted, add flags or defaults to `record-execution` (covering `session_transcript` as well) and/or extend `update-execution` in `src/lrh/prompt_workflow.py`, and update `render_execution_content`. Migrating the skill references to pass the new flags (and stop instructing manual edits) is deferred to a separate follow-up work item, so that the large mechanical diff across `src/lrh/skills`, `.claude/skills`, and `.agents/skills` can be reviewed on its own; the existing skill instructions keep working because the flags are optional.

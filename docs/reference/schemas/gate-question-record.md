@@ -44,10 +44,19 @@ invalid: a field a reader does not know is one it cannot show.
 | `created_at` | string | UTC time, `YYYY-MM-DDTHH:MM:SSZ`. |
 | `expires_at` | string | Same form. 2 hours after `created_at` by default, at most 24. |
 
-Text fields may contain newlines and tabs, but no other control characters, no
-invisible or direction-changing format characters (zero-width characters
-included, so an emoji joined with U+200D is refused), no Unicode line or
-paragraph separators and no Hangul fillers.
+Text fields may contain newlines and tabs, but no character a reader could miss:
+
+- other control characters, surrogates, and Unicode line or paragraph separators;
+- format characters, such as zero-width and direction-changing ones, so an
+  emoji joined with U+200D is refused;
+- private-use characters, and characters the running Python's Unicode data does
+  not assign, which can include very new emoji;
+- blank and placeholder characters, such as Hangul fillers, the blank braille
+  pattern and U+FFFC;
+- variation selectors, except U+FE0F directly after a character that has an
+  emoji form, as in "⚠️" and "1️⃣".
+
+Letters that merely look alike are not detected.
 
 ## Plan
 
@@ -70,9 +79,11 @@ refused.
 Every value in the other fields must appear in `text`, or the record is
 refused. Two are not checked and must be described there: `action`, and a
 `blocked_reason` of `null`. The comparison ignores line wrapping, `>` quote
-markers, `\|` table escapes and `_emphasis_`; other Markdown escapes, `<br>`,
-or a command split with a trailing `\` make it fail, and the gate is then asked
-live.
+markers, `\|` table escapes, and paired `_` or `__` emphasis. A value does not count
+as shown inside a longer name, path or version: `WI-A` is not shown by `WI-A.2`,
+though it is by `WI-A.md`. Other Markdown escapes, underscore emphasis around
+text with backticks, `<br>`, or a command split with a trailing `\` make it
+fail, and the gate is then asked live.
 
 This is a consistency check, not proof that a reader noticed the value: a value
 inside an HTML comment passes. The reverse is not checked either: a closeout

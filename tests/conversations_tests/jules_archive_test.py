@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import lzma
 import os
 import stat
 import tempfile
@@ -232,6 +233,43 @@ class TestJulesArchive(unittest.TestCase):
 
         self.assertEqual(first.status, "invalid")
         self.assertIn("read failed", first.details[0])
+        self.assertEqual(second.status, "imported")
+
+    def test_undecodable_zip_does_not_stop_a_directory_import(self) -> None:
+        errors = (
+            lzma.LZMAError("bad stream"),
+            UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad name"),
+        )
+        for error in errors:
+            with self.subTest(error=type(error).__name__):
+                source = self.root / type(error).__name__
+                source.mkdir()
+                _write_zip(source / "jules_session_1.zip", {"a.py": b"a\n"})
+                _write_zip(source / "jules_session_2.zip", {"b.py": b"b\n"})
+
+                with patch.object(
+                    zipfile.ZipFile, "testzip", side_effect=[error, None]
+                ):
+                    first, second = self._import(source, dry_run=True)
+
+                self.assertEqual(first.status, "invalid")
+                self.assertEqual(second.status, "imported")
+
+    @unittest.skipIf(os.geteuid() == 0, "root ignores directory permissions")
+    def test_unreadable_symlink_does_not_stop_a_directory_import(self) -> None:
+        source = self.root / "incoming"
+        locked = self.root / "locked"
+        source.mkdir()
+        locked.mkdir()
+        target = _write_zip(locked / "jules_session_1.zip", {"a.py": b"a\n"})
+        (source / target.name).symlink_to(target)
+        _write_zip(source / "jules_session_2.zip", {"b.py": b"b\n"})
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+
+        first, second = self._import(source)
+
+        self.assertEqual(first.status, "invalid")
         self.assertEqual(second.status, "imported")
 
     def test_cli_marks_only_dry_run_results_as_dry_run(self) -> None:

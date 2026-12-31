@@ -43,10 +43,12 @@ import dataclasses
 import datetime
 import hashlib
 import json
+import lzma
 import os
 import pathlib
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import typing
@@ -68,6 +70,8 @@ _ZIP_ERRORS = (
     RuntimeError,
     EOFError,
     zlib.error,
+    lzma.LZMAError,
+    ValueError,  # includes UnicodeDecodeError from a member name
     OSError,
 )
 
@@ -202,9 +206,18 @@ def _candidates(path: pathlib.Path) -> list[pathlib.Path]:
         return sorted(
             child
             for child in path.iterdir()
-            if child.is_file() and ZIP_NAME_RE.match(child.name)
+            if ZIP_NAME_RE.match(child.name) and _may_be_file(child)
         )
     return [path]
+
+
+def _may_be_file(path: pathlib.Path) -> bool:
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except PermissionError:
+        return True  # inspection reports it instead of dropping it silently
+    except OSError:
+        return False
 
 
 def _import_one(
@@ -373,6 +386,8 @@ def _inspect_zip(source: pathlib.Path) -> _ZipInspection:
                         "sha256": digest.hexdigest(),
                     }
                 )
+    except JulesArchiveError:
+        raise  # already a ValueError; keep its own message
     except _ZIP_ERRORS as error:
         raise JulesArchiveError(f"not a readable zip: {error}") from error
     if not members:

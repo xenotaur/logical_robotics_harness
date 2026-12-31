@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_06_26_01_RESOLVE_WI_SKILLS_CREATE_SKILL_SELFREVIEW
 prompt_id: PROMPT(AD_HOC:RESOLVE_WI_SKILLS_CREATE_SKILL_SELFREVIEW)[2026-12-31T06:26:00+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_22_21_12_30_RESOLVE_WI_SKILLS_CREATE_SKILL
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1010
-commit:
+commit: 285eb262fbec13c77e473bb6b500335d970f3ea1
 created_at: 2026-12-31T06:26:01+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1010

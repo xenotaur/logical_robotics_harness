@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_21_12_30_RESOLVE_WI_SKILLS_CREATE_SKILL
 prompt_id: PROMPT(WI-SKILLS-CREATE-SKILL:RESOLVE_WI_SKILLS_CREATE_SKILL)[2026-12-22T21:12:01+00:00]
 work_item: WI-SKILLS-CREATE-SKILL
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1010
-commit: 5ac1edde
+commit: 285eb262fbec13c77e473bb6b500335d970f3ea1
 created_at: 2026-12-22T21:12:30+00:00
 agent: claude_app
 instruction_source: project/work_items/resolved/WI-SKILLS-CREATE-SKILL.md

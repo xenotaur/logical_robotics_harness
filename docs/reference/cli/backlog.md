@@ -81,12 +81,15 @@ lrh backlog search "dense_crowd" --format json
 
 Every entry in `open/` and `closed/` is searched, whatever its status. Each
 frontmatter field is matched as one line (`frontmatter.<field>`), and each
-body line separately (`body:<n>`). Frontmatter is matched as YAML loaded
-it, so text YAML dropped (such as a comment after an unquoted ` #`) is not
-searchable. An entry with unparseable frontmatter is still searched as
-plain lines. A file, entry or legacy, that cannot be read as UTF-8 text is
-not searched; `search` prints a `warning: skipped ...` line for it on
-stderr, and the exit code still reports only whether anything matched.
+body line separately (`body:<n>`). Lists are joined with commas and nested
+mappings are written as `key: value`, so
+`lrh backlog search "2027-01-15: after the release"` finds that item under
+`revisit_when`. Frontmatter is matched as YAML loaded it, so text YAML
+dropped (such as a comment after an unquoted ` #`) is not searchable. An
+entry with unparseable frontmatter is still searched as plain lines. A file,
+entry or legacy, that cannot be read as UTF-8 text is not searched; `search`
+prints a `warning: skipped ...` line for it on stderr, and the exit code
+still reports only whether anything matched.
 
 Legacy backlog files are searched too: the files outside `backlog/` whose
 name matches `*backlog*.md` or that sit under a directory named `backlog`,

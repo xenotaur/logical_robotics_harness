@@ -34,3 +34,27 @@ jobs:
 
       - name: "Validate project metadata"
         run: lrh validate
+
+  # Newer Pythons change behavior the suite depends on (pathlib errors, JSON
+  # recursion), which the 3.11 job cannot see.
+  tests-python-3-14:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" -c constraints-dev.txt
+
+      - name: "Diagnostics: toolchain versions"
+        run: scripts/version tools
+
+      - name: "Tests: unit suite"
+        run: scripts/test

@@ -2,10 +2,10 @@
 id: WI-LRH-BRANCH-HYGIENE-SURVEY
 title: Add a report-only lrh branch-hygiene survey command
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented and merged in PR #700: report-only `lrh branches survey`. Known limitations: mid-rebase branches are not classed in_worktree; `git branch -d` may refuse some generated lines; output-path errors are uncaught and existing files overwritten.'
 owner: anthony
 related_focus: []
 related_roadmap: []

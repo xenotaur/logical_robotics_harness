@@ -293,7 +293,7 @@ def validate_project(
     ).issues:
         issues.append(
             ValidationIssue(
-                file=str(Path(policy_issue.file).resolve().relative_to(project_root)),
+                file=_issue_file(project_root, Path(policy_issue.file)),
                 severity=policy_issue.severity,
                 code=policy_issue.code,
                 message=policy_issue.message,
@@ -472,9 +472,14 @@ def validate_project(
 
     _validate_backlog(project_root, issues)
 
-    _validate_frontmatter_lint(
-        project_root, sorted(project_root.glob("**/*.md")), issues
-    )
+    backlog_root = backlog.backlog_dir(project_root)
+    lint_files = [
+        path
+        for path in sorted(project_root.glob("**/*.md"))
+        # Symlinks under backlog/ are ignored by every backlog check.
+        if not (path.is_symlink() and path.is_relative_to(backlog_root))
+    ]
+    _validate_frontmatter_lint(project_root, lint_files, issues)
 
     return ValidationReport(issues=issues)
 
@@ -1826,11 +1831,26 @@ def _issue(
     message: str,
 ) -> ValidationIssue:
     return ValidationIssue(
-        file=str(path.resolve().relative_to(project_root.resolve())),
+        file=_issue_file(project_root, path),
         severity=severity,
         code=code,
         message=message,
     )
+
+
+def _issue_file(project_root: Path, path: Path) -> str:
+    """``path`` relative to the project. A symlink that leads out of the
+    project, or loops, is named by its own location instead of its target's."""
+
+    root = project_root.resolve()
+    try:
+        return str(path.resolve().relative_to(root))
+    except (OSError, RuntimeError, ValueError):
+        pass
+    try:
+        return str(path.absolute().relative_to(root))
+    except ValueError:
+        return str(path)
 
 
 def format_report(report: ValidationReport) -> str:

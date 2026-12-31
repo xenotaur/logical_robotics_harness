@@ -92,7 +92,7 @@ Capture the resolved conversation ID from the command:
 If the user supplied an argument, pass it as `--conversation-id`:
 
 ```bash
-CONVERSATION_ID="$1"
+CONVERSATION_ID="${1}"
 lrh conversation current-antigravity-conversation-id --conversation-id "$CONVERSATION_ID"
 ```
 

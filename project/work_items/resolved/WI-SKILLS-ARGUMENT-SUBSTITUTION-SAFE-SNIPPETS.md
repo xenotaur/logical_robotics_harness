@@ -2,10 +2,10 @@
 id: WI-SKILLS-ARGUMENT-SUBSTITUTION-SAFE-SNIPPETS
 title: 'Keep argument substitution from rewriting shell snippets in SKILL.md files'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Merged in PR #1019: snippets use $(0), $(2) and ${1}, with a test that fails on $<digit> in a source SKILL.md'
 priority: medium
 owner: anthony
 contributors:

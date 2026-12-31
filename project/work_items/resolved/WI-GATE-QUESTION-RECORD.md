@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #1012 (commit d65b74dd)'
 blocked_reason: null
 blocked: false
 id: WI-GATE-QUESTION-RECORD
 title: "Gate question records: schema, canonical plan hash, and the publish command /lrh-land Step 6 will use"
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

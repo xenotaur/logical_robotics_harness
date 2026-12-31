@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Implemented and merged in PR #1013: both config skills now push default-branch changes from a private worktree by SHA.'
 blocked_reason: null
 blocked: false
 id: WI-LRH-CONFIG-SKILLS-PRIVATE-WORKTREE-PUSH
 title: "Replace the tmp-branch push in /lrh-config-gates and /lrh-config-skills with a private-worktree push by SHA"
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

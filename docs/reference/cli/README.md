@@ -25,6 +25,7 @@ Add content here when the reader already knows which command they need and wants
 - [`doctor`](doctor.md) — diagnose LRH project bootstrap readiness, or run the one-time `--fix-frontmatter` content migration.
 - [`snapshot`](snapshot.md) — generate Markdown context packets from project control files.
 - [`survey`](survey.md) — survey Python source trees for assist planning workflows.
+- [`branches`](branches.md) — report-only local branch hygiene survey; classifies local branches and can write reviewable delete commands, but never deletes anything itself.
 - [`request`](request.md) — render request prompts and inspect request-template resolution, including `audit_docs` and `organize_docs`.
 - [`conversation`](conversation.md) — convert local conversation artifacts such as ChatGPT PDF exports.
 - [`sessions`](sessions.md) — reconcile execution-record session pointers with the private session archive.
@@ -39,6 +40,7 @@ Add content here when the reader already knows which command they need and wants
 - [`skills`](skills.md) — install and inspect LRH agent skills for Claude, Codex, and Antigravity targets, and export ChatGPT upload bundles and a Claude plugin marketplace.
 - [`backlog`](backlog.md) — list and search per-file backlog entries, and search legacy backlog files; read-only.
 - [`memory`](memory.md) — write, list, validate, repair, recover orphaned worktree memories, sync, read, search, export, import, and transfer Claude Code's per-project memory corpus.
+- [`approval`](approval.md) — publish a gate question record, and list the pending ones.
 - [`chain-defaults`](chain-defaults.md) — report chain-authorization gate policy, skip-consent validity, and gate-definition staleness.
 - [`agent-skills`](agent-skills.md) — report `project/agent_skills.yaml`'s resolved install-policy state.
 - [`pr-brief`](pr-brief.md) — gather facts for, and render, a visual pull request briefing (used by `/lrh-pr-explain`).

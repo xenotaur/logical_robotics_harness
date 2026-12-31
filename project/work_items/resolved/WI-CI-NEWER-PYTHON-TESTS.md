@@ -2,10 +2,10 @@
 id: "WI-CI-NEWER-PYTHON-TESTS"
 title: "Run the test suite on Python 3.14 in CI and fix the failures there"
 type: "deliverable"
-status: "proposed"
+status: "resolved"
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: "Implemented and merged in PR #1018: CI runs the test suite on Python 3.14, lrh serve reports symlink loops the same way on 3.11 and 3.14, and snapshot JSON nested more than 200 levels deep is rejected with a clean error."
 owner: "anthony"
 contributors:
 - "anthony"

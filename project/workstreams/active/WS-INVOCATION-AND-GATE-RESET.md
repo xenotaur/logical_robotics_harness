@@ -32,8 +32,13 @@ work_items:
   - WI-GATE-POLICY-CASCADE-STAGE3
   - WI-CHAIN-DEFAULTS-ACTIVATION-STAGE3-5
   - WI-CHAIN-DEFAULTS-RECORD-FINGERPRINTS
+  - WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER
+  - WI-CHAIN-DEFAULTS-CONSENT-POLICY-BINDING
+  - WI-CHAIN-DEFAULTS-MACHINE-SCOPED-STORE
+  - WI-CHAIN-DEFAULTS-ADOPT
   - WI-INVOCATION-GATE-RESET-DOGFOOD-RESUME
   - WI-CODEX-EXPORT-INVOCATION-FLAG-REMOVAL
+  - WI-GATE-DEFINITION-MARKER-SWEEP
 exit_criteria:
   - Stage 1 landed - manual GitHub bot retrigger removed from all skills, a provisional no-progress loop cap in place, PROP-REVIEW-WAIT-POSTURE rescoped, self_review_preference removed, a disposition recorded for the two stalled-reviewer-detection backlog entries scoped to the gutted files, lrh skills install run for Claude and Codex user-scope and project-scope installs, the retrigger commands verified absent from ~/.claude/skills/, ~/.agents/skills/, this repository's .claude/skills/ mirror, and this repository's .agents/skills/ Codex mirror (not just the source tree), and confirmed_commit re-stamped
   - Stage 2 landed - disable-model-invocation removed from all remaining skills with when_to_use added, /lrh-self-review report-only by default with a platform-enforced recursion guard, the /lrh-confirm-fixes empty-thread fast path gated, a deliberate decision recorded for installer.py's Codex allow_implicit_invocation emission with tests updated, WI-DELIBERATE-MODEL-INVOCATION's two same-change acceptance criteria explicitly amended, the three inlining-is-permanent statements updated, subagent-preload behavior verified, lrh skills install run for Claude and Codex user-scope and project-scope installs, disable-model-invocation verified absent from the relevant installed corpora (not just the source tree), and confirmed_commit re-stamped
@@ -153,6 +158,7 @@ The planned decomposition is now:
 | 2 completion | `WI-DELIBERATE-MODEL-INVOCATION-STAGE2-COMPLETE` -- resolved retained-flag completion |
 | 3 | `WI-GATE-POLICY-CASCADE-STAGE3` -- current gate audit, policy proposal, DEC record, and cascade implementation |
 | 3.5 | `WI-CHAIN-DEFAULTS-ACTIVATION-STAGE3-5` -- proposed activation under the Stage 3 control |
+| 3.5 follow-up | `WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER`, `WI-CHAIN-DEFAULTS-CONSENT-POLICY-BINDING`, `WI-CHAIN-DEFAULTS-MACHINE-SCOPED-STORE`, `WI-CHAIN-DEFAULTS-ADOPT` -- proposed by `PROP-CHAIN-DEFAULTS-MULTI-CLONE`; only the first gates Stages 5-7 |
 | 5-7 | `WI-INVOCATION-GATE-RESET-DOGFOOD-RESUME` -- proposed dogfood, triage, feedback, and fleet resumption |
 
 **Stages 1, 2, and 3 are strictly sequential.** An earlier revision of this

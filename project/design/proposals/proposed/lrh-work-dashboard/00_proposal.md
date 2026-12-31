@@ -4,7 +4,7 @@ type: design_proposal
 title: "LRH Work Dashboard — Workflows, Threads and Sessions from a Steward Snapshot"
 status: proposed
 created_on: 2026-12-11
-updated_on: 2026-12-19
+updated_on: 2026-12-22
 implementation_status: not_started
 implemented_by: []
 supersedes: []
@@ -195,10 +195,21 @@ tool_version, run_id, steward_session}`, `sources[]` (each with `fetched_at`),
   `text`; an uncertain finding gives neither. It is set only for an ask judged
   in this build: a carried ask (below) has none, because the scan may be showing
   a different question. `ask.surface` joins the fixed vocabularies above.
+  (Amended 2026-12-22: it is also left out when the scan reports
+  `user_interrupted`, because the scan still finds a question card the user
+  dismissed.)
 - **Hard stops from the judgment** (amended 2026-12-19). The build takes a
   session's `hard_stops` from the scan alone today, which loses
   `transcript_unidentified`, a stop only `/lrh-session-triage` can find. It
   keeps the judgment's own stops as well.
+- **Missing folders and transcripts** (amended 2026-12-22,
+  `WI-LRH-STEWARD-SNAPSHOT-REPORT`). Two optional session fields, `folder_status`
+  and `scan_status`, copy the evidence `folder_status` and the scan `status` as
+  reported. Without them the report cannot list a candidate that can't be woken
+  (Decision 5), nor tell a session with no hard stops from one whose hard stops
+  are unknown. Hard stops are known only when `scan_status` is `ok`, and unknown
+  is never read as none. A folder is gone only when `folder_status` is
+  `folder_missing`.
 - **Carried judgments** (amended 2026-12-19). `lrh steward snapshot build
   --carry-from <snapshot>` keeps the earlier judgment of each session that was
   not judged again, so a survey of one thread doesn't erase the others. A
@@ -256,6 +267,14 @@ is given. `--sections` picks any of:
   next step). A session whose only problem is a missing folder or transcript is
   listed as a candidate that can't be woken (`PROP-LRH-SESSION-STEWARD`
   Decision 11).
+
+  *Amended 2026-12-22 (`WI-LRH-STEWARD-SNAPSHOT-REPORT`):* a `done` session whose
+  hard stops are unknown (Decision 4) is listed as blocked. The one exception is
+  `scan_status: transcript_missing` with no hard stop from the judgment: that is
+  a candidate that can't be woken, because there is no transcript to scan. A
+  `ready_to_archive` session with a hard stop, or with hard stops unknown, stays
+  under ready to archive and says "Do not archive yet", in the report and in the
+  page's Ready to close.
 
 The default is all three. `--scope` filters the report by `session:<id>`,
 `repository:<owner/repo>` or `thread:<id>` (with its descendants); the default
@@ -378,14 +397,15 @@ one work item at a time:
    spike, brought into the workstream because the maintainer asked for a
    refresh button. Ends in a recommendation and a follow-up work item for the
    button. Depends on D2 and D4.
-8. **D7** (added 2026-12-19): the shared view code, the Markdown report with
-   `--sections` and `--scope`, the new order on the page (Decision 5), and the
-   two fields that order needs, `steward_issues` and `ask.surface`, and hard
-   stops from the judgment (Decision 4). Depends on D5.
+8. **D7 `WI-LRH-STEWARD-SNAPSHOT-REPORT`** (added 2026-12-19): the shared view
+   code, the Markdown report with `--sections` and `--scope`, the new order on
+   the page (Decision 5), and what they need in the snapshot (Decision 4):
+   `steward_issues`, `ask.surface`, hard stops from the judgment, and
+   `folder_status` and `scan_status`. Depends on D5.
 9. **D8** (added 2026-12-19): `snapshot build --carry-from` (Decision 4).
    Depends on D7.
 
-D7 and D8 have no work items yet.
+D8 has no work item yet.
 
 Phase 1 runs before D2 lands: the hand-run steward writes snapshots to this
 schema and publishes a prototype page that reads its embedded snapshot, which D2

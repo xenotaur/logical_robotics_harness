@@ -284,6 +284,18 @@ class SnapshotRuleTest(unittest.TestCase):
         self.session(4)["ask"]["question"] = "x" * steward_snapshot.QUESTION_MAX_CHARS
         self.assertEqual(self.errors(), [])
 
+    def test_question_record_is_optional_and_checked(self) -> None:
+        ask = self.session(2)["ask"]
+        for value in (None, "gq-20261222T205225Z-0123456789ab"):
+            ask["question_record"] = value
+            self.assertEqual(self.errors(), [])
+        for value in ("", 7, ["x"], "../gq-20261222T205225Z-0123456789ab"):
+            with self.subTest(value=value):
+                ask["question_record"] = value
+                self.assertOnlyError(
+                    "question_record", "sessions[1].ask.question_record"
+                )
+
     def test_steward_session_id_is_checked(self) -> None:
         self.data["generator"]["steward_session"] = "controller"
         self.assertOnlyError("session_id", "generator.steward_session")
@@ -522,6 +534,32 @@ class LoadTest(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
                 with self.assertRaises(steward_snapshot.LoadError):
                     steward_snapshot.load_snapshot(path)
+
+    def test_deep_nesting_is_a_load_error_wherever_it_sits(self) -> None:
+        # Python 3.14 parses this nesting, and validate_snapshot would then
+        # crash in repr(), so load_snapshot has to reject it on every version.
+        deep = "[" * 100000 + "]" * 100000
+        limit = steward_snapshot.MAX_JSON_DEPTH
+        cases = {
+            "whole_file.json": deep,
+            "in_field.json": '{"schema": ' + deep + "}",
+            "objects.json": '{"x": ' * (limit + 1) + "1" + "}" * (limit + 1),
+            "just_over.json": "[" * (limit + 1) + "]" * (limit + 1),
+        }
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(
+                    steward_snapshot.LoadError, f"nested more than {limit} levels"
+                ):
+                    steward_snapshot.load_snapshot(path)
+
+    def test_nesting_at_the_limit_loads(self) -> None:
+        limit = steward_snapshot.MAX_JSON_DEPTH
+        path = self.root / "at_limit.json"
+        path.write_text("[" * limit + "]" * limit, encoding="utf-8")
+        self.assertIsInstance(steward_snapshot.load_snapshot(path), list)
 
     def test_unconvertible_yaml_value_is_a_load_error(self) -> None:
         path = self.root / "bad_date.yaml"

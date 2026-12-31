@@ -2,10 +2,10 @@
 execution_id: 2026_12_22_07_50_09_WI_DOCS_SKILLS_CATALOG_DRIFT_CHECK_CREATION
 prompt_id: PROMPT(AD_HOC:WI_DOCS_SKILLS_CATALOG_DRIFT_CHECK_CREATION)[2026-12-22T07:50:09+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/995
-commit:
+commit: 7ba92cc3745aad2033a6861f4ac8b63c217fc432
 created_at: 2026-12-22T07:50:09+00:00
 agent: claude_app
 instruction_source: 'project/audits/docs/docs-audit-2026-12-13.md (R1/R2); follow-up to PR #961'

@@ -3,7 +3,7 @@ id: "WS-LRH-PROFILES"
 kind: "planning_node"
 title: "LRH Profiles"
 status: "proposed"
-stage: "designed"
+stage: "planned"
 origin: "design_review"
 parent_id: null
 children: []
@@ -17,6 +17,7 @@ work_items:
 - "WI-LRH-PROFILES-RESOLVER"
 - "WI-LRH-PROFILES-WIRING"
 - "WI-LRH-CONSOLE-PROFILES"
+- "WI-LRH-PROFILES-DOCS"
 execution_records: []
 evidence: []
 exit_criteria:
@@ -68,9 +69,9 @@ changes).
 
 ## Work Items
 
-Items 1 to 4 below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD`,
-`WI-LRH-PROFILES-RESOLVER` and `WI-LRH-PROFILES-WIRING` are resolved. Item 5 is still planned (see
-PROP-LRH-PROFILES, "Decisions Recorded"). The stage moves from `designed` to `planned` once they all exist.
+All five items below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD`,
+`WI-LRH-PROFILES-RESOLVER` and `WI-LRH-PROFILES-WIRING` are resolved. The stage is `planned`
+because they all exist (see PROP-LRH-PROFILES, "Decisions Recorded").
 In proposed order:
 
 1. **WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD** — make Settings non-destructive under an override (standalone; ships first).
@@ -80,7 +81,7 @@ In proposed order:
 4. **WI-LRH-CONSOLE-PROFILES**: a short macOS spike (webview-store isolation, `open -n`), then
    per-profile app config dir, child `LRH_PROFILE` and `LRH_CONFIG`,
    window title, webview `data_store_identifier`, second-profile launch.
-5. Docs: how-to and naming disambiguation.
+5. **WI-LRH-PROFILES-DOCS**: how-to and naming disambiguation.
 
 ## Exit Criteria
 

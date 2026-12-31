@@ -1,3 +1,4 @@
+import errno
 import hashlib
 import io
 import json
@@ -13,6 +14,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from lrh.conversations import archive_ingestion, jules_archive
+
+try:
+    from compression import zstd  # Python 3.14+
+except ImportError:
+    zstd = None
 
 IMPORTED_AT = datetime(2026, 12, 21, 1, 2, 3, tzinfo=timezone.utc)
 SESSION_ID = "10140245509498926565"
@@ -295,6 +301,37 @@ class TestJulesArchive(unittest.TestCase):
 
         self.assertEqual(forced.status, "updated")
         self.assertEqual(archived.read_bytes(), self.zip_path.read_bytes())
+
+    def test_source_stat_error_is_reported_not_dropped(self) -> None:
+        source = self.root / "incoming"
+        source.mkdir()
+        bad = _write_zip(source / "jules_session_1.zip", {"a.py": b"a\n"})
+        _write_zip(source / "jules_session_2.zip", {"b.py": b"b\n"})
+        real_stat = Path.stat
+
+        def failing_stat(path: Path, **kwargs):
+            if path == bad:
+                raise OSError(errno.EIO, "I/O error")
+            return real_stat(path, **kwargs)
+
+        with patch.object(Path, "stat", failing_stat):
+            results = self._import(source)
+
+        self.assertEqual([r.status for r in results], ["invalid", "imported"])
+
+    @unittest.skipIf(zstd is None, "compression.zstd needs Python 3.14")
+    def test_corrupt_zstd_member_does_not_stop_a_directory_import(self) -> None:
+        source = self.root / "incoming"
+        source.mkdir()
+        _write_zip(source / "jules_session_1.zip", {"a.py": b"a\n"})
+        _write_zip(source / "jules_session_2.zip", {"b.py": b"b\n"})
+
+        with patch.object(
+            zipfile.ZipFile, "testzip", side_effect=[zstd.ZstdError("bad"), None]
+        ):
+            results = self._import(source, dry_run=True)
+
+        self.assertEqual([r.status for r in results], ["invalid", "imported"])
 
     def test_cli_marks_only_dry_run_results_as_dry_run(self) -> None:
         broken = self.root / "jules_session_1.zip"

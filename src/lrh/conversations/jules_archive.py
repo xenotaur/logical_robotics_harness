@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import datetime
+import errno
 import hashlib
 import json
 import lzma
@@ -58,6 +59,11 @@ import zlib
 from lrh import prompt_workflow_sessions
 from lrh.conversations import archive_ingestion
 
+try:
+    from compression import zstd  # Python 3.14+
+except ImportError:
+    zstd = None
+
 ATTEMPT_KIND = archive_ingestion.KIND_JULES_ATTEMPT
 JULES_ARCHIVE_SUBDIR = "jules"
 IMPORTS_SUBDIR = "imports"
@@ -73,6 +79,7 @@ _ZIP_ERRORS = (
     lzma.LZMAError,
     ValueError,  # includes UnicodeDecodeError from a member name
     OSError,
+    *(() if zstd is None else (zstd.ZstdError,)),
 )
 
 
@@ -217,10 +224,10 @@ def _candidates(path: pathlib.Path) -> list[pathlib.Path]:
 def _may_be_file(path: pathlib.Path) -> bool:
     try:
         return stat.S_ISREG(path.stat().st_mode)
-    except PermissionError:
-        return True  # inspection reports it instead of dropping it silently
-    except OSError:
-        return False
+    except OSError as error:
+        # Skip only a name that leads nowhere. Anything else is passed on so
+        # inspection reports it instead of dropping it silently.
+        return error.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
 
 
 def _import_one(

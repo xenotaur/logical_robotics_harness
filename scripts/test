@@ -60,20 +60,69 @@ run_desktop_tier() {
     "${REPO_ROOT}/apps/desktop/scripts/run" test
 }
 
-run_unittest() {
-    if [ "${#args[@]}" -eq 0 ]; then
-        "$PYTHON" -m unittest discover -s tests -p "*_test.py"
-    elif [ -d "${args[0]}" ]; then
-        "$PYTHON" -m unittest discover -s "${args[0]}" -p "*_test.py"
-    elif [ -f "${args[0]}" ]; then
-        local module="${args[0]%.py}"
-        module="${module#./}"
-        module="${module//\//.}"
-        "$PYTHON" -m unittest "$module"
-    else
-        "$PYTHON" -m unittest "${args[@]}"
+# Sort the arguments into unittest_args, so that both output modes run the same
+# command and every argument is either used or rejected.
+unittest_args=()
+build_unittest_args() {
+    local arg module takes_value=0
+    local flags=() names=() dirs=()
+
+    # An explicit `discover` subcommand has its own argument syntax.
+    if [ "${1:-}" = "discover" ]; then
+        unittest_args=("$@")
+        return 0
     fi
+
+    for arg in "$@"; do
+        if [ "$takes_value" -eq 1 ]; then
+            flags+=("$arg")
+            takes_value=0
+            continue
+        fi
+        if [[ "$arg" == -* ]]; then
+            flags+=("$arg")
+            # -k may end a cluster of short flags, as in -vk PATTERN.
+            if [[ "$arg" == --durations || "$arg" =~ ^-[a-jl-z]*k$ ]]; then
+                takes_value=1
+            fi
+            continue
+        fi
+        if [ -d "$arg" ]; then
+            dirs+=("$arg")
+        elif [ -f "$arg" ]; then
+            module="${arg%.py}"
+            module="${module#./}"
+            names+=("${module//\//.}")
+        else
+            names+=("$arg")
+        fi
+    done
+
+    # Targets go after the flags, so one would become the missing value.
+    if [ "$takes_value" -eq 1 ]; then
+        echo "scripts/test: error: ${arg} needs a value." >&2
+        return 2
+    fi
+
+    # unittest discovery accepts only one start directory.
+    if [ "${#dirs[@]}" -gt 1 ]; then
+        echo "scripts/test: error: only one directory can be given, got:" \
+            "${dirs[*]}. Run scripts/test once per directory." >&2
+        return 2
+    fi
+    if [ "${#dirs[@]}" -eq 1 ] && [ "${#names[@]}" -gt 0 ]; then
+        echo "scripts/test: error: directory ${dirs[0]} cannot be combined with" \
+            "other targets: ${names[*]}. Run scripts/test separately for each." >&2
+        return 2
+    fi
+
+    if [ "${#names[@]}" -eq 0 ]; then
+        unittest_args=(discover -s "${dirs[0]:-tests}" -p "*_test.py")
+    fi
+    # bash 3.2 treats an empty array as unbound under `set -u`.
+    unittest_args+=(${flags[@]+"${flags[@]}"} ${names[@]+"${names[@]}"})
 }
+build_unittest_args ${args[@]+"${args[@]}"}
 
 if [ "$log_redirect" -eq 1 ]; then
     mkdir -p tmp/logs
@@ -83,7 +132,7 @@ if [ "$log_redirect" -eq 1 ]; then
 
     report_desktop_skip
     set +e
-    run_unittest > "$logfile" 2>&1
+    "$PYTHON" -m unittest "${unittest_args[@]}" > "$logfile" 2>&1
     exit_code=$?
     if [ "$desktop" -eq 1 ] && [ "$exit_code" -eq 0 ]; then
         run_desktop_tier >> "$logfile" 2>&1
@@ -101,22 +150,8 @@ if [ "$log_redirect" -eq 1 ]; then
 else
     echo "Testing lrh ..."
     report_desktop_skip
-    if [ "${#args[@]}" -eq 0 ]; then
-        set -x
-        "$PYTHON" -m unittest discover -s tests -p "*_test.py"
-    elif [ -d "${args[0]}" ]; then
-        set -x
-        "$PYTHON" -m unittest discover -s "${args[0]}" -p "*_test.py"
-    elif [ -f "${args[0]}" ]; then
-        module="${args[0]%.py}"
-        module="${module#./}"
-        module="${module//\//.}"
-        set -x
-        "$PYTHON" -m unittest "$module"
-    else
-        set -x
-        "$PYTHON" -m unittest "${args[@]}"
-    fi
+    set -x
+    "$PYTHON" -m unittest "${unittest_args[@]}"
     { set +x; } 2>/dev/null
     echo
     if [ "$desktop" -eq 1 ]; then

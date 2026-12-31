@@ -1,8 +1,10 @@
 """Minimal project/sessions/ index: host<->child session identity capture.
 
 Stage 1 of PROP-LRH-SESSION-ARCHIVE-SYNC added identity capture (host id,
-child id aliases, title, PRs, branch/written_branches fields reserved for
-later fork stitching). Stage 2 (WI-SESSION-ARCHIVE-SYNC-RECONCILER) adds
+child id aliases, title, PRs, the current branch, and written_branches --
+earlier branches the session moved off, recorded automatically when a
+later observation sets a different branch, plus any passed explicitly).
+Stage 2 (WI-SESSION-ARCHIVE-SYNC-RECONCILER) adds
 the archive reconciler: mirroring raw transcripts into a durable local
 archive, harvesting desktop-app session-export-*.zip metadata.json for
 the host<->child<->PR mapping on pointers that already dangle, and the
@@ -577,14 +579,18 @@ def _merge(
     written = set(existing.written_branches) if existing else set()
     if written_branches:
         written.update(written_branches)
+    # An empty-string branch (``--branch ""`` or export metadata with
+    # ``"branch": ""``) is treated exactly like an omitted one.
+    incoming_branch = branch or None
+    previous_branch = existing.branch if existing else None
+    if incoming_branch and previous_branch and incoming_branch != previous_branch:
+        written.add(previous_branch)
     return SessionRecord(
         host_id=host_id,
         child_ids=tuple(sorted(child_ids)),
         title=title if title is not None else (existing.title if existing else None),
         prs=tuple(sorted(prs)),
-        branch=(
-            branch if branch is not None else (existing.branch if existing else None)
-        ),
+        branch=incoming_branch if incoming_branch is not None else previous_branch,
         written_branches=tuple(sorted(written)),
         updated_at=updated_at,
         export_modified_at=export_modified_at,
@@ -607,8 +613,12 @@ def record_session_observation(
 
     Idempotent and dedup-by-host-id, latest-wins for scalar fields
     (title/branch), union for set-valued fields (child_ids/prs/
-    written_branches). Rewrites the whole index sorted by host_id so the
-    file is byte-stable across repeated observations and diffs cleanly.
+    written_branches). When a non-empty ``branch`` replaces a different
+    stored branch, the stored one is added to ``written_branches`` so the
+    session's branch history survives. An empty-string ``branch`` is treated
+    as omitted: it never replaces a stored branch and is never stored.
+    Rewrites the whole index sorted by host_id so the file is byte-stable
+    across repeated observations and diffs cleanly.
     """
 
     if not host_id:
@@ -1208,7 +1218,7 @@ def sync_export(
     # PR-set unions against the record the first call just wrote.
     first_child_id = child_id if isinstance(child_id, str) and child_id else None
     first_title = title if isinstance(title, str) else None
-    first_branch = branch if isinstance(branch, str) else None
+    first_branch = branch if isinstance(branch, str) and branch else None
 
     # Zips stay in the exports folder and are re-read on every sync, so one
     # no newer than what this row already took must not replace anything.

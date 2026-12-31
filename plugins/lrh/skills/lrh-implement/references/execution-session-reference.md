@@ -216,9 +216,10 @@ only the **host** id, but transcript files on disk are named by the
 **child** SDK id, and on resumed/continued sessions these differ. Nothing
 else durably records that mapping, so a dangling `session_transcript`
 pointer cannot always be resolved back to its transcript. `project/sessions/index.jsonl`
-closes that gap by recording both ids together, plus title, PRs, and
-branch/`written_branches` fields reserved for later fork stitching
-(Stage 3 enriches this schema; it does not replace it).
+closes that gap by recording both ids together, plus title, PRs, the
+current `branch`, and `written_branches`: the session's earlier branches,
+kept automatically whenever a later observation moves it to a different
+branch (Stage 3 enriches this schema; it does not replace it).
 
 ### `lrh prompt record-session-alias`
 
@@ -245,9 +246,11 @@ lrh prompt record-session-alias \
 - `--pr`, `--branch`, `--title`: optional context; each observation is
   additive and idempotent — the same host id's row is updated in place
   (child ids and PRs accumulate; title and branch take the latest value),
-  never duplicated.
+  never duplicated. When `--branch` names a different branch than the one
+  stored, the stored branch moves into `written_branches`. An empty
+  `--branch ""` is ignored.
 - Repeat `--written-branch <name>` for any additional branch this session
-  wrote to; reserved for Stage 3's fork stitching, unused until then.
+  wrote to that the automatic history would not capture.
 
 Writing to `project/sessions/index.jsonl` is independent of the
 `session_transcript` field and does not change its grammar or validator

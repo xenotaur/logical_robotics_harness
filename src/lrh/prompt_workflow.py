@@ -389,7 +389,11 @@ def run_prompt_cli(argv: list[str], *, prog: str = "lrh prompt") -> int:
         dest="written_branches",
         action="append",
         default=None,
-        help="Repeatable. Reserved for Stage 3 fork stitching.",
+        help=(
+            "Repeatable. Records an additional branch this session wrote "
+            "to. The previous branch is added automatically when --branch "
+            "changes."
+        ),
     )
     session_parser.add_argument("--project-root", default=".")
 

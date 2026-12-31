@@ -1001,6 +1001,126 @@ class WatchCoverageTest(unittest.TestCase):
             self.assertEqual(chain_defaults_status.coverage_lines(None), [])
 
 
+class InvokerWatchedTest(unittest.TestCase):
+    """`skip_if_opted_in` may apply only when the installation the invoking
+    agent runs from is watched, so anything unproven must read False."""
+
+    def setUp(self) -> None:
+        for attr in ("root", "home"):
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            setattr(self, attr, pathlib.Path(tmp.name))
+        _init_repo(self.root)
+        (self.root / "README.md").write_text("v1\n")
+        first = _commit(self.root, "initial")
+        _write_profile(self.root, confirmed_commit=first)
+        _commit(self.root, "add profile")
+
+    def _configure(self, text: str) -> None:
+        (self.root / "project" / "agent_skills.yaml").write_text(
+            "schema_version: 1\n" + text
+        )
+
+    def _check(self, target: str, **kwargs: object) -> gate_staleness.InvokerCheck:
+        with mock.patch.object(pathlib.Path, "home", return_value=self.home):
+            return gate_staleness.check_invoker(self.root, target, **kwargs)
+
+    def test_default_config_watches_only_user_scope_claude(self) -> None:
+        self.assertIs(self._check("claude").watched, True)
+        self.assertIs(self._check("claude", scope="project").watched, False)
+        for target in ("codex", "antigravity"):
+            with self.subTest(target=target):
+                check = self._check(target)
+                self.assertIs(check.watched, False)
+                self.assertIn(target, check.reason)
+
+    def test_configured_targets_and_scope_decide(self) -> None:
+        self._configure("targets:\n  - codex\n  - antigravity\nscope: project\n")
+        self.assertIs(self._check("antigravity", scope="project").watched, True)
+        self.assertIs(self._check("antigravity").watched, False)
+        self.assertIs(self._check("claude", scope="project").watched, False)
+
+    def test_skills_dir_contradicting_a_watched_target_is_not_watched(self) -> None:
+        plugin = self.home / "plugin-cache" / "lrh" / "skills"
+        plugin.mkdir(parents=True)
+        check = self._check("claude", skills_dir=plugin)
+        self.assertIs(check.watched, False)
+        self.assertIn(str(plugin), check.reason)
+
+    def test_skills_dir_decides_over_scope(self) -> None:
+        self._configure("targets:\n  - claude\nscope: project\n")
+        project_dir = self.root / ".claude" / "skills"
+        self.assertIs(self._check("claude", skills_dir=project_dir).watched, True)
+        user_dir = self.home / ".claude" / "skills"
+        self.assertIs(
+            self._check("claude", scope="project", skills_dir=user_dir).watched, False
+        )
+
+    def test_skills_dir_is_compared_after_resolving_symlinks(self) -> None:
+        real = self.home / ".claude" / "skills"
+        real.mkdir(parents=True)
+        link = self.home / "link"
+        link.symlink_to(real, target_is_directory=True)
+        self.assertIs(self._check("claude", skills_dir=link).watched, True)
+
+    def test_a_skills_own_folder_is_not_its_skills_dir(self) -> None:
+        own = self.home / ".claude" / "skills" / "lrh-land"
+        self.assertIs(self._check("claude", skills_dir=own).watched, False)
+
+    def test_unresolvable_skills_dir_is_false_not_an_error(self) -> None:
+        bad = pathlib.Path("~no-such-user-for-lrh-tests/skills")
+        check = self._check("claude", skills_dir=bad)
+        self.assertIs(check.watched, False)
+        self.assertIn("could not be resolved", check.reason)
+
+    def test_harness_repo_is_null_even_with_a_skills_dir(self) -> None:
+        (self.root / "src" / "lrh" / "skills").mkdir(parents=True)
+        for skills_dir in (None, self.home / "anywhere"):
+            with self.subTest(skills_dir=skills_dir):
+                check = self._check("claude", skills_dir=skills_dir)
+                self.assertIsNone(check.watched)
+                self.assertIn("harness", check.reason)
+
+    def test_failed_target_resolution_is_false_not_null(self) -> None:
+        self._configure("targets:\n  - no-such-agent\n")
+        user_dir = self.home / ".claude" / "skills"
+        for skills_dir in (None, user_dir):
+            with self.subTest(skills_dir=skills_dir):
+                check = self._check("claude", skills_dir=skills_dir)
+                self.assertIs(check.watched, False)
+                self.assertIn("could not be resolved", check.reason)
+
+    def _status(self, **kwargs: object) -> chain_defaults_status.ChainDefaultsStatus:
+        with mock.patch.object(pathlib.Path, "home", return_value=self.home):
+            return chain_defaults_status.compute_status(self.root, **kwargs)
+
+    def test_status_reports_invoker_in_json_and_text(self) -> None:
+        status = self._status(invoker="antigravity")
+        payload = json.loads(chain_defaults_status.format_json(status))
+        self.assertIs(payload["invoker_watched"], False)
+        self.assertEqual(payload["invoker"]["target"], "antigravity")
+        self.assertIn(
+            "invoker_watched: false", chain_defaults_status.format_text(status)
+        )
+
+    def test_status_omits_invoker_when_not_asked(self) -> None:
+        status = self._status()
+        payload = json.loads(chain_defaults_status.format_json(status))
+        self.assertNotIn("invoker_watched", payload)
+        self.assertNotIn("invoker", payload)
+        self.assertNotIn("invoker_watched", chain_defaults_status.format_text(status))
+
+    def test_null_and_missing_profile_are_both_printed(self) -> None:
+        (self.root / "src" / "lrh" / "skills").mkdir(parents=True)
+        (self.root / chain_defaults_status.CHAIN_DEFAULTS_PATH).unlink()
+        status = self._status(invoker="claude")
+        payload = json.loads(chain_defaults_status.format_json(status))
+        self.assertIsNone(payload["invoker_watched"])
+        text = chain_defaults_status.format_text(status)
+        self.assertIn("does not exist", text)
+        self.assertIn("invoker_watched: null", text)
+
+
 class LegacyDistributionTest(unittest.TestCase):
     class _FakeDist:
         def __init__(self, name: str, version: str) -> None:

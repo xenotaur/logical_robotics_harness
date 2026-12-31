@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from lrh import chain_defaults_status, gate_staleness
+from lrh.skills import installer
 
 _PROFILE = """\
 completion_condition: "done"
@@ -241,6 +242,44 @@ class ChainDefaultsCliTest(unittest.TestCase):
                 {"no_baseline"},
             )
             self.assertIn("restamp", payload["cli"]["chain_defaults_capabilities"])
+
+    def test_status_invoker_options(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as h:
+            root, home = pathlib.Path(tmp), pathlib.Path(h)
+            self._client_repo(root, home)
+            base = ["chain-defaults", "status", "--project-root", str(root)]
+            as_json = ["--format", "json"]
+            watched_dir = str(home / ".claude" / "skills")
+            cases = (
+                (["--invoker", "claude"], True),
+                (["--invoker", "antigravity"], False),
+                (["--invoker", "claude", "--invoker-scope", "project"], False),
+                (["--invoker", "claude", "--invoker-skills-dir", watched_dir], True),
+                (["--invoker", "claude", "--invoker-skills-dir", str(root)], False),
+            )
+            for extra, expected in cases:
+                with self.subTest(extra=extra):
+                    completed = self._lrh([*base, *extra, *as_json], home)
+                    self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+                    payload = json.loads(completed.stdout)
+                    self.assertIs(payload["invoker_watched"], expected)
+            for extra in (
+                ["--invoker", "other"],
+                ["--invoker-scope", "user"],
+                ["--invoker-skills-dir", watched_dir],
+            ):
+                with self.subTest(extra=extra):
+                    completed = self._lrh([*base, *extra], home)
+                    self.assertEqual(completed.returncode, 2)
+                    self.assertIn("--invoker", completed.stderr)
+
+    def test_invoker_choices_match_installer_targets(self) -> None:
+        with tempfile.TemporaryDirectory() as h:
+            completed = self._lrh(
+                ["chain-defaults", "status", "--help"], pathlib.Path(h)
+            )
+        targets = ",".join(target.value for target in installer.SkillTarget)
+        self.assertIn(f"--invoker {{{targets}}}", completed.stdout)
 
     def test_every_chain_defaults_subcommand_named_by_skills_is_provided(self) -> None:
         skills = self._repo_root() / "src" / "lrh" / "skills"

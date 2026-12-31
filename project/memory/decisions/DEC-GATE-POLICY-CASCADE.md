@@ -55,12 +55,16 @@ statement as current guidance.
      as the human initiation act;
    - local skip consent exists and is bound to the exact current
      `project/config/chain-defaults.yaml` blob hash;
-   - no special condition from `DEC-CHAIN-INIT-SKIP-CONSENT` fired.
+   - no special condition from `DEC-CHAIN-INIT-SKIP-CONSENT` fired;
+   - the skill installation the run was started from is watched by the
+     gate-definition staleness check, or the repository is the LRH harness,
+     which watches its own sources (added by
+     `WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER`).
 5. **If the evidence is unavailable, use `always_confirm`.** Missing UI
    transcript access, an ambiguous target, a model-initiated handoff, a missing
-   consent hash, a hash mismatch, or any special-condition hit prevents the skip
-   path for that run. It does not block the run; it falls back to live
-   confirmation.
+   consent hash, a hash mismatch, an unwatched invoking installation, or any
+   special-condition hit prevents the skip path for that run. It does not block
+   the run; it falls back to live confirmation.
 
 ## Superseded Statements
 

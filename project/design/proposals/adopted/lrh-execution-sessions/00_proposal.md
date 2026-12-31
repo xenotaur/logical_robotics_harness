@@ -398,8 +398,8 @@ execution session model for any task") belongs at the package tier.
 #### `lrh-execution-session` skill — superseded by `/lrh-implement`
 
 The originally proposed `lrh-execution-session` skill has been superseded.
-`/lrh-implement` (shipped in WS-SKILLS, resolved 2026-06-28) covers all
-seven steps of the originally planned skill and adds readiness checking,
+`/lrh-implement` (shipped in WS-SKILLS, resolved 2026-06-28) covers the
+required steps of the originally planned skill and adds readiness checking,
 a human plan-confirm gate, and branch creation. `PROP-LRH-PROJECT-LOCAL-SKILLS`
 is already adopted and the project-local skill mechanism is in place.
 
@@ -413,7 +413,8 @@ For reference, the seven steps the skill was intended to cover:
 6. Running validation.
 7. Creating the PR and the execution record with the new optional fields filled in.
 
-All seven are implemented in `/lrh-implement`. A separate
+All but step 4 are implemented in `/lrh-implement`; the optional
+meta-prompt step is not part of that skill. A separate
 `lrh-execution-session` skill is not warranted. See Stage 4 in the
 implementation plan below.
 
@@ -495,12 +496,19 @@ which also added the durable transcript archive and `lrh sessions sync`.
 The earlier `WI-EXEC-SESSIONS-DISCOVERY` filing (PR #435) was closed
 unmerged and is not needed.
 
+The shipped commands differ from the two bullets above. `discover` prints
+each session's child id, host id, size and path (`--format json` adds the
+modification time) and does not list linked execution records. `link`
+takes `--child-id` and `--execution-id`, and fails if the child id is not
+in the session index.
+
 ### Stage 4 — Skill — done (subsumed by /lrh-implement)
 
-The proposed `lrh-execution-session` skill's 7 steps are fully
-covered by `/lrh-implement`, which shipped in WS-SKILLS (resolved).
-`/lrh-implement` covers all seven steps and adds readiness checking,
-a human plan-confirm gate, and branch creation. It populates `agent`,
+The required steps of the proposed `lrh-execution-session` skill are
+covered by `/lrh-implement`, which shipped in WS-SKILLS (resolved). The
+optional meta-prompt step (step 4 above) is not included.
+`/lrh-implement` also adds readiness checking, a human plan-confirm gate,
+and branch creation. It populates `agent`,
 `instruction_source`, and `session_transcript` in every execution
 record it creates.
 

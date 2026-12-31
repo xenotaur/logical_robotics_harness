@@ -62,7 +62,7 @@ Two prior proposals establish the context:
 
 - `PROP-LRH-PROJECT-LOCAL-SKILLS` introduced the skill pattern
   (`src/lrh/skills/<name>/`, `lrh setup`) and the confirm-gate convention.
-- `PROP-LRH-EXECUTION-SESSIONS` (proposed) defines the three-phase model,
+- `PROP-LRH-EXECUTION-SESSIONS` (adopted) defines the three-phase model,
   execution record fields, and the `session_transcript` convention.
 
 `/lrh-closeout` is the missing post-execution complement to `/lrh-implement`

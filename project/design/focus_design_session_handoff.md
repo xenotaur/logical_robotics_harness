@@ -14,10 +14,10 @@ Hold the focus design session for LRH. Read, in order: project/design/proposals/
 
 Decide, with the owner, the three deferred items, so the workstream's last exit criterion (each scheduled as a work item or dropped, reason recorded) can be met:
 1. A read-only focus registry (focus/proposed/) with lrh serve focus views.
-2. What to do with the unused precedence resolver: keep it as a library or remove it.
+2. What to do with the unused precedence resolver: wire it in, remove it, or keep it as a tested library that nothing consumes yet (the adopted proposal's interim choice).
 3. Whether to allow several active foci.
 
-Facts to carry in. The owner describes threads as cutting across workstreams, so threads may be many-to-many with workstreams, which would weaken the "umbrella focus with parent workstreams" interim advice. LCATS has two or three concurrent threads and a stale current_focus.md, and that interim advice hasn't been applied there. resolve_precedence and project_summary_from_core_state have no production callers, so check callers before designing around either. Several active foci would require updating precedence_semantics.md in the same change set, a primary-wins tie-break, and amending the singular-focus statements in humans.md.
+Facts to carry in. The owner describes threads as cutting across workstreams, so threads may be many-to-many with workstreams, which would weaken the "umbrella focus with parent workstreams" interim advice. LCATS has two or three concurrent threads and a stale current_focus.md, and that interim advice hasn't been applied there. resolve_precedence and project_summary_from_core_state have no production callers, so check callers before designing around either. Several active foci are to be revisited only if a project still needs them after the proposal's Decisions 1-6 land. They would require updating precedence_semantics.md in the same change set, a primary-wins tie-break, amending the singular-focus statements in design.md and humans.md, and extending RuntimeInvocation.focus_id to match any active focus.
 
 Present options with trade-offs and a recommendation per item. Don't implement anything. Record each decision in WS-LRH-FOCUS-MODEL, and create work items only for what's chosen.
 ```

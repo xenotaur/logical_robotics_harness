@@ -10,6 +10,7 @@ Protocols and reference tables for `/lrh-closeout`. Read this before Step 2
 Apply this table to each discovered artifact at Step 2. Assess all artifacts
 before touching any files.
 
+<!-- GATE-DEFINITION -->
 | Artifact | Condition | Action |
 |---|---|---|
 | PR | `state: MERGED` | Proceed; record `mergeCommit.oid` as commit SHA |
@@ -33,6 +34,7 @@ before touching any files.
 | Proposal | WS would close AND proposal in `proposals/proposed/` | Offer adoption |
 | Proposal | WS not closing (or WS skipped) | Skip adoption — WS must close first |
 | Proposal | Already in `proposals/adopted/` | Skip |
+<!-- /GATE-DEFINITION -->
 
 ---
 
@@ -119,12 +121,15 @@ or a blank or placeholder `pr:` (`null`, `pending`, `draft`) with
 Without that filter the user would have to reject every `in_progress` record
 in the repository, often hundreds, to reach this path.
 
+<!-- GATE-DEFINITION -->
 Not when closeout is inlined by `/lrh-land`: its Step 7
 no-primary backfill path creates the record before re-running closeout's
 assessment, and a second record here would duplicate it.
+<!-- /GATE-DEFINITION -->
 
 ### Work-item attribution
 
+<!-- GATE-DEFINITION -->
 A bypassed `/lrh-implement` run can still correspond to a real proposed
 WI. Before defaulting to `AD_HOC`, collect `WI-*`/`WS-*` IDs from the PR's
 title, body, head branch, and commit messages (plus a WI ID given as the
@@ -149,6 +154,7 @@ rows into the plan.
 | `instruction_source` | WI path, or e.g. `Ad-hoc user request (no /lrh-implement run); see PR #N` |
 | `session_transcript` | Resolved per Step 3 for that `agent` |
 | Prior run under the slug | Step 2's pre-mint slug-check result: none, or every listed record and its `source`, on exit `0` as well as `1`; every match is classified before acting, on either exit code (a remote match whose `pr:` names this PR stops the run: a closeout PR is pending; one with a blank, `null`, or missing `pr:` is put to the user); when none belongs to this PR, exit `0` keeps the slug with the tool's "most recent match" (`failed`/`reverted`/`superseded`) as `rerun_of`, and exit `1` means a distinct slug |
+<!-- /GATE-DEFINITION -->
 
 ### Commands
 
@@ -167,6 +173,7 @@ lrh prompt record-execution \
   --session-transcript <resolved-value> --project-root .
 ```
 
+<!-- GATE-DEFINITION -->
 The slug check runs before `label`, because a freshly minted prompt ID can
 never match an earlier run (`DEC-PRE-MINT-SLUG-IDEMPOTENCE-DEFAULT`). Step 2
 runs it first so the gate shows its result; Step 5 re-runs it on the
@@ -216,6 +223,7 @@ Exit `2` or `3` means stop and report. A Step 5 result that differs
 from what the gate showed means re-ask before creating the record.
 The `--prompt-id` check exiting 1 with "No execution records found for
 prompt_id." is the expected go-ahead; any other result means stop.
+<!-- /GATE-DEFINITION -->
 
 Then replace the generated `TODO` body sections with an after-the-fact
 account: what the PR changed, that the record was created at closeout
@@ -233,8 +241,10 @@ status: resolved
 resolution: "<one-line summary of what was implemented and where>"
 ```
 
+<!-- GATE-DEFINITION -->
 The `resolution:` value is a human-authored one-liner, confirmed at the
 Step 4 confirm gate. Convention:
+<!-- /GATE-DEFINITION -->
 
 ```
 Implemented and merged in PR #N (commit <sha>)
@@ -268,6 +278,7 @@ Run `lrh validate` after the move. The validator checks that each WI's
 
 ### Readiness check
 
+<!-- GATE-DEFINITION -->
 Before offering WS closeout, verify that every ID in the WS's `work_items:`
 list will be resolved after this closeout. Treat WIs marked `resolve and move`
 in the current closeout plan as resolved (post-plan state). For WIs not in the
@@ -280,6 +291,7 @@ find project/work_items/resolved/ -name "<WI-ID>.md"
 
 If any WI would remain unresolved after this closeout, skip WS closeout and
 note it in the closeout plan.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 **The structural check is necessary but not sufficient.** After confirming
@@ -310,6 +322,7 @@ mv project/workstreams/<current-bucket>/<WS-ID>.md project/workstreams/resolved/
 
 ## Proposal Adoption Protocol
 
+<!-- GATE-DEFINITION -->
 ### When to offer adoption
 
 Offer proposal adoption only when:
@@ -318,6 +331,7 @@ Offer proposal adoption only when:
 2. The proposal is still in `project/design/proposals/proposed/`.
 
 Do not offer adoption if the WS is being skipped (not all WIs resolved).
+<!-- /GATE-DEFINITION -->
 
 ### Required frontmatter changes
 
@@ -391,6 +405,7 @@ producing a pointer that session-management tools cannot resolve. Never store
 an absolute path (`~/.claude/...` or `/Users/...`) — it leaks the local
 workspace layout to everyone who clones the repository.
 
+<!-- GATE-DEFINITION -->
 ### Resolution order
 
 `/lrh-session-id-claude` owns the resolution order; run it rather than
@@ -424,6 +439,7 @@ A resolver failure, or a host id that is unavailable in this window, yields
 the same rule: read `$CLAUDE_CODE_HOST_SESSION_ID` directly only when the
 subcommand is unavailable (`lrh` not found, or it reports the subcommand as
 an invalid choice).
+<!-- /GATE-DEFINITION -->
 
 ### `none` vs `pending` sentinels
 

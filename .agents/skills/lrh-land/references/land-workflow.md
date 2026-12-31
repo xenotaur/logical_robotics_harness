@@ -11,6 +11,7 @@ during execution.
 These rules are applied as explicit algorithmic steps, not re-derived from
 prose each run. Source: `PROP-LRH-LAND-EXECUTE` Decision 3.
 
+<!-- GATE-DEFINITION -->
 | Logic | Rule |
 |---|---|
 | **Primary record selection** | `grep pr: <url>` across `project/executions/`; classify each match as primary/side/ambiguous via the provenance check (§ Primary vs. side-record provenance check below) — **not** a bare filename-suffix exclusion, which misclassifies a primary record whose own topic slug ends in a reserved word |
@@ -18,6 +19,7 @@ prose each run. Source: `PROP-LRH-LAND-EXECUTE` Decision 3.
 | **CHAIN-NOTE placement** | Always in the record being *authored* this run; never appended to an already-merged record body |
 | **Main-worktree-lock** | Closeout is committed in a private detached worktree, never in the session checkout, and pushed by explicit SHA. `git fetch` → `git worktree add --detach <toplevel>-closeout-<tag> origin/<base>` → move uncommitted closeout state in (`mv`) → run the closeout assessment and every edit inside it → commit, record the SHA, check that `origin/<base>..<sha>` holds only closeout commits touching only closeout paths → read base-branch protection (rulesets **and** classic) → `git push origin <sha>:refs/heads/<base>` (never `HEAD`), or by a closeout PR when the base requires one → `git worktree remove` (no `--force`) only after the push is confirmed. No local branch is created, so nothing touches the project's `permissions.deny` (`git branch -D`/`-d`, force push). Applies whether or not another worktree holds `main`. The full procedure, the allowed closeout paths, the protection table, the PR route, and the location test are in `lrh-closeout/references/closeout-private-worktree.md` — that file is the single source; this row is a summary |
 | **Stale-branch safety** | Before reusing a planning-PR branch: `git diff origin/main <branch> --stat` must confirm zero net lines |
+<!-- /GATE-DEFINITION -->
 
 ## Main-Worktree-Lock Troubleshooting
 
@@ -25,10 +27,12 @@ Addenda to the Main-worktree-lock rule above, not additional glue-logic
 rules from `PROP-LRH-LAND-EXECUTE` Decision 3 — failure modes hit in
 production and their resolution.
 
+<!-- GATE-DEFINITION -->
 | Symptom | Resolution |
 |---|---|
 | **Non-fast-forward on push** | If `git push origin <sha>:refs/heads/<base>` is rejected as non-fast-forward, this usually means an unrelated commit landed on `<base>` concurrently — not a conflict with this run's own changes, and not a case for a closeout PR. Check as two separate commands, not one chained with `&&` (see the next row): first `git fetch origin <base>`, then `git merge-base --is-ancestor "$(cat "$(git rev-parse --git-dir)/lrh-closeout-base-<tag>")" origin/<base>` run inside the private worktree, which reads the branch point captured there when it was created (a file, not a shell variable, which would not survive to this call) — never re-derive it from the current `origin/<base>`, which has already moved. If it reports an ancestor, run `git rebase origin/<base>` in the private worktree, recompute the SHA, re-run the range and path check, and push again. If the rebase stops on a conflict, do not force through it or retry blindly — `git rebase --abort`, leave the worktree in place, then stop and report the conflicting files for a human decision. If the ancestry check reports false, this is not the benign concurrent-commit case — stop and report rather than rebasing against unrelated history. Never treat any of these outcomes as a stall or a policy block |
 | **Ambiguous permission denial** | If a chained/compound Bash call (multiple git operations joined by `&&` in one tool call) is denied by the permission layer with wording that reads like a policy or gate block, **first check whether any individual command in the chain matches this project's own `permissions.deny` list** (`docs/how-to/project-setup/claude-code-permissions.md` § What is deliberately still denied — e.g. `git push --force`, `git reset --hard`, `git checkout .`/`git restore`, `git branch -D`/`-d`, `git clean`, `rm -rf`). `permissions.deny` is an unconditional block that takes precedence over any allow rule — if a command in the chain genuinely matches, that is a real, intentional denial, not classifier ambiguity: stop and report it, do not retry in any form, chained or split. The Main-worktree-lock flow uses a private worktree and pushes a SHA precisely so it never needs `git branch -D`/`-d`; if that flow appears to require one, stop and report. A harness or classifier denial of the closeout push itself is not this case: it stops the run and is reported with the PR route offered, with no retry under another spelling. Otherwise, when no command in the chain matches a deny rule, the ambiguity applies as normal — retry the same action as a single, minimal command first, since compound commands can be classified ambiguously independent of whether each individual command is itself safe |
+<!-- /GATE-DEFINITION -->
 
 **Multi-round review-response naming.** A single `/lrh-land` run can invoke
 `/lrh-review-response` more than once (Step 4's loop). Each round reuses the
@@ -127,6 +131,7 @@ primary's plus a suffix; only the `<SLUG>` portion carries the appending
 relationship. Strip the leading timestamp first (`^[0-9]{4}(_[0-9]{2}){5}_`)
 to get each record's `<SLUG>`, then compare slugs, not full IDs.
 
+<!-- GATE-DEFINITION -->
 **Three-state classification, not a binary side/not-side test.** An
 earlier draft of this fix classified any candidate as primary whenever
 stripping its reserved suffix found no matching base slug anywhere —
@@ -149,6 +154,7 @@ treat a "no base" reserved-suffix candidate as primary when at least one
 "other" record review/confirm/self-review ran against. If no sibling can
 prove that, the candidate is **ambiguous**, not primary — stop and ask
 rather than guess.
+<!-- /GATE-DEFINITION -->
 
 **The base-slug proof must be scoped to this search's own candidates, not
 the whole repository.** An earlier draft looked up the stripped base slug
@@ -166,6 +172,7 @@ closing the cross-project false-positive — important since this harness
 is installed into independent client repositories with their own,
 potentially much smaller, naming schemes (`AGENTS.md`).
 
+<!-- GATE-DEFINITION -->
 ```bash
 # $candidates: newline-separated list of files to classify (e.g. from
 # `grep -rl "pr: <pr-url>" project/executions/`, or from the UPPER_SLUG
@@ -222,6 +229,7 @@ implementation record ever existed for this PR, rather than silently
 choosing found or backfill — do not fall through to the backfill path
 automatically, since that path also assumes "no primary exists" as a
 confirmed fact, not a guess.
+<!-- /GATE-DEFINITION -->
 
 Verified against this repo's own real collision case (PR #464,
 `WI-SKILLS-LRH-SELF-REVIEW`): candidates are
@@ -460,6 +468,7 @@ out of scope for the CI-wait work this note describes, deferred to Stage
 
 <!-- INLINED from src/lrh/skills/_shared/chain-defaults.md — update both if this changes. -->
 
+<!-- GATE-DEFINITION -->
 ### Profile file
 
 `project/config/chain-defaults.yaml`, repo-level and git-tracked (Decision 1
@@ -502,6 +511,7 @@ to change `confirm_fixes_batch` (or any other field) invalidates any
 previously-granted `skip_if_opted_in` git-config consent, since that
 consent is bound to this file's exact blob hash — re-grant it after
 confirming the new values if `skip_if_opted_in` is in use.
+<!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
 ### Propose-and-confirm flow

@@ -92,7 +92,9 @@ procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
 section is self-contained for installed client skills.
 
 
+<!-- GATE-DEFINITION -->
 Work through these steps in order. Do not skip Step 4 (confirm gate).
+<!-- /GATE-DEFINITION -->
 
 ### Step 1 — Detect PR and verify identity
 
@@ -110,6 +112,7 @@ gh pr view --json url,headRefName,headRefOid,state --jq '{url: .url, branch: .he
 
 Use the detected URL for all subsequent steps.
 
+<!-- GATE-DEFINITION -->
 Compare the reported `branch`/`sha` against the local checkout
 (`git rev-parse --abbrev-ref HEAD`, `git rev-parse HEAD`) — this is the same
 identity check the embedded protocol performs in Step 5, run early so a
@@ -122,6 +125,7 @@ inconclusive and stop.
 
 In either case: if `state` is not `OPEN`, stop and report (merged or closed
 PRs cannot receive new commits through this skill).
+<!-- /GATE-DEFINITION -->
 
 ### Step 2 — Fetch open comments
 
@@ -129,6 +133,7 @@ PRs cannot receive new commits through this skill).
 lrh request review_response <pr-url>
 ```
 
+<!-- GATE-DEFINITION -->
 If the output begins with `Nothing to resolve:`, report this to the user
 and exit cleanly — do not proceed further. **This is not a full
 authoritative "zero unresolved threads anywhere" guarantee** — this
@@ -137,11 +142,13 @@ thread whose commented line moved can stay `isResolved: false` while
 `isOutdated: true`). If a caller needs the authoritative check, that's
 `/lrh-confirm-fixes` Step 2's `isResolved`-only raw-threads read, not this
 command.
+<!-- /GATE-DEFINITION -->
 
 The command also includes top-level PR comments, under a "Top-level PR
 comments" heading, and they count against `Nothing to resolve:`. It leaves
 out the hosted Codex summary comment and comments that only request a review.
 
+<!-- GATE-DEFINITION -->
 **Never construct or apply a `since <timestamp>` filter** over review
 comments, threads, or reviews when deciding what to fetch or whether
 anything remains — a live session once scoped its check to "only since" a
@@ -150,6 +157,7 @@ with 5 inline findings that had landed against an earlier commit.
 Coverage is determined only by `isResolved` state, `commit_id` vs.
 current head, and SHA-matched text for the no-thread issue-comment case
 (see `/lrh-confirm-fixes` Step 8) — never by comment recency.
+<!-- /GATE-DEFINITION -->
 
 Store the full output for Step 5. Do not re-emit or restructure it; the
 security boundary between the protocol preamble and reviewer-supplied content
@@ -197,6 +205,7 @@ timestamps are not reliably chronological across machines — see
 `project/design/backlog.md`'s "Execution-record filename timestamps use
 local time, not UTC").
 
+<!-- GATE-DEFINITION -->
 Interpret the exit code: `1` is a blocking match — either
 `landed`/`in_progress` (the default) or a `planned`/unrecognized status
 (unresolved outcomes block too), or any match whose recency can't be
@@ -249,6 +258,7 @@ no prior record. `3` means the check itself failed (a `git` error) —
 `2` means malformed input (argparse rejected the derived `<slug>`, or
 both/neither of `--slug`/`--prompt-id` were given) — a usage error, not a
 slug-check result; **stop and report**.
+<!-- /GATE-DEFINITION -->
 
 **Rerunning for a second (or later) round on the same branch:** reuse the
 exact same slug from above — do not append a round-number suffix (e.g.
@@ -275,11 +285,13 @@ lrh prompt label --slug <slug>
 lrh prompt check-execution --prompt-id "<id>" --project-root .
 ```
 
+<!-- GATE-DEFINITION -->
 If `check-execution` reports a `landed` or `in_progress` record, **stop and
 report** — do not continue unless the user explicitly asks for a rerun, or
 this is a same-land-run continuation per the carve-out above (an
 `in_progress` match only — a `landed` match here is always a hard stop,
 per the carve-out's own status restriction).
+<!-- /GATE-DEFINITION -->
 
 ### Step 4 — Confirm gate (human gate)
 
@@ -305,6 +317,7 @@ Follow the full output from `lrh request review_response` (Step 2), including
 any `REVIEWS.md` overrides it references. For each comment apply the triage
 sequence:
 
+<!-- GATE-DEFINITION -->
 1. **Presence check** — is the issue still present on the current branch?
 2. **Validity check** — is the concern valid and worth addressing?
 3. **Feasibility check** — is remediation feasible in this change?
@@ -314,6 +327,7 @@ own earlier replies, or already handled. The presence check settles these.
 
 Fix each comment that passes all three checks. For comments the user directed
 to skip, record them as "skipped — user directive" without applying fixes.
+<!-- /GATE-DEFINITION -->
 
 After all fixes, run canonical validation (see `references/canonical-validation.md`):
 
@@ -325,8 +339,10 @@ scripts/test
 lrh validate
 ```
 
+<!-- GATE-DEFINITION -->
 If format or lint fails, repair and re-run before continuing. Do not push
 with failing validation.
+<!-- /GATE-DEFINITION -->
 
 ### Step 6 — Commit and publish
 
@@ -467,6 +483,7 @@ Before reporting completion, verify:
 
 ---
 
+<!-- GATE-DEFINITION -->
 ## What This Skill Does Not Do
 
 - Does not create a new branch or new PR — operates on the existing PR branch.
@@ -476,3 +493,4 @@ Before reporting completion, verify:
 - Does not modify `lrh request review_response` or its template.
 - Does not automatically update `session_transcript` from `pending` to the
   real session ID.
+<!-- /GATE-DEFINITION -->

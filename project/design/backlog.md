@@ -2812,3 +2812,38 @@ refreshing and opening sessions.
 (Decisions 6 and 8); `project/work_items/proposed/WI-LRH-STEWARD-DASHBOARD-REFRESH.md`;
 `apps/desktop/src-tauri/src/browser.rs`; `src/lrh/steward_dashboard/render.py`;
 PR #976.
+
+---
+
+## Closing-question hook: two parsing limits, and no live desktop run of the fallback
+
+**Noted:** 2026-12-31, in the session that shipped
+`WI-CLOSING-QUESTION-HOOK-UNADJACENT-IDS` (PR #1036), from its pre-push
+self-review and its work-remains check.
+
+**Parsing limits** (checked against `find_offers` in
+`src/lrh/closing_question_hook.py`):
+
+- A literal `WI-ID` without angle brackets is treated as a real ID. "Run
+  /lrh-execute on a WI-ID?" is checked and denied as not on `origin/main`. Only
+  `<WI-ID>` is read as a placeholder.
+- An ID in underscore bold is missed, both after a command
+  (`/lrh-execute __WI-A__`) and elsewhere in the box ("Do `__WI-A__` with
+  /lrh-execute?"), so the box is not checked for it. `**WI-A**` is found in the
+  second form.
+
+**Not dogfooded:** the fallback added in PR #1036 has unit tests and direct
+`find_offers` calls only. It has not been run in a live desktop session, so no
+one has seen Claude's retry after a fallback denial.
+
+**Next step:** enable the hook in a scratch clone, as the how-to describes,
+with an `lrh` that contains PR #1036, and check one fallback denial and its
+retry. Fix the parsing limits only if they show up in real use.
+
+**Status:** Open.
+
+**Related:** "Deferred: a PreToolUse hook on the closing-question box" above,
+which records the `AskUserQuestion` limit;
+`docs/how-to/block-unready-closing-questions.md`;
+`project/work_items/resolved/WI-CLOSING-QUESTION-HOOK-UNADJACENT-IDS.md`;
+PR #1036.

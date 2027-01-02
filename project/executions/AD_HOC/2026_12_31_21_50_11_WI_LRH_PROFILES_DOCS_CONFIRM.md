@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_21_50_11_WI_LRH_PROFILES_DOCS_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_LRH_PROFILES_DOCS_CONFIRM)[2026-12-31T21:50:04+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_31_07_17_19_WI_LRH_PROFILES_DOCS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1031
-commit:
+commit: 770884544a1d286db3728fddb1dbe3a3d96add29
 created_at: 2026-12-31T21:50:11+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1031

@@ -387,7 +387,8 @@ Step 5's commit and push first, then ask this, before the worktree is removed.
 
 If `project/config/chain-defaults.yaml` does not exist under `<grant-root>`,
 stop this step and say so: the command below would refuse (exit 2, nothing
-written).
+written). If Step 3b did not run its CLI/skill preflight, run it now: an `lrh`
+without `grant-consent` is older than this skill, so stop and say so.
 
 If yes:
 

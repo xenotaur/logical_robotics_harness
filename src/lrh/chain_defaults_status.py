@@ -209,7 +209,7 @@ class ChainDefaultsStatus:
 
 
 def _run_git(
-    args: list[str], project_root: pathlib.Path
+    args: list[str], project_root: pathlib.Path, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
@@ -218,13 +218,23 @@ def _run_git(
             capture_output=True,
             text=True,
             check=False,
+            env=env,
         )
     except OSError as err:
         raise ChainDefaultsStatusError(f"failed to invoke git: {err}") from err
 
 
+def _run_local_config(
+    args: list[str], project_root: pathlib.Path
+) -> subprocess.CompletedProcess:
+    """Run `git config --local` on the clone that contains `project_root`."""
+    # An inherited GIT_DIR (set inside git hooks) would name another clone.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return _run_git(["config", "--local", *args], project_root, env=env)
+
+
 def _read_local_config(project_root: pathlib.Path, key: str) -> str | None:
-    result = _run_git(["config", "--local", "--get", key], project_root)
+    result = _run_local_config(["--get", key], project_root)
     if result.returncode != 0:
         return None
     return result.stdout.strip() or None
@@ -281,9 +291,8 @@ def grant_consent(project_root: pathlib.Path) -> str:
             "nothing was written"
         )
     granted = policy_hash(profile)
-    result = _run_git(
-        ["config", "--local", "--replace-all", CONSENT_HASH_CONFIG_KEY, granted],
-        project_root,
+    result = _run_local_config(
+        ["--replace-all", CONSENT_HASH_CONFIG_KEY, granted], project_root
     )
     if result.returncode != 0:
         raise ChainDefaultsStatusError(

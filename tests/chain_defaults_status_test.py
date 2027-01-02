@@ -351,6 +351,18 @@ class PolicyConsentTest(unittest.TestCase):
             chain_defaults_status.grant_consent(self.root)
         self.assertEqual(self._config_text(), before)
 
+    def test_inherited_git_dir_does_not_redirect_consent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            other = pathlib.Path(tmp)
+            _init_repo(other)
+            before = (other / ".git" / "config").read_text()
+            with mock.patch.dict("os.environ", {"GIT_DIR": str(other / ".git")}):
+                granted = chain_defaults_status.grant_consent(self.root)
+                seen = chain_defaults_status.read_consent_hash(self.root)
+            self.assertEqual(seen, granted)
+            self.assertEqual((other / ".git" / "config").read_text(), before)
+        self.assertTrue(self._consent().valid)
+
     def test_grant_outside_a_git_repository_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

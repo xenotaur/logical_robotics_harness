@@ -34,6 +34,9 @@ acceptance:
   - The user has explicitly chosen a direction before any code change or migration is made
   - The chosen direction is implemented (or, if the decision is to wait/defer, that decision and its trigger condition are recorded instead)
   - If any existing archived file is moved or restructured, bucketlib.archived_copy()'s independent path re-derivation and prompt_workflow_memory.py's memory-sync path convention are confirmed still correct, not just the primary sync path
+  - Until a confirmed migration writes its marker, sync keeps writing raw/<project-slug>/ and moves nothing; readers check both layouts
+  - After the marker, new and re-synced Claude transcripts and sidecars are written under claude/sessions/<YYYY>/<MM>/<project-slug>/, and each full sync moves what it finds in raw/<project-slug>/ other than memory/, without losing any copy that differs
+  - The migration has a dry run, requires the user's confirmation and a prior clone of raw/, and verifies file counts and checksums
   - lrh validate reports 0 errors
 required_evidence:
   - manual_review
@@ -60,28 +63,28 @@ asymmetry and land on a decision with the user before implementing anything.
 
 ## Problem / Context
 
-`mirror_transcript()` (`src/lrh/prompt_workflow_sessions.py:307-353`)
+`mirror_transcript()` (`src/lrh/prompt_workflow_sessions.py:879`)
 computes the Claude archive destination purely from project-slug and
-session-id (`prompt_workflow_sessions.py:340`) — no timestamp of any kind is
+session-id (`prompt_workflow_sessions.py:912`) — no timestamp of any kind is
 used. This mirrors Claude Code's own on-disk `~/.claude/projects/<slug>/`
 naming convention, per `project_slug_for_path()`'s own docstring
-(`prompt_workflow_sessions.py:669-686`), which appears to be the only reason
+(`prompt_workflow_sessions.py:1265`), which appears to be the only reason
 for the current shape — no design rationale for "why not date" was found in
 `PROP-LRH-SESSION-ARCHIVE-SYNC` or `project/memory/decision_log.md`.
 
 This shape is not purely cosmetic, though — two other places independently
 depend on it:
 
-- `experimental/rescue_claude_sessions/bucketlib.py:50`'s `archived_copy()`
+- `experimental/rescue_claude_sessions/bucketlib.py:48-50`'s `archived_copy()`
   **independently re-derives** the same `raw/<slug>/<session-id>.jsonl`
   path to check whether a live transcript has already been archived;
-  `archive_split_transcripts.py:144-154` gates a destructive operation
+  `archive_split_transcripts.py:145` gates a destructive operation
   (moving stale duplicates aside) on that check.
-- `src/lrh/prompt_workflow_memory.py:693` writes memory sync to
+- `src/lrh/prompt_workflow_memory.py:1336` writes memory sync to
   `raw/<slug>/memory/**`, explicitly documented as matching `sessions
-  sync`'s own `raw/<slug>/` layout (lines 654-656).
+  sync`'s own `raw/<slug>/` layout (lines 1297-1298).
 
-There is also no cheap, reliable date signal available today: a Claude
+When this item was filed (later checked; see Decision), there seemed to be no cheap, reliable date signal available today: a Claude
 session JSONL's `timestamp` field is not on line 1 (first appears around
 line 4 in a sampled live transcript), and file mtime — the only other
 candidate — reflects when a file was last touched or copied, not
@@ -91,9 +94,8 @@ misdating sessions moved or resynced later.
 A prior design pass in this session recommended, as a starting point, *not*
 physically migrating `raw/` at all: instead building a date-organized view
 (index or symlink tree) alongside the existing slug-keyed layout, since
-`lrh sessions report` is already a planned-but-unimplemented Stage 3
-feature (`src/lrh/sessions_workflow.py:11,73`) that a view like this would
-naturally extend. That recommendation is the **starting point for this
+`lrh sessions report` (then planned, since implemented at
+`src/lrh/sessions_workflow.py:580`) would be a natural base for such a view. That recommendation is the **starting point for this
 investigation, not its predetermined conclusion** — the user has asked that
 this item genuinely re-open the option set at implementation time.
 
@@ -113,6 +115,114 @@ this item genuinely re-open the option set at implementation time.
   date-browsability.
 - Backlog: No matching entries found.
 - Recommendation: No action beyond this item.
+
+## Decision
+
+**Chosen by the user on 2026-12-31:** migrate once to a date-based layout, now,
+with a sweep that keeps moving anything written to the old location. This is a
+variant of option 5 below: it does not wait for sessions to close, and memory
+mirrors stay where they are.
+
+**Facts observed that day** (one machine's archive):
+
+- `raw/` held 165 project folders (133 from worktrees), median 3 entries,
+  maximum 33. Growth is in the number of folders.
+- 413 transcripts, of which 94 no longer existed under `~/.claude/projects`, so
+  the archive cannot be rebuilt by syncing again.
+- 51 session IDs appeared under more than one project folder, so the project
+  folder has to stay in the new path.
+- Every transcript sampled for a start time had one (411 of 411, 405 within the
+  first 10 lines). File modification month differed from it for 326.
+
+**Why this option.** A view alone (option 1) helps browsing but leaves `raw/`
+growing indefinitely. Better timestamping (option 2) is not a separate step,
+because every sampled transcript already had a start time. Waiting (option 4)
+only adds files to move. A new-sessions-only change (option 3) keeps two layouts for
+good. Supporting both layouts while waiting to migrate (a variant of 3 and 5)
+adds temporary code, and a resumable session is never surely finished. The
+remaining hazard of a plain one-time move is an older `lrh` recreating
+`raw/<project-slug>/`, which the sweep repairs.
+
+## Scope
+
+In scope: the Claude transcript mirror layout, its readers, an explicit
+migration command and the sweep. Out of scope: memory mirrors
+(`raw/<project-slug>/memory/`), `history/`, and the Codex, Antigravity and
+export layouts.
+
+## Required Changes
+
+1. Add a migration command under `lrh sessions` that is a dry run by default,
+   listing every old and new path. Applying it requires the user's confirmation
+   and a prior clone of `raw/` (`cp -c -R`). It verifies file counts and
+   checksums and only then writes a marker in the archive root. No other command
+   writes that marker.
+2. Without the marker, sync writes `raw/<project-slug>/` as today and moves
+   nothing.
+3. With the marker, write transcripts to
+   `claude/sessions/<YYYY>/<MM>/<project-slug>/<session-id>.jsonl`, with the
+   sidecar directory beside it. Affects `mirror_transcript()` and the dry-run
+   message in `sessions_workflow.py`.
+   - The month is the UTC month of the session's first timestamp. Use
+     `claude/sessions/undated/<project-slug>/` when none can be read.
+   - Before computing a date, reuse the folder where that project and session
+     already are, so a session never has copies in two months. Only `undated/`
+     entries move, once a start time can be read.
+   - Sidecars go with their transcript. Sync processes sidecar files before the
+     transcript, so take the folder and month from the owning transcript, not
+     from the order of processing. Those with no transcript anywhere go to
+     `undated/`.
+4. With or without the marker, readers check both layouts:
+   `_archived_claude_child_ids()` and the rescue script's
+   `bucketlib.archived_copy()`. They include `undated/` and skip
+   `conflicts/`, as does the lookup for a session's existing folder.
+5. With the marker, each full sync sweeps `raw/<project-slug>/`, except
+   `memory/`. The migration uses the same rules:
+   - When one copy is a byte prefix of the other, keep the longer one at the
+     destination and drop the shorter.
+   - Otherwise keep both: put the old copy under
+     `claude/sessions/conflicts/<project-slug>/`, keeping its relative path
+     (including the session subfolders) with a content hash added to the file
+     name, and report it. Never delete a copy that differs other than as a
+     prefix.
+   - Hold an exclusive lock while moving. An older `lrh` takes no lock and can
+     replace a file in `raw/` at any moment, so first rename the source
+     atomically into a private staging folder in the archive root. Copy from
+     there, verify, and delete only the staged file. A file written to the old
+     path afterwards waits for the next sweep.
+   - Each sweep and migration first finishes whatever an interrupted run left
+     in staging. Readers also treat a staged file as archived.
+6. Update tests, `docs/reference/cli/sessions.md`,
+   `PROP-LRH-SESSION-ARCHIVE-SYNC`, and
+   `lrh-implement/references/execution-session-reference.md` with its installed
+   copies.
+
+Related work changes the same sync code: `WI-SESSION-ARCHIVE-CLOSEOUT-SAFETY`
+(filed) and `WI-SESSION-ARCHIVE-SYNC-CLOSEOUT-SCOPE` (proposed in PR #1006).
+Whichever lands later adapts to the earlier. A closeout-scoped sync follows the
+same marker rule for the sessions it mirrors and does not sweep.
+
+## Implementation notes
+
+From the last two cold reviews of PR #1042. They refine Required Changes and have
+not been through their own PR review.
+
+- Staging paths: keep each file's path relative to `raw/` inside staging, and
+  never rename over a staged file. Same-named files from different projects
+  could otherwise overwrite each other and lose data.
+- Locking: every write to the new layout, and the lookup for a session's
+  existing folder, takes the lock, including `mirror_transcript()`.
+- Temp files: the sweep skips an older sync's `.*.tmp` files and does not remove
+  directories such a sync may be about to use.
+- Dry runs: neither a migration nor a sync dry run moves anything, including
+  staged leftovers.
+- Readers: check `raw/`, then staging, then the new layout.
+- A rerun of an interrupted migration resolves files already moved through the
+  prefix and conflict rules.
+- Verification counts account for dropped prefix copies and conflict copies.
+- `cp -c -R` is the macOS clone form; say how the command confirms a clone.
+- The frontmatter's `expected_actions` and `artifacts_expected` do not yet list
+  the new command, docs and tests.
 
 ## Investigation Goals
 
@@ -172,6 +282,13 @@ actually solves the stated browsing problem at hundreds-of-sessions scale.
 - Options are presented and a direction is explicitly chosen by the user.
 - The chosen direction is implemented, or a defer decision with a trigger
   condition is recorded.
+- Without the marker, sync writes the old layout and moves nothing; readers
+  check both.
+- With the marker, new and re-synced transcripts and sidecars land in the
+  date-based layout, and each full sync moves what it finds in the old location
+  without losing any copy that differs.
+- The migration has a dry run, requires confirmation and a clone of `raw/`, and
+  verifies counts and checksums.
 - Both documented load-bearing consumers are confirmed correct if the
   physical layout changes.
 - `lrh validate` reports 0 errors.

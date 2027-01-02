@@ -18,7 +18,7 @@ lrh skills export --target chatgpt|claude-plugin --out <directory> [options]
 |---|---|
 | `install` | Writes missing or forced target files and reports what changed. |
 | `status` | Reports installed target state without writing files. |
-| `check` | Reports installed target drift and compatibility issues without writing files; exits non-zero when any inspected item is missing, modified, or has reported issues. |
+| `check` | Reports installed target drift and compatibility issues without writing files; exits non-zero when any inspected item is missing, modified, or has an error. Warnings are printed but do not affect the exit code. |
 | `export` | Writes skills for a hosted assistant: one upload bundle (ZIP) per skill, or a Claude plugin marketplace; see [Export](#export). |
 
 ## Target Selection
@@ -115,8 +115,8 @@ invocation policy in `agents/openai.yaml`.
 
 For the Codex target, `status` and `check` also report compatibility issues:
 
-- `unsupported_metadata`: `argument-hint` has no Codex equivalent and is
-  stripped.
+- `unsupported_metadata` (warning): `argument-hint` has no Codex equivalent and
+  is stripped. This is expected output, so it does not fail `check`.
 - `invalid_codex_metadata`: `agents/openai.yaml` is unreadable, or its top
   level is not a mapping, including a falsy value such as `[]`, `false`,
   `0`, `""`, or `no`. Only a file that parses as null declares no metadata,
@@ -127,6 +127,9 @@ For the Codex target, `status` and `check` also report compatibility issues:
   no policy.
 - `invalid_codex_metadata`: a present `policy.allow_implicit_invocation` is
   not `true` or `false`.
+
+Every `invalid_codex_metadata` issue is an error and fails `check`. `status`
+labels both kinds of issue `notice`.
 
 The top-level and `policy` checks match the values
 `lrh skills export --target chatgpt` rejects. The checks do not change what

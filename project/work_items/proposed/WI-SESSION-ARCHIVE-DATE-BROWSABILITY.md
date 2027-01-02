@@ -202,6 +202,28 @@ Related work changes the same sync code: `WI-SESSION-ARCHIVE-CLOSEOUT-SAFETY`
 Whichever lands later adapts to the earlier. A closeout-scoped sync follows the
 same marker rule for the sessions it mirrors and does not sweep.
 
+## Implementation notes
+
+From the last two cold reviews of PR #1042. They refine Required Changes and have
+not been through their own PR review.
+
+- Staging paths: keep each file's path relative to `raw/` inside staging, and
+  never rename over a staged file. Same-named files from different projects
+  could otherwise overwrite each other and lose data.
+- Locking: every write to the new layout, and the lookup for a session's
+  existing folder, takes the lock, including `mirror_transcript()`.
+- Temp files: the sweep skips an older sync's `.*.tmp` files and does not remove
+  directories such a sync may be about to use.
+- Dry runs: neither a migration nor a sync dry run moves anything, including
+  staged leftovers.
+- Readers: check `raw/`, then staging, then the new layout.
+- A rerun of an interrupted migration resolves files already moved through the
+  prefix and conflict rules.
+- Verification counts account for dropped prefix copies and conflict copies.
+- `cp -c -R` is the macOS clone form; say how the command confirms a clone.
+- The frontmatter's `expected_actions` and `artifacts_expected` do not yet list
+  the new command, docs and tests.
+
 ## Investigation Goals
 
 Present the user with, at minimum, these candidate directions before any

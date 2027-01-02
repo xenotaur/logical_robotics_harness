@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_19_50_34_WI_SESSION_ARCHIVE_DATE_BROWSABILITY_DECISION
 prompt_id: PROMPT(AD_HOC:WI_SESSION_ARCHIVE_DATE_BROWSABILITY_DECISION)[2026-12-31T19:49:54+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1042
-commit:
+commit: 2d2eaffa32c3ed766f1d9d696934e17bb2de475c
 created_at: 2026-12-31T19:50:34+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-SESSION-ARCHIVE-DATE-BROWSABILITY.md

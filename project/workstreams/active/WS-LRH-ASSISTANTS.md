@@ -88,7 +88,7 @@ The proposal defines Stages 0–10. This workstream tracks them as leaves:
 
 - `WI-LRH-ASSISTANTS-STAGE-1` — Stage 1 docs-only package convention
   (resolved, PR #418).
-- `WI-LRH-ASSISTANTS-STAGE-2` — Stage 2 typed models and loaders. Active and
+- `WI-LRH-ASSISTANTS-STAGE-2` — Stage 2 typed models and loaders. Proposed and
   unblocked (2026-12-22); this is the workstream's actionable leaf.
 
 Later stages are filed as their own work items as they become ready.

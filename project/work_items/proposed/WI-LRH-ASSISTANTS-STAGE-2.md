@@ -5,7 +5,7 @@ blocked: false
 id: WI-LRH-ASSISTANTS-STAGE-2
 title: Stage 2 — Assistant typed models and loaders
 type: deliverable
-status: active
+status: proposed
 owner: anthony
 contributors:
   - anthony

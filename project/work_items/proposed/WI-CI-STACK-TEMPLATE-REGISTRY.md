@@ -160,3 +160,6 @@ No hard `depends_on`. Work in order: evidence, verdict, registry and gate, boots
 - Which repos to dogfood: Velumin for Rust (has `Cargo.toml`) and which of LCATS, Taurcode, or Taurworks for Python?
 - Option name and spelling for `lrh project init` (provisional: `--ci-template auto|<entry>`).
 - When a named entry is applied to a new repository, does the template create a minimal `pyproject.toml` or `Cargo.toml`, or leave that to the language tooling?
+- What should a named entry do on a repository whose stack the detector does not recognise (for example JavaScript), and on one that already matches it?
+- Should a retrofit be all-or-nothing? Adding only the missing files could leave a new workflow calling existing scripts with a different interface; Velumin already has `scripts/format`, `scripts/lint`, and `scripts/test`.
+- Is one Rust repository enough evidence, given that `docs/how-to/project-setup/ci.md` section 10 asks for several repositories to agree before using templates?

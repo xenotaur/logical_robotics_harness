@@ -180,6 +180,7 @@ After `failed` the child writes nothing more and exits: code 3, or 4 for
 | `invalid_launch_id` | Launch ID missing or outside the allowed alphabet/length. | Bug in the supervisor. |
 | `invalid_workspace` | Path relative, missing, not a directory, unusable (for example a name too long or no permission), or over 4,096 bytes (as requested or once resolved). | Ask the user to fix Settings. |
 | `workspace_not_lrh_project` | Directory has no LRH control directory. | Ask the user to fix Settings. |
+| `profile_unavailable` | The selected Meta profile (`LRH_PROFILE` or `--profile`) is missing, invalid or unreadable. | Show failed; explain `lrh meta init --profile <name>`. |
 | `bind_failed` | Loopback bind failed or bound a non-loopback address. | Show failed; offer retry. |
 | `startup_self_check_failed` | Server did not answer its own status route correctly. | Show failed; offer retry. |
 | `start_request_timeout` | No `start` within `--desktop-start-timeout`. | Supervisor was too slow or wrote nothing. |

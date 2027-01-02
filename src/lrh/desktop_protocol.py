@@ -104,6 +104,14 @@ class ProtocolError(Exception):
         self.details = dict(details or {})
 
 
+class ProfileUnavailableError(ValueError):
+    """The selected Meta profile is missing or cannot be used.
+
+    A server factory raises it so the failure is reported as
+    ``profile_unavailable`` rather than as a failed bind.
+    """
+
+
 class ServerHandle(Protocol):
     """The subset of ``socketserver.BaseServer`` the lifecycle relies on."""
 
@@ -701,6 +709,12 @@ def run_session(
         launch_id = request.launch_id
         try:
             server = server_factory(workspace.project_root)
+        except ProfileUnavailableError as err:
+            return fail(
+                launch_id,
+                ProtocolError("profile_unavailable", str(err)),
+                EXIT_STARTUP_FAILED,
+            )
         except (OSError, ValueError) as err:
             return fail(
                 launch_id,

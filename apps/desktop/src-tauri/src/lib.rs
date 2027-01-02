@@ -2,10 +2,11 @@
 //!
 //! The [`shell`] owns the windows, menus, navigation policy, and Settings
 //! commands, and drives the owned-server [`supervisor`]. [`settings`] holds
-//! the private configuration and [`browser`] the narrow link handoff
+//! the private configuration, [`profile`] selects a named profile, and [`browser`] the narrow link handoff
 //! (WI-LRH-CONSOLE-DESKTOP-SUPERVISOR, -SHELL, and -SETTINGS).
 
 pub mod browser;
+pub mod profile;
 pub mod settings;
 pub mod shell;
 pub mod supervisor;

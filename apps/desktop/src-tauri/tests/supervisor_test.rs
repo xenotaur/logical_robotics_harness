@@ -112,6 +112,24 @@ def ready(**overrides):
     send(message)
 "#;
 
+#[test]
+fn removed_variables_never_reach_the_backend() {
+    // The test process always has PATH, so the fake would see it if the
+    // removal were skipped.
+    assert!(std::env::var_os("PATH").is_some());
+    let mut config = fake_config(
+        r#"ready(backend={"name": "PATH" in os.environ and "inherited" or "removed"})
+sys.stdin.readline()"#,
+    );
+    config.env_remove.push("PATH".into());
+    let supervisor = Supervisor::new(config);
+
+    let handshake = supervisor.start().expect("fake backend starts");
+
+    assert_eq!(handshake.backend["name"], "removed");
+    supervisor.stop();
+}
+
 #[cfg(unix)]
 fn pid_alive(pid: u32) -> bool {
     let pid = libc::pid_t::try_from(pid).expect("pid fits pid_t");

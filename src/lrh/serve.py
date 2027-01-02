@@ -5073,11 +5073,11 @@ def _desktop_server_factory(
         interactive=interactive,
         profile=profile,
     )
+    # Only a selected profile can make this check fail.
     try:
         warning = check_selected_profile(config)
-    except meta_workspace.MetaWorkspaceResolutionError as err:
-        # The protocol reports a ValueError from the factory as a failed start.
-        raise ValueError(str(err)) from err
+    except (meta_workspace.MetaWorkspaceResolutionError, OSError, ValueError) as err:
+        raise desktop_protocol.ProfileUnavailableError(str(err)) from err
     if warning is not None:
         print(warning, file=sys.stderr)
     return create_http_server(config)

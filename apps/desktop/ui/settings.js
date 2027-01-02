@@ -87,7 +87,9 @@ function collect() {
 async function loadSettings() {
   const view = await invoke("get_settings");
   $("source").textContent =
-    (SOURCES[view.source] || "") +
+    (view.bad_profile
+      ? "Nothing was read, and nothing can be saved."
+      : SOURCES[view.source] || "") +
     (view.config_path ? ` Configuration file: ${view.config_path}` : "");
   $("problem").hidden = !view.problem;
   $("problem").textContent =

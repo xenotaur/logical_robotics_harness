@@ -200,6 +200,8 @@ pub struct LaunchConfig {
     pub project_root: PathBuf,
     /// Extra environment for the child, on top of the inherited environment.
     pub env: Vec<(OsString, OsString)>,
+    /// Inherited variables the child must not see.
+    pub env_remove: Vec<OsString>,
     pub startup_timeout: Duration,
     pub shutdown_timeout: Duration,
     pub terminate_timeout: Duration,
@@ -214,6 +216,7 @@ impl LaunchConfig {
             serve_args: Vec::new(),
             project_root: project_root.into(),
             env: Vec::new(),
+            env_remove: Vec::new(),
             startup_timeout: DEFAULT_STARTUP_TIMEOUT,
             shutdown_timeout: DEFAULT_SHUTDOWN_TIMEOUT,
             terminate_timeout: DEFAULT_TERMINATE_TIMEOUT,
@@ -632,7 +635,11 @@ impl OwnedServer {
         command
             .args(&self.config.program_args)
             .args(["serve", "--desktop-protocol"])
-            .args(&self.config.serve_args)
+            .args(&self.config.serve_args);
+        for key in &self.config.env_remove {
+            command.env_remove(key);
+        }
+        command
             .envs(self.config.env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

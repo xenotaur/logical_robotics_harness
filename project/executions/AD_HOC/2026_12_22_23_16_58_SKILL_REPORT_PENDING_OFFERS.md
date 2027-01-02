@@ -2,14 +2,14 @@
 execution_id: 2026_12_22_23_16_58_SKILL_REPORT_PENDING_OFFERS
 prompt_id: PROMPT(AD_HOC:SKILL_REPORT_PENDING_OFFERS)[2026-12-22T21:04:59+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1021
-commit:
+commit: caa737b9f8a9a9846ddfd1f0c54ecbfb390aaf3d
 created_at: 2026-12-22T23:16:58+00:00
 agent: claude_app
 instruction_source: project/design/proposals/proposed/skill-report-pending-offers/00_proposal.md
-session_transcript: pending
+session_transcript: claude-app:fea556ca-32b0-41b8-b78c-0da5aea2453d
 ---
 
 # Summary

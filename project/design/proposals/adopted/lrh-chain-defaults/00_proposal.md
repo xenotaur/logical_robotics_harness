@@ -12,7 +12,7 @@ related_design:
   - project/work_items/resolved/WI-REVIEW-ROUND-ESCALATION-GATE.md
   - src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md
   - project/work_items/resolved/WI-SKILLS-LRH-SELF-REVIEW.md
-  - project/design/proposals/proposed/lrh-land-execute/00_proposal.md
+  - project/design/proposals/adopted/lrh-land-execute/00_proposal.md
 implemented_by:
   - WI-DEC-CHAIN-INIT-SKIP-AMENDMENT
   - WI-LRH-CHAIN-DEFAULTS-INCREMENT-1
@@ -406,4 +406,4 @@ Background section as a proposed default; these supersede it.
 - `project/work_items/resolved/WI-REVIEW-ROUND-ESCALATION-GATE.md`
 - `src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md`
 - `project/work_items/resolved/WI-SKILLS-LRH-SELF-REVIEW.md`
-- `project/design/proposals/proposed/lrh-land-execute/00_proposal.md`
+- `project/design/proposals/adopted/lrh-land-execute/00_proposal.md`

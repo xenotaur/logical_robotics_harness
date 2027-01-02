@@ -11,7 +11,7 @@ related_focus:
 related_roadmap:
   - ROADMAP-PHASE-03
 related_design:
-  - project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md
+  - project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md
   - project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md
   - project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md
   - project/design/proposals/adopted/lrh-antigravity-conversation-exporter/00_proposal.md

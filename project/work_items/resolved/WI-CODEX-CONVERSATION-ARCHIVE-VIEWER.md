@@ -16,7 +16,7 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-CODEX-CONVERSATION-EXPORTER
 related_design:
-  - project/design/proposals/proposed/lrh-codex-conversation-exporter/00_proposal.md
+  - project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
 depends_on:
@@ -192,6 +192,6 @@ existing validation contract instead of defining its own export semantics.
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/proposed/WS-LRH-CODEX-CONVERSATION-EXPORTER.md`
-- Governing proposal: `project/design/proposals/proposed/lrh-codex-conversation-exporter/00_proposal.md`
+- Governing proposal: `project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md`
 - Broader storage direction: `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Session archive context: `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`

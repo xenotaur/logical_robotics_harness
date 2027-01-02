@@ -12,7 +12,7 @@ summary: >
 related_focus: []
 related_roadmap: []
 related_design:
-  - project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md
+  - project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md
   - project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md
   - project/workstreams/resolved/WS-LRH-CODEX-CONVERSATION-EXPORTER.md
   - experimental/save_codex_threads/findings.md
@@ -124,7 +124,7 @@ Expected follow-on items after the first implementation lands:
 ## Relationship to Design
 
 - Governing follow-on proposal:
-  `project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md`
+  `project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md`
 - Prior adopted exporter proposal:
   `project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md`
 - Prior resolved workstream:

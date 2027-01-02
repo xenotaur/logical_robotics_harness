@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-LRH-CODEX-APP-SERVER-EXPORT
 related_design:
-  - project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md
+  - project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md
   - project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md
   - docs/reference/cli/conversation.md
   - project/executions/AD_HOC/2026_08_08_21_03_32_CODEX_APP_SERVER_EXPORT_DOGFOOD.md

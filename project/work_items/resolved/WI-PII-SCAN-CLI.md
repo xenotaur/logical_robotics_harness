@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-PII-SCAN
 related_design:
-  - project/design/proposals/proposed/lrh-pii-scan/00_proposal.md
+  - project/design/proposals/adopted/lrh-pii-scan/00_proposal.md
 depends_on:
   - WI-PII-SCAN-RULE-TAXONOMY
   - WI-PII-SCAN-LAYER1-ENUMERATOR
@@ -102,4 +102,4 @@ Depends on all four prior work items — this item only wires already-implemente
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/proposed/WS-PII-SCAN.md`
-- Design: `project/design/proposals/proposed/lrh-pii-scan/00_proposal.md`
+- Design: `project/design/proposals/adopted/lrh-pii-scan/00_proposal.md`

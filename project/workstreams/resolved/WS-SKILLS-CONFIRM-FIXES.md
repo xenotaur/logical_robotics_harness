@@ -11,7 +11,7 @@ summary: >
   review threads the diff plainly satisfies, surfaces the exceptions, and ends
   at a merge-readiness verdict without merging the PR.
 related_design:
-  - project/design/proposals/proposed/lrh-confirm-fixes/00_proposal.md
+  - project/design/proposals/adopted/lrh-confirm-fixes/00_proposal.md
   - project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md
 work_items:
   - WI-SKILLS-LRH-CONFIRM-FIXES

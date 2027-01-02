@@ -13,8 +13,8 @@ summary: >
 related_focus: []
 related_roadmap: []
 related_design:
-  - project/design/proposals/proposed/lrh-codex-conversation-exporter/00_proposal.md
-  - project/design/proposals/proposed/lrh-codex-conversation-exporter/README.md
+  - project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md
+  - project/design/proposals/adopted/lrh-codex-conversation-exporter/README.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - docs/conversations/conversation-capture-options.md
@@ -160,9 +160,9 @@ follow-up behavior not covered by the linked inspector item:
 ## Relationship to Design
 
 - Governing proposal:
-  `project/design/proposals/proposed/lrh-codex-conversation-exporter/00_proposal.md`
+  `project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md`
 - Proposal-set README:
-  `project/design/proposals/proposed/lrh-codex-conversation-exporter/README.md`
+  `project/design/proposals/adopted/lrh-codex-conversation-exporter/README.md`
 - Broader conversation storage direction:
   `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Related session archive direction:

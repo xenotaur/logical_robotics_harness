@@ -174,7 +174,7 @@ retired `WI-EXEC-SESSIONS-DISCOVERY` id.
 ## Relationship to Design
 
 - Governing proposal:
-  `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+  `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`
 - Amended prior proposal (Stage 3 points here):
   `project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`
 - Sibling workstream (resolved session-id leaves):

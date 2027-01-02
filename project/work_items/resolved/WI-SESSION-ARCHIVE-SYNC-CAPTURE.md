@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-SESSION-ARCHIVE-SYNC
 related_design:
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
 depends_on: []
 blocked_by: []
@@ -185,4 +185,4 @@ workstream: `WS-SESSION-ARCHIVE-SYNC`.
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/active/WS-SESSION-ARCHIVE-SYNC.md`
-- Design: `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+- Design: `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`

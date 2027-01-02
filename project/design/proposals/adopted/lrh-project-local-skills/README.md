@@ -9,8 +9,18 @@ per-machine installation command.
 
 `adopted` / `partial`
 
-`lrh-create-skill` and `lrh-work-item` are shipped. `lrh setup` and
-`lrh-implement` remain to be implemented.
+Shipped: `lrh-create-skill`, `lrh-work-item`, `lrh-implement`, and the
+installer, proposed as `lrh setup` and since renamed to
+`lrh skills install`. `lrh skills status` (from the target-aware install
+proposal) covers part of Stage 3.
+
+Deferred, with no work items filed:
+
+- Stage 3: installed-version tracking, and asking about each conflict on
+  upgrade. Today modified skills are skipped with a warning, `--diff`
+  previews the differences, and `--force` overwrites.
+- Stage 4: project integration, meaning an "LRH Skills" section in a
+  project's `CLAUDE.md`, plus work item and skill index integration.
 
 ## Documents
 

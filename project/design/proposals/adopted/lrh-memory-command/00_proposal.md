@@ -17,7 +17,7 @@ related_design:
   - project/design/backlog.md
   - experimental/rescue_claude_sessions/findings.md
   - experimental/rescue_claude_sessions/README.md
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
 ---
 
 # LRH Memory Command — Validated Cross-Agent Writes and Durable Archival for Claude Code Memory
@@ -46,7 +46,7 @@ Both gaps share a root cause and a fix pattern already proven in this codebase. 
 
 ### Demand search
 - Work items: None found requesting this specifically.
-- Proposals: None found requesting this specifically. (`project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md` is the closest sibling — it solves the isomorphic problem for transcripts and is the pattern this proposal extends — but it does not itself request memory coverage.)
+- Proposals: None found requesting this specifically. (`project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md` is the closest sibling — it solves the isomorphic problem for transcripts and is the pattern this proposal extends — but it does not itself request memory coverage.)
 - Backlog: Found — `project/design/backlog.md`, entry "`lrh memory` command to make cross-agent memory writes well-formed by construction," including the archival-gap addendum appended 2026-08-18. This proposal is the design response to that entry, not independent work.
 - Recommendation: **Offer to close/link** the backlog entry once implementation work items exist (this proposal is documentation-only and does not itself close it).
 
@@ -274,7 +274,7 @@ Conservative, structural-only fix-up — frontmatter and index fields, never bod
 - Backlog entry: `project/design/backlog.md`, "`lrh memory` command to make cross-agent memory writes well-formed by construction"
 - Evidence: `experimental/rescue_claude_sessions/findings.md`
 - Ownership/runbook context: `experimental/rescue_claude_sessions/README.md`
-- Sibling proposal (transcript archival precedent this extends): `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+- Sibling proposal (transcript archival precedent this extends): `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`
 - Existing production helper to reuse: `src/lrh/prompt_workflow_sessions.py:515` (`project_slug_for_path`)
 - Existing archival precedent to extend: `src/lrh/prompt_workflow_sessions.py:255` (`mirror_transcript`, never-shrink invariant)
 - Existing export precedent to extend: `src/lrh/prompt_workflow_sessions.py:401-462` (`harvest_export_metadata`, `sync_export`)

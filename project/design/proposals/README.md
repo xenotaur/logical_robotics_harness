@@ -61,17 +61,6 @@ The rejected, superseded, and deferred buckets have no proposal sets yet.
 
 ### Adopted
 
-[`adopted/lrh-execution-sessions/`](adopted/lrh-execution-sessions/)
-— Formalizes the three-phase execution session model (design → instruction → execution) for
-Claude.app and Codex Cloud workflows; proposes optional `agent`, `instruction_source`, and
-`session_transcript` fields for execution records to make Claude.app-driven PRs traceable to their
-source session JSONL; integrates execution sessions into the existing workstream → work-item →
-execution-record hierarchy; and notes where Taurcode meta-prompts belong in LRH's distribution
-model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). Status: `adopted` /
-`implemented` (docs and `lrh validate` changes landed via `WI-EXEC-SESSIONS-DOCS` and
-`WI-EXEC-SESSIONS-SCHEMA`; session discovery via `PROP-LRH-SESSION-ARCHIVE-SYNC`; the skill stage
-via `/lrh-implement`; `lrh snapshot` reporting is deferred).
-
 [`adopted/design-proposal-lifecycle-traceability/`](adopted/design-proposal-lifecycle-traceability/)
 — Proposes first-class design-proposal decision lifecycle metadata,
 separate implementation lifecycle metadata, and traceability to work
@@ -159,6 +148,17 @@ contract until the Jules export format is known. Status: `adopted` /
 request` templates inspire skill references but remain separate artifacts.
 Status: `adopted` / `implemented`.
 
+[`adopted/lrh-execution-sessions/`](adopted/lrh-execution-sessions/)
+— Formalizes the three-phase execution session model (design → instruction → execution) for
+Claude.app and Codex Cloud workflows; proposes optional `agent`, `instruction_source`, and
+`session_transcript` fields for execution records to make Claude.app-driven PRs traceable to their
+source session JSONL; integrates execution sessions into the existing workstream → work-item →
+execution-record hierarchy; and notes where Taurcode meta-prompts belong in LRH's distribution
+model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). Status: `adopted` /
+`implemented` (docs and `lrh validate` changes landed via `WI-EXEC-SESSIONS-DOCS` and
+`WI-EXEC-SESSIONS-SCHEMA`; session discovery via `PROP-LRH-SESSION-ARCHIVE-SYNC`; the skill stage
+via `/lrh-implement`; `lrh snapshot` reporting is deferred).
+
 [`adopted/lrh-export-session-id-skill-families/`](adopted/lrh-export-session-id-skill-families/)
 — Unifies conversation export and session identity into two skill families:
 `/lrh-export` and `/lrh-session-id` dispatchers that detect the vendor and run
@@ -221,11 +221,11 @@ repo-configurable rules. Status: `adopted` / `implemented`.
 
 [`adopted/lrh-project-local-skills/`](adopted/lrh-project-local-skills/)
 — Establishes first-class Claude Code skill support in LRH: the `src/lrh/skills/` package directory,
-the `lrh-create-skill` and `lrh-work-item` distributable skills, and the `lrh setup` per-machine
-installer. A sub-proposal (`01_lrh_implement_skill.md`) designs `/lrh-implement`, the skill that
+the `lrh-create-skill` and `lrh-work-item` distributable skills, and a per-machine installer
+(proposed as `lrh setup`, now `lrh skills install`). A sub-proposal (`01_lrh_implement_skill.md`) designs `/lrh-implement`, the skill that
 encodes the three-phase execution session model for implementing work items. Status: `adopted` /
-`partial` (`lrh-create-skill` and `lrh-work-item` shipped; `lrh-implement` and `lrh setup`
-remain to be implemented).
+`partial` (the skills and installer shipped; installed-version tracking, per-conflict
+upgrade prompts, and project `CLAUDE.md` integration are deferred).
 
 [`adopted/lrh-secrets-command/`](adopted/lrh-secrets-command/)
 — Graduates LCATS's experimental secrets-hygiene scripts into a permanent `lrh

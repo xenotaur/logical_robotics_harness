@@ -24,8 +24,10 @@ Codex reported no findings on `a18ffcf8`. Thread-resolution verdict: green.
 
 # Validation
 
-All 6 CI checks passed on `8fc43f9c`. `lrh validate`: see the commit.
+All 6 CI checks passed on `8fc43f9c`. `lrh validate`: 0 errors, 1 pre-existing warning.
 
 # Follow-up
 
-Re-check CI and review on the head that carries this record.
+Re-check CI and review on the head that carries this record. An independent
+review then found a conflict with `main` in `project/sessions/index.jsonl`;
+it was resolved by merging `main` and keeping both rows, with the user's approval.

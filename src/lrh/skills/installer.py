@@ -62,11 +62,19 @@ class SkillResult:
     status: SkillStatus
 
 
+class SkillIssueSeverity(str, Enum):
+    ERROR = "error"
+    WARNING = "warning"
+
+
 @dataclass(frozen=True)
 class SkillCheckIssue:
+    """A compatibility issue; only `ERROR` issues make `lrh skills check` fail."""
+
     skill_name: str
     code: str
     message: str
+    severity: SkillIssueSeverity = SkillIssueSeverity.ERROR
 
 
 @dataclass(frozen=True)
@@ -1097,6 +1105,8 @@ def _compatibility_issues(
                             "`argument-hint` has no Codex metadata equivalent"
                             " and will be stripped"
                         ),
+                        # Stripping is the Codex renderer's intended output.
+                        severity=SkillIssueSeverity.WARNING,
                     )
                 )
 
@@ -1183,8 +1193,10 @@ def _codex_policy_issues(
 
 
 def inspection_report_has_failures(report: SkillInspectionReport) -> bool:
+    """Return True for any item not up to date or with an error-severity issue."""
     return any(
-        result.status is not SkillInspectionStatus.UP_TO_DATE or result.issues
+        result.status is not SkillInspectionStatus.UP_TO_DATE
+        or any(issue.severity is SkillIssueSeverity.ERROR for issue in result.issues)
         for result in report.results
     )
 
@@ -1274,8 +1286,9 @@ def format_report(report: InstallReport, dry_run: bool = False) -> str:
 
 
 def format_inspection_report(
-    report: SkillInspectionReport, issue_label: str = "error"
+    report: SkillInspectionReport, issue_label: str | None = None
 ) -> str:
+    """Format a report, labeling issues by severity unless `issue_label` is set."""
     lines: list[str] = []
     for result in report.results:
         if result.status is SkillInspectionStatus.MISSING:
@@ -1299,5 +1312,6 @@ def format_inspection_report(
                 and issue.code == "source_error"
             ):
                 continue
-            lines.append(f"  {issue_label}: {issue.skill_name}: {issue.message}")
+            label = issue_label or issue.severity.value
+            lines.append(f"  {label}: {issue.skill_name}: {issue.message}")
     return "\n".join(lines)

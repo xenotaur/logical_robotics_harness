@@ -101,14 +101,17 @@ procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
 section is self-contained for installed client skills.
 
 
+<!-- GATE-DEFINITION -->
 Work through these steps in order. Do not skip Step 2 (chain authorization
 gate) — it must precede Step 3's implementation work. Step 1 deliberately
 front-loads the deterministic setup that `/lrh-implement` used to ask about
 later, so Step 2 can approve one complete run plan instead of a vague chain
 followed by a second, restated plan gate.
+<!-- /GATE-DEFINITION -->
 
 ### Step 1 — Resolve the target work item
 
+<!-- GATE-DEFINITION -->
 **Fetch once, before either branch below.** Both the `WI-ID` and `WS-ID`
 cases run a prerequisite lifecycle check (`WI-EXECUTE-EARLY-CREATION-PR-CHECK`,
 extended by `WI-EXECUTE-OPEN-PREREQ-PR-STOP`) against the local
@@ -123,7 +126,9 @@ report that as a blocker** — never continue on a stale ref:
 ```bash
 git fetch -q origin main
 ```
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Given `WI-ID`:** enforce `depends_on` — read the work item's
 frontmatter. Each entry is a bare `WI-*` ID with no embedded status;
 locate that WI's own file the same way the `WS-ID` case below locates a
@@ -232,7 +237,9 @@ Record the structured `prompt_ready` value and any warnings for the Step 2
 run-plan presentation. If the item is not prompt-ready, carry that warning into
 the Step 2 gate rather than asking separately here; the human's Step 2 reply
 decides whether to continue with that known readiness risk.
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Given `WS-ID`:** find the next ready WI per `PROP-LRH-LAND-EXECUTE`'s
 exact rule ("Chosen scope", `00_proposal.md:221-225`): "find the next
 **ready WI** (status `proposed`, `depends_on` satisfied, `prompt_ready:
@@ -240,6 +247,7 @@ yes` in `lrh work-items readiness` structured output — not merely a zero
 exit code — and no `in_progress` or `landed` execution record), then
 proceed as WI-ID." That rule presupposes an ordered candidate list, which
 comes from the workstream itself:
+<!-- /GATE-DEFINITION -->
 
 ```bash
 find project/workstreams/ -name "<WS-ID>.md"
@@ -252,6 +260,7 @@ order** — do not evaluate WIs from any other workstream, and do not
 guess an ordering the workstream file doesn't state. For each candidate,
 in order:
 
+<!-- GATE-DEFINITION -->
 **Prerequisite lifecycle check first, before readiness** — same reason as
 the `WI-ID` case above: `lrh work-items readiness` reads whatever file is in
 the local working tree, so running it before this check would still
@@ -276,7 +285,9 @@ list is mostly already-`resolved` WIs, and enumerating every open PR for
 each would be slow and noisy. The lookup runs lazily, once, after the whole
 list is evaluated and only if no ready WI exists (see below). Do not run
 readiness for a candidate that fails this check.
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Blocked candidates are ineligible too.** For a candidate that passes the
 availability check, run the `WI-ID` case's blocked-check snippet with
 `<WI-ID>` replaced by the candidate's ID. On `verdict=blocked` skip it and
@@ -284,7 +295,9 @@ continue in list order, recording the candidate and its `blocked_reason`;
 on `verdict=unknown` skip it and record that its flag could not be read. Do
 not run readiness for either, and never run the open-PR lookup for them (no
 PR can settle an open decision).
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 Only for a candidate that passes both checks, run readiness:
 
 ```bash
@@ -429,6 +442,7 @@ forbidden actions, or related workstreams is material. Pure reformatting,
 wording tightening that does not alter meaning, or reordering of
 already-approved validation commands when the command set is unchanged is not
 material.
+<!-- /GATE-DEFINITION -->
 
 ### Step 2 — Chain authorization gate
 
@@ -505,6 +519,7 @@ re-eliciting them from scratch.
 
 ### Step 3 — Implement (inline `/lrh-implement`)
 
+<!-- GATE-DEFINITION -->
 Read `/lrh-implement/SKILL.md` and execute its workflow directly in this
 session for the `WI-ID` resolved in Step 1. Steps 1, 1.5, 2, and 3 were already
 performed in Step 1.5 above; do not re-mint the prompt ID or re-run idempotence
@@ -513,7 +528,9 @@ At `/lrh-implement` Step 4, pass the approved run plan and apply that step's
 divergence-only rule. If there is no material divergence, proceed to Step 5
 without a second human ask; if there is material divergence, stop at the Step 4
 gate and ask with a structured diff.
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 **Confirm the execution record's `pr:` field is populated before
 proceeding to Step 4.** `/lrh-implement`'s own Step 9 passes
 `--pr <pr-url-from-step-8>` to `record-execution`, and backfills `pr:` and
@@ -527,6 +544,7 @@ primary record without it is invisible to that search. `/lrh-land` would
 fall back to an `AD_HOC` backfill, and closeout's matrix does not resolve a
 WI for `AD_HOC`, so the target `WI-ID` would stay `proposed` even after the
 PR merges.
+<!-- /GATE-DEFINITION -->
 
 **If Step 1.5 matched a prior `execution_id` for `--rerun-of` (the rerun
 case), add it to that same Step 9 call:** `lrh prompt record-execution ...
@@ -534,12 +552,14 @@ case), add it to that same Step 9 call:** `lrh prompt record-execution ...
 Omit the flag entirely when Step 1.5 found no match — an absent
 `--rerun-of` is the correct value for a first attempt, not a gap to fill.
 
+<!-- GATE-DEFINITION -->
 **If `/lrh-implement`'s own steps stop and report** (e.g. an idempotence
 check finds a prior `landed`/`in_progress` record), do not attempt to
 route around it — but do not just return either: go to Step 5 first and
 record this as a `stopped` action, then report. Skipping straight to
 reporting on a stop makes the run journal's own `result: stopped` value
 unreachable.
+<!-- /GATE-DEFINITION -->
 
 ### Step 4 — Land (inline `/lrh-land`)
 
@@ -549,9 +569,11 @@ confirm-fixes (including Step 8's provisional no-progress review cap —
 reuse it as-is; do not build a second, parallel review-cap mechanism), the
 merge gate, and closeout.
 
+<!-- GATE-DEFINITION -->
 If `/lrh-land`'s own steps stop and report, same principle as Step 3: go
 to Step 5 first and record it as a `stopped` action, then report — do not
 skip straight to reporting.
+<!-- /GATE-DEFINITION -->
 
 ### Step 5 — Run journal
 
@@ -770,6 +792,7 @@ Before reporting completion, verify:
 
 ---
 
+<!-- GATE-DEFINITION -->
 ## What This Skill Does Not Do
 
 - Does not create work items, workstreams, or proposals when no ready WI
@@ -790,3 +813,4 @@ Before reporting completion, verify:
   constraint.
 - Does not implement a persistent run journal — the scratchpad journal is
   a prototype (per `PROP-LRH-LAND-EXECUTE` Decision 8).
+<!-- /GATE-DEFINITION -->

@@ -10,7 +10,7 @@ implemented_by:
   - WI-GATE-POLICY-CASCADE-STAGE3
 related_design:
   - project/design/proposals/proposed/invocation-and-gate-reset/00_proposal.md
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md
   - project/memory/decisions/DEC-CHAIN-INIT-SKIP-CONSENT.md
   - project/memory/decisions/DEC-AGENT-EXECUTED-MERGE-GATE.md
@@ -116,7 +116,10 @@ the executing skill must verify and record all of the following:
   the human initiation act;
 - local skip consent exists and is bound to the exact current
   `project/config/chain-defaults.yaml` blob hash;
-- no special condition from `DEC-CHAIN-INIT-SKIP-CONSENT` fired.
+- no special condition from `DEC-CHAIN-INIT-SKIP-CONSENT` fired;
+- the skill installation the run was started from is watched by the
+  gate-definition staleness check, or the repository is the LRH harness, which
+  watches its own sources (added by `WI-CHAIN-SKIP-REQUIRES-WATCHED-INVOKER`).
 
 The evidence can be a displayed gate preflight plus an execution-record or
 run-journal note naming the user message, resolved target, profile hash, and

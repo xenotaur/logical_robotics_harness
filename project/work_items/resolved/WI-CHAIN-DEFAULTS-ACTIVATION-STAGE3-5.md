@@ -20,7 +20,7 @@ related_workstreams:
 related_design:
   - project/design/proposals/proposed/invocation-and-gate-reset/00_proposal.md
   - project/design/proposals/adopted/lrh-gate-policy/00_proposal.md
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/memory/decisions/DEC-GATE-POLICY-CASCADE.md
   - project/memory/decisions/DEC-CHAIN-INIT-SKIP-CONSENT.md
 depends_on:

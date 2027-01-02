@@ -6,7 +6,7 @@ status: resolved
 stage: closed
 summary: "Orchestrates the 3-tranche implementation of the Antigravity conversation session exporter, spanning Python API library code, lrh conversation CLI integration, and a native Antigravity skill package."
 related_design:
-  - project/design/proposals/proposed/lrh-antigravity-conversation-exporter/00_proposal.md
+  - project/design/proposals/adopted/lrh-antigravity-conversation-exporter/00_proposal.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
 work_items:
   - WI-ANTIGRAVITY-CONVERSATION-EXPORT-API

@@ -156,5 +156,5 @@ only forks a duplicate when it is first touched under the new path.
 Everything here is provisional per `experimental/README.md`. If this becomes
 routine rather than incidental, promote it through a reviewed work item under
 `WS-SESSION-ARCHIVE-SYNC`, whose proposal
-(`project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`)
+(`project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`)
 already covers session-id mapping and durable transcript reconciliation.

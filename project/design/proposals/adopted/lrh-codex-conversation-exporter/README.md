@@ -36,4 +36,4 @@ If adopted later, this proposal would likely inform future updates to:
 - `docs/reference/cli/conversation.md`
 - `docs/reference/cli/serve.md`
 - `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
-- `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+- `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`

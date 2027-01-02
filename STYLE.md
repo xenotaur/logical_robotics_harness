@@ -343,6 +343,14 @@ For example, `src/lrh/cli/main.py` registers many subcommands, so the tests for
   `unittest` discovery finds its tests.
 - Modules without multiple distinct features keep the single mirrored test file.
 
+`tests/meta_tests/` is a documented special case: alongside its module mirrors,
+it groups tests by `lrh meta` subcommand, in files such as `config_test.py` and
+`set_unset_test.py`. A subcommand's file usually pairs a library test class
+with a CLI test class, but need not (`where_test.py` is CLI-only). Tests for a
+new `lrh meta` subcommand follow the same grouping. This applies to
+`tests/meta_tests/` only; see
+`project/audits/2026-12-20-meta-tests-layout-audit.md` for the reasoning.
+
 Exceptions are allowed for tests whose scope is intentionally broader than one
 module, but their names should say so clearly. Use suffixes such as
 `_integration_test.py` or `_smoke_test.py` for integration flows and smoke

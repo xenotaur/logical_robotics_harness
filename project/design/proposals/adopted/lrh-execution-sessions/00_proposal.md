@@ -2,14 +2,15 @@
 id: PROP-LRH-EXECUTION-SESSIONS
 type: design_proposal
 title: LRH Execution Sessions — Three-Phase Model and Claude.app Session Traceability
-status: proposed
+status: adopted
 created_on: 2026-06-23
-updated_on: 2026-12-31
-implementation_status: partial
+updated_on: 2026-12-22
+implementation_status: implemented
 implemented_by:
   - WI-EXEC-SESSIONS-DOCS
   - WI-EXEC-SESSIONS-SCHEMA
   - WI-SESSION-ARCHIVE-SYNC-RECONCILER
+  - WI-SKILLS-LRH-IMPLEMENT
 supersedes: []
 superseded_by: null
 related_design:
@@ -38,8 +39,9 @@ record system. The proposal defines three components:
 2. Optional new **execution record fields** that reference the
    instruction-phase artifact and the Claude.app session transcript as
    supporting observability artifacts.
-3. **Taurcode meta-prompt placement** in LRH's distribution model and
-   a path toward a future `lrh-execution-session` Claude Code skill.
+3. **Taurcode meta-prompt placement** in LRH's distribution model. The
+   `lrh-execution-session` Claude Code skill also proposed here was
+   superseded by `/lrh-implement`.
 
 This proposal is documentation-only. No CLI command, schema validator
 change, or runtime behavior change is delivered in the proposal PR.
@@ -320,10 +322,10 @@ lrh search executions "claude_app" --project-root .
 lrh search executions "session_transcript" --project-root .
 ```
 
-No new CLI command is required for Stage 1. `lrh sessions discover`
-(Stage 3, since delivered) scans
-`~/.claude/projects/<project-slug>/` to list the transcripts for one
-project folder.
+No new CLI command is required for Stage 1. A future `lrh sessions
+discover` command (Stage 3) could scan
+`~/.claude/projects/<project-slug>/` to list all sessions associated
+with the current project. That command has since shipped; see Stage 3.
 
 ### 3. LRH control plane integration
 
@@ -397,8 +399,8 @@ execution session model for any task") belongs at the package tier.
 #### `lrh-execution-session` skill — superseded by `/lrh-implement`
 
 The originally proposed `lrh-execution-session` skill has been superseded.
-`/lrh-implement` (shipped in WS-SKILLS, resolved 2026-06-28) covers all
-seven steps of the originally planned skill and adds readiness checking,
+`/lrh-implement` (shipped in WS-SKILLS, resolved 2026-06-28) covers the
+required steps of the originally planned skill and adds readiness checking,
 a human plan-confirm gate, and branch creation. `PROP-LRH-PROJECT-LOCAL-SKILLS`
 is already adopted and the project-local skill mechanism is in place.
 
@@ -412,7 +414,8 @@ For reference, the seven steps the skill was intended to cover:
 6. Running validation.
 7. Creating the PR and the execution record with the new optional fields filled in.
 
-All seven are implemented in `/lrh-implement`. A separate
+All but step 4 are implemented in `/lrh-implement`; the optional
+meta-prompt step is not part of that skill. A separate
 `lrh-execution-session` skill is not warranted. See Stage 4 in the
 implementation plan below.
 
@@ -420,8 +423,7 @@ implementation plan below.
 
 The schema additions (new optional fields in execution records) in
 Stage 1 do not depend on `PROP-LRH-PROJECT-LOCAL-SKILLS`. Users can
-populate the new fields manually in execution records even before the
-`lrh-execution-session` skill exists.
+populate the new fields manually in execution records, without any skill.
 
 ## Staged implementation plan
 
@@ -430,7 +432,7 @@ stages, each backed by a separate work item.
 
 ### Stage 0 — This proposal (done)
 
-- `project/design/proposals/proposed/lrh-execution-sessions/` with
+- `project/design/proposals/adopted/lrh-execution-sessions/` with
   this umbrella document and README.
 - Index entry in `project/design/proposals/README.md`.
 
@@ -455,7 +457,7 @@ the optional fields; the skill-internal
 `.claude/skills/lrh-implement/references/execution-session-reference.md`
 remains a secondary, skill-specific reference.
 
-### Stage 2 — Schema validation (`WI-EXEC-SESSIONS-SCHEMA`) — done for the work item's scope; one original bullet deferred
+### Stage 2 — Schema validation (`WI-EXEC-SESSIONS-SCHEMA`) — done; snapshot reporting deferred
 
 - Update `lrh validate` to recognize and validate the optional new
   fields: `agent` value set, `session_transcript` path or short-form,
@@ -463,11 +465,10 @@ remains a secondary, skill-specific reference.
 - Add tests for valid and invalid values. **Done, PR #421.**
 - Add `lrh snapshot project` reporting: counts by `agent` value if
   the field is present; flag records with `session_transcript` that
-  reference missing local files (advisory, not error). **Not built.**
-  `WI-EXEC-SESSIONS-SCHEMA` explicitly moved this to its own Non-Goals
-  when it was implemented, so the work item itself has no remaining
-  criteria — but this original Stage 2 bullet is still undelivered.
-  It remains open if a concrete consumer emerges.
+  reference missing local files (advisory, not error). **Deferred.**
+  `WI-EXEC-SESSIONS-SCHEMA` moved this to its own Non-Goals. At
+  adoption (2026-12-22) it was left out of the required scope; file a
+  work item if a concrete consumer emerges.
 
 Landed in PR #421 (2026-07-25): `lrh validate` now warns (never
 errors) on malformed or absolute-path `session_transcript` values —
@@ -477,7 +478,7 @@ sentinels, and the multi-backend sequence form — and on absolute-path
 (no enum warning), matching its definition above
 (`claude_app | codex_cloud | manual | <other>`).
 
-### Stage 3 — Session discovery (`WI-SESSION-ARCHIVE-SYNC-RECONCILER`) — done as redesigned
+### Stage 3 — Session discovery (`WI-SESSION-ARCHIVE-SYNC-RECONCILER`) — done
 
 - `lrh sessions discover [--project-root .]` — scan
   `~/.claude/projects/<project-slug>/` for JSONL files and list
@@ -489,37 +490,29 @@ sentinels, and the multi-backend sequence form — and on absolute-path
 This stage requires local filesystem access to `~/.claude/projects/`
 and is a new CLI command surface.
 
-**Update (2026-07-29): scope expanded under
-`PROP-LRH-SESSION-ARCHIVE-SYNC`.** `WI-EXEC-SESSIONS-DISCOVERY` is now
-filed as open PR #435 (`discover`/`link`). Session discovery has since
-been folded into a larger design —
-`project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
-— which adds a durable local transcript archive, an `lrh sessions sync`
-reconciler (raw-JSONL mirror plus `/export` `metadata.json` harvest for
-the host↔child identity map), a non-authoritative `project/sessions/`
-index, and both-identifier capture at record creation and closeout. That
-proposal treats `discover`/`link` as one leaf of a four-stage plan; PR
-#435 is to be reconciled against the adopted design once that proposal
-lands. This bullet is retained for history.
+Delivered by PR #509 as part of the larger design in
+`project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`,
+which also added the durable transcript archive and `lrh sessions sync`.
+The earlier `WI-EXEC-SESSIONS-DISCOVERY` filing (PR #435) was closed
+unmerged and is not needed.
 
-**Update (2026-12-31): delivered as redesigned.** PR #435 was closed
-unmerged. `lrh sessions discover` and `lrh sessions link` landed in
-PR #509 (`WI-SESSION-ARCHIVE-SYNC-RECONCILER`). `link` takes
-`--execution-id` and `--child-id` and writes the host id from the
-session index. Two limits are known and accepted for now:
+The shipped commands differ from the two bullets above. `discover` prints
+each session's child id, host id, size and path (`--format json` adds the
+modification time) and does not list linked execution records. `link`
+takes `--child-id` and `--execution-id`, and fails if the child id is not
+in the session index.
 
-- `discover` does not list linked execution records.
-- `discover` covers one project folder per run.
-
-See `docs/reference/cli/sessions.md` for the manual steps and
-`project/design/backlog.md` for when to revisit.
+`discover` also covers only one project folder per run. The manual steps
+for both limits are in `docs/reference/cli/sessions.md`, and
+`project/design/backlog.md` records when to revisit them.
 
 ### Stage 4 — Skill — done (subsumed by /lrh-implement)
 
-The proposed `lrh-execution-session` skill's 7 steps are fully
-covered by `/lrh-implement`, which shipped in WS-SKILLS (resolved).
-`/lrh-implement` covers all seven steps and adds readiness checking,
-a human plan-confirm gate, and branch creation. It populates `agent`,
+The required steps of the proposed `lrh-execution-session` skill are
+covered by `/lrh-implement`, which shipped in WS-SKILLS (resolved). The
+optional meta-prompt step (step 4 above) is not included.
+`/lrh-implement` also adds readiness checking, a human plan-confirm gate,
+and branch creation. It populates `agent`,
 `instruction_source`, and `session_transcript` in every execution
 record it creates.
 
@@ -613,18 +606,21 @@ This proposal can be considered effectively implemented when:
   sufficient to guide a new Claude.app execution session without
   additional tooling.
 
+All four were treated as met at adoption (2026-12-22). The fourth is the
+maintainer's judgment rather than an automated check.
+
 ## Work items
 
-Status as of 2026-12-31:
+Status as of 2026-12-22:
 
 - `WI-EXEC-SESSIONS-DOCS` — update `project/executions/README.md`
   and `PROMPTS.md` to document the three-phase model and optional
   new fields — **resolved** (README: PR #411; PROMPTS.md: PR #432)
 - `WI-EXEC-SESSIONS-SCHEMA` — update `lrh validate` for the new
   optional fields; add tests — **resolved** (PR #421)
-- `WI-EXEC-SESSIONS-DISCOVERY` — closed unmerged (PR #435);
-  `lrh sessions discover` and `lrh sessions link` were delivered by
-  `WI-SESSION-ARCHIVE-SYNC-RECONCILER` — **resolved** (PR #509)
+- `WI-EXEC-SESSIONS-DISCOVERY` — **not filed** (PR #435 closed
+  unmerged); `lrh sessions discover` and `lrh sessions link` shipped
+  under `WI-SESSION-ARCHIVE-SYNC-RECONCILER` (PR #509)
 - `WI-EXEC-SESSIONS-SKILL` — **superseded** by `/lrh-implement`
   (WS-SKILLS); no separate skill needed
 
@@ -642,8 +638,8 @@ this proposal and the 2026-07-23 decision-log entry define.
 - `project/executions/AD_HOC/2026_06_22_12_30_37_REVIEW_RESPONSE_PROTOCOL_FIX.md`
   — the motivating execution record; shows the gap (no `agent`,
   `instruction_source`, or `session_transcript` fields).
-- `PROP-LRH-PROJECT-LOCAL-SKILLS` — proposed skill distribution
-  infrastructure that Stage 4 of this proposal builds on.
+- `PROP-LRH-PROJECT-LOCAL-SKILLS` — adopted skill distribution
+  infrastructure that `/lrh-implement`, which covers Stage 4, ships through.
 - `PROP-WORKSTREAM-EXECUTION-FRAMEWORK` — deferred runtime
   architecture; the observability-vs-evidence distinction used in
   this proposal derives from that framework.

@@ -890,6 +890,27 @@ def main() -> None:
         default="text",
         help="output format (default: text)",
     )
+    chain_defaults_status_parser.add_argument(
+        "--invoker",
+        choices=("claude", "codex", "antigravity"),
+        help=(
+            "agent running the chain; also report `invoker_watched`: whether "
+            "the skill installation it runs from is watched"
+        ),
+    )
+    chain_defaults_status_parser.add_argument(
+        "--invoker-scope",
+        choices=("user", "project"),
+        help="scope of the invoker's installation (default: user)",
+    )
+    chain_defaults_status_parser.add_argument(
+        "--invoker-skills-dir",
+        metavar="DIR",
+        help=(
+            "skills directory the invoker loaded its skill from (the parent of "
+            "the skill's own folder); decides the result when given"
+        ),
+    )
     chain_defaults_restamp_parser = chain_defaults_subparsers.add_parser(
         "restamp",
         help=(
@@ -2334,10 +2355,24 @@ def main() -> None:
         if args.chain_defaults_command == "status":
             if passthrough_args:
                 parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            if args.invoker is None and (
+                args.invoker_scope is not None or args.invoker_skills_dir is not None
+            ):
+                chain_defaults_status_parser.error(
+                    "--invoker-scope and --invoker-skills-dir require --invoker"
+                )
             project_root = Path(args.project_root).expanduser().resolve()
             try:
                 status = chain_defaults_status.compute_status(
-                    project_root=project_root, head=args.head
+                    project_root=project_root,
+                    head=args.head,
+                    invoker=args.invoker,
+                    invoker_scope=args.invoker_scope or "user",
+                    invoker_skills_dir=(
+                        Path(args.invoker_skills_dir)
+                        if args.invoker_skills_dir is not None
+                        else None
+                    ),
                 )
             except chain_defaults_status.ChainDefaultsStatusError as err:
                 print(f"error: {err}", file=sys.stderr)

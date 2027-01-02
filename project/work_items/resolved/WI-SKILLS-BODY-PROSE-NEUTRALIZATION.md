@@ -83,7 +83,7 @@ workflow language.
 
 ## Required Changes
 
-- Review `project/design/proposals/proposed/lrh-skills-target-aware-install/backlog.md`
+- Review `project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md`
   and classify each tracked issue as fixed in canonical prose, fixed in a
   target renderer, deliberately retained with rationale, or deferred with a
   follow-up work item.
@@ -100,7 +100,7 @@ workflow language.
 
 ## Likely Files
 
-- `project/design/proposals/proposed/lrh-skills-target-aware-install/backlog.md`
+- `project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md`
 - `src/lrh/skills/**/SKILL.md`
 - `src/lrh/skills/**/references/*.md`
 - `.claude/skills/**/SKILL.md`

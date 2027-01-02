@@ -19,9 +19,12 @@ remaining gaps against PROP-LRH-EXECUTION-SESSIONS.
 # Result
 
 PR #1039 opened. Adds the manual steps to `docs/reference/cli/sessions.md`, a
-`discover --help` description, a backlog entry, and proposal status updates.
-`implementation_status` stays `partial`: the Stage 2 `lrh snapshot` reporting
-was never built.
+`discover --help` description and a backlog entry.
+
+PR #1011 merged first and moved the proposal to `adopted/` as `adopted` /
+`implemented`, with `lrh snapshot` reporting deferred. This PR's own proposal
+status updates were dropped in favor of that; it adds only a note under Stage 3
+about the limits of `discover`.
 
 # Validation
 

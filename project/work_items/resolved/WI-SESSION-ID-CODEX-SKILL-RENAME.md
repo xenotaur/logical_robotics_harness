@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES
 related_design:
-  - project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md
+  - project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md
   - project/work_items/resolved/WI-CODEX-SESSION-ID-RESOLVER.md
 depends_on:
   - WI-EXPORT-SKILLS-LIVE-SESSION-WORDING

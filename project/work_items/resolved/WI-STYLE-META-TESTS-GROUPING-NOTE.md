@@ -1,11 +1,11 @@
 ---
-resolution: null
+resolution: 'Added a paragraph to STYLE.md § Test Tree Layout documenting the per-subcommand grouping of tests/meta_tests/ in PR #1037 (commit 913d0e15)'
 blocked_reason: null
 blocked: false
 id: WI-STYLE-META-TESTS-GROUPING-NOTE
 title: Document the per-subcommand grouping of tests/meta_tests/ in STYLE.md
 type: deliverable
-status: proposed
+status: resolved
 owner: anthony
 contributors:
   - anthony

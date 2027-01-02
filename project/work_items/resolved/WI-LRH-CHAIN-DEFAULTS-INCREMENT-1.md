@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-CHAIN-DEFAULTS
 related_design:
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/memory/decisions/DEC-CHAIN-INIT-SKIP-CONSENT.md
   - project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md
 depends_on:

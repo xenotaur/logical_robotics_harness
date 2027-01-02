@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-SKILLS-CONFIRM-FIXES
 related_design:
-  - project/design/proposals/proposed/lrh-confirm-fixes/00_proposal.md
+  - project/design/proposals/adopted/lrh-confirm-fixes/00_proposal.md
   - project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md
 depends_on: []
 blocked_by: []
@@ -66,7 +66,7 @@ the review threads resolved. `/lrh-review-response` cannot fill this gap
 itself — it writes the fixes, so a same-run verification would be
 self-attestation. `/lrh-closeout` cannot either — it requires `state: MERGED`
 and runs after the point where thread resolution matters. `PROP-LRH-CONFIRM-FIXES`
-(`project/design/proposals/proposed/lrh-confirm-fixes/00_proposal.md`) captures
+(`project/design/proposals/adopted/lrh-confirm-fixes/00_proposal.md`) captures
 the full design: 14 decisions covering independence, the "exceptions are the
 product" verification taxonomy, the single batch confirm gate, and why merge
 stays explicitly out of scope. `WS-SKILLS-CONFIRM-FIXES` governs this

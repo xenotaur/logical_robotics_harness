@@ -1,5 +1,5 @@
 ---
-resolution: "Completed live investigation of Antigravity session identity on macOS. Documented findings in project/design/proposals/proposed/lrh-export-session-id-skill-families/appendix_antigravity_session_identity.md, confirmed ANTIGRAVITY_CONVERSATION_ID as the reliable primary identifier, defined antigravity-app:<conversation-id> pointer format, and recommended proceeding with WI-ANTIGRAVITY-SESSION-ID-RESOLVER as scoped (merged in PR #756, commit 2450216cb65b38242bf83cfb7172fbd6c244b332)."
+resolution: "Completed live investigation of Antigravity session identity on macOS. Documented findings in project/design/proposals/adopted/lrh-export-session-id-skill-families/appendix_antigravity_session_identity.md, confirmed ANTIGRAVITY_CONVERSATION_ID as the reliable primary identifier, defined antigravity-app:<conversation-id> pointer format, and recommended proceeding with WI-ANTIGRAVITY-SESSION-ID-RESOLVER as scoped (merged in PR #756, commit 2450216cb65b38242bf83cfb7172fbd6c244b332)."
 blocked_reason: null
 blocked: false
 id: WI-ANTIGRAVITY-SESSION-ID-INVESTIGATION
@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES
 related_design:
-  - project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md
+  - project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md
   - project/design/proposals/adopted/lrh-antigravity-conversation-exporter/00_proposal.md
   - project/memory/decisions/DEC-AGENT-SKILL-INTEROPERABILITY-ANTIGRAVITY.md
 depends_on: []
@@ -43,7 +43,7 @@ required_evidence:
   - manual_review
   - lrh_validate
 artifacts_expected:
-  - project/design/proposals/proposed/lrh-export-session-id-skill-families/appendix_antigravity_session_identity.md
+  - project/design/proposals/adopted/lrh-export-session-id-skill-families/appendix_antigravity_session_identity.md
 ---
 
 # WI-ANTIGRAVITY-SESSION-ID-INVESTIGATION: Find a reliable source for the current Antigravity conversation ID
@@ -122,7 +122,7 @@ an execution record's provenance. So this investigation comes first, and
 4. Check any documented Antigravity SDK, API or configuration for a
    current-conversation accessor.
 5. Write
-   `project/design/proposals/proposed/lrh-export-session-id-skill-families/appendix_antigravity_session_identity.md`
+   `project/design/proposals/adopted/lrh-export-session-id-skill-families/appendix_antigravity_session_identity.md`
    (with `parent: PROP-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES`) containing:
    - the findings table;
    - the chosen pointer format;

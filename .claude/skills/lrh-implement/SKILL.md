@@ -93,7 +93,9 @@ procedure is `src/lrh/skills/_shared/github-network-execution.md`; this
 section is self-contained for installed client skills.
 
 
+<!-- GATE-DEFINITION -->
 Work through these steps in order. Do not skip Step 4 (confirm plan).
+<!-- /GATE-DEFINITION -->
 
 ### Step 1 — Parse input and check readiness
 
@@ -105,17 +107,21 @@ Determine whether the input is a `WI-*` ID or a free-form description.
 find project/work_items/ -name "<WI-ID>.md"
 ```
 
+<!-- GATE-DEFINITION -->
 If not found, stop and report. If found, run:
 
 ```bash
 lrh work-items readiness <WI-ID> --format md
 ```
+<!-- /GATE-DEFINITION -->
 
+<!-- GATE-DEFINITION -->
 If flagged not prompt-ready, **warn prominently** but allow the user to decide
 whether to continue — do not hard-block.
 
 **Ad-hoc input:** summarize the stated goal back to the user and confirm the
 understanding before proceeding.
+<!-- /GATE-DEFINITION -->
 
 ### Step 1.5 — Validate or perform prior-art check
 
@@ -130,6 +136,7 @@ Run a quick check using `references/prior-art-check.md`:
 - **Demand search** — is there an existing work item, proposal, or backlog
   entry requesting this?
 
+<!-- GATE-DEFINITION -->
 **This step is warn-don't-block:** if a prior-art check is absent or a
 potential duplicate is found, surface a warning to the user and wait for
 acknowledgement before continuing. Do not hard-stop implementation unless
@@ -137,6 +144,7 @@ the user directs you to. Record the outcome in the execution record's Result
 section (for demand matches) or flag as a warning (for duplication findings).
 
 **For ad-hoc input:** always run a quick prior-art check as above.
+<!-- /GATE-DEFINITION -->
 
 ### Step 2 — Read and understand the task
 
@@ -148,8 +156,10 @@ section (for demand matches) or flag as a warning (for duplication findings).
 - Forbidden actions
 - Related workstream
 
+<!-- GATE-DEFINITION -->
 **Ad-hoc:** the user's description is the spec. Restate it in one paragraph
 and wait for confirmation.
+<!-- /GATE-DEFINITION -->
 
 ### Step 3 — Instruction phase (mint prompt ID + idempotence check)
 
@@ -160,12 +170,14 @@ lrh prompt label --slug <slug> [--work-item <WI-ID>]
 lrh prompt check-execution --prompt-id "<id>" --project-root .
 ```
 
+<!-- GATE-DEFINITION -->
 If `check-execution` reports a `landed` or `in_progress` record, **stop and
 report** — do not continue unless the user explicitly asks for a rerun.
 
 Derive the slug from the work item ID (lower-kebab):
 `WI-SKILLS-LRH-SETUP` → `wi-skills-lrh-setup`. For ad-hoc, ask the user for
 a short slug if one cannot be cleanly derived from the description.
+<!-- /GATE-DEFINITION -->
 
 ### Step 4 — Confirm plan (human gate)
 
@@ -223,6 +235,7 @@ confirmation gate above.
 git checkout main && git pull
 ```
 
+<!-- GATE-DEFINITION -->
 **Work item input:** re-check that the work item file exists on the freshly
 pulled `main` — the Step 1 check may be stale if the WI-creation PR had not
 merged yet when this session started:
@@ -242,6 +255,7 @@ before the merge, so local `main` is still stale — re-run both commands
 from the top of this step (`git checkout main && git pull`, then the
 existence check) before creating the branch. Skipping the re-pull
 reproduces the exact silent-omission failure this check exists to catch.
+<!-- /GATE-DEFINITION -->
 
 ```bash
 git checkout -b <branch-name>
@@ -270,10 +284,12 @@ autonomous backends, not human-driven Claude.app sessions.
 
 ### Step 6 — Implement
 
+<!-- GATE-DEFINITION -->
 Do the actual work. Read the relevant source files; make the changes described
 in the work item's `Required Changes` section. Respect `forbidden_actions`.
 Follow `STYLE.md` and `AGENTS.md`. Load only files needed for this specific
 task.
+<!-- /GATE-DEFINITION -->
 
 This step is intentionally open-ended: the skill sets up the frame; the
 executing agent performs the implementation. The work item's acceptance
@@ -295,9 +311,11 @@ Then run any **item-specific validation commands** extracted from the work
 item's `## Validation` section in Step 2 (for example `diff -r src/ .claude/`
 for skills items, or `python -c "import lrh.skills"` for package checks).
 
+<!-- GATE-DEFINITION -->
 If format or lint fails, repair and re-run before continuing. If tests fail,
 fix the underlying issue. **Do not create a PR with failing validation.**
 Record tool versions and test results for the execution record.
+<!-- /GATE-DEFINITION -->
 
 ### Step 7.5 — Proactive self-review
 
@@ -488,6 +506,7 @@ Before reporting completion, verify:
 
 ---
 
+<!-- GATE-DEFINITION -->
 ## What This Skill Does Not Do
 
 - Does not create or refine work items — use `/lrh-work-item` and
@@ -499,3 +518,4 @@ Before reporting completion, verify:
 - Does not automatically update `session_transcript` from `pending` to the
   real session ID — the JSONL lookup requires local filesystem access outside
   the skill's scope.
+<!-- /GATE-DEFINITION -->

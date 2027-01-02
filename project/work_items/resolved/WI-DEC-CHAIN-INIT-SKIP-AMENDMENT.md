@@ -19,7 +19,7 @@ related_workstreams:
 related_design:
   - project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md
   - project/memory/decisions/DEC-AGENT-EXECUTED-MERGE-GATE.md
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -45,7 +45,7 @@ artifacts_expected:
   - project/memory/decision_log.md
   - project/memory/decisions/DEC-CHAIN-INIT-SKIP-CONSENT.md
   - project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/workstreams/active/WS-LRH-CHAIN-DEFAULTS.md
 ---
 

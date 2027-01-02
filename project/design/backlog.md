@@ -1107,7 +1107,7 @@ session identifiers that do not map cleanly to Codex:
 **Status:** Tracked, not yet implemented. Related design is
 `PROP-LRH-CODEX-CONVERSATION-EXPORTER` and the target-aware skill installation
 workstream in PR #468. The proposal-local
-`project/design/proposals/proposed/lrh-codex-conversation-exporter/backlog.md`
+`project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md`
 exists only as a pointer back to this canonical backlog entry so future
 proposal/work-item demand searches do not miss these follow-ups.
 
@@ -1898,11 +1898,13 @@ Closed, later in this file.
 Remaining gap: the inline rule is advisory and reaches only a session that has
 one of those skills loaded. Where the hook is enabled, it also denies a Claude
 desktop next-step box that offers `/lrh-execute <WI>` or `/lrh-implement <WI>`
-(the ID directly after the command) when that work item is not `proposed`, is
-not `blocked: false`, or has an unresolved `depends_on` on `origin/main`. It
-does not catch an ID named elsewhere in the question ("Implement WI-X now with
-/lrh-execute?"), a workstream target, free-text answers (the shape of the
-original incident), or `AskUserQuestion` cards. The test named
+when that work item is not `proposed`, is not `blocked: false`, or has an
+unresolved `depends_on` on `origin/main`. When no `WI-*` or `WS-*` ID directly
+follows any command, it also checks IDs named elsewhere in the box, skipping
+resolved ones (`WI-CLOSING-QUESTION-HOOK-UNADJACENT-IDS`). It does not check
+other IDs once one follows a command, a box with no command, a workstream
+target, free-text answers (the shape of the original
+incident), or `AskUserQuestion` cards. The test named
 above checks that the rule text is present, not that agents follow it.
 Already-installed copies of the skills get the rule only after
 `lrh skills install` is run again.
@@ -2813,6 +2815,45 @@ PR #976.
 
 ---
 
+## Jules export import: loose ends after PR #1029
+
+**Noted:** 2027-01-02, from the work-remains report of the session that built
+`lrh conversation import-jules-exports` (PRs #991, #1023 and #1029). Deferred
+because none of these blocks normal use.
+
+**Gaps:**
+
+- The import has no zip size limit, for the archive or its members.
+- Member hashes and the zip hash are read separately, so a source zip that
+  changes mid-import could record member hashes that do not match the archived
+  zip. Found by reading the code, not reproduced.
+- When `attempt.json` is unreadable or missing and something exists where the
+  archived zip should be but cannot be read (a directory, an unreadable file or
+  a symlink loop), the result is now `conflict` rather than a repair. A dangling
+  symlink is still repaired.
+- On Python 3.14, some unreadable source zips report `source is not a file`
+  instead of the real error, because `Path.is_file()` swallows it. The status
+  is still `invalid`.
+- The last fix on PR #991 (`af73a068`) merged without its own independent
+  review. The code reviews on PR #1029 later covered the same module.
+- A member name with a Windows drive prefix (such as `C:/x.txt`) is accepted.
+  The zip is never extracted, so the risk is low.
+- The `error` status also covers some read failures, while the CLI reference
+  describes it only as a write failure.
+
+**Next step:** pick these up with the next change to
+`src/lrh/conversations/jules_archive.py`. Further edge cases are listed under
+Follow-up in the PR #1029 closeout record and are not repeated here.
+
+**Status:** Open.
+
+**Related:**
+`project/executions/AD_HOC/2026_12_31_22_01_04_JULES_IMPORT_READ_ERRORS_AND_DESTINATION_CLOSEOUT.md`;
+`src/lrh/conversations/jules_archive.py`;
+`docs/reference/cli/conversation.md`.
+
+---
+
 ## Execution session discovery: known gaps against `PROP-LRH-EXECUTION-SESSIONS`
 
 **Noted:** 2026-12-31, comparing the delivered `lrh sessions` commands with
@@ -2837,5 +2878,5 @@ not only the record listing.
 **Status:** Open.
 
 **Related:** `docs/reference/cli/sessions.md`;
-`project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md`;
+`project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`;
 `project/work_items/resolved/WI-SESSION-ARCHIVE-SYNC-RECONCILER.md`; PR #509.

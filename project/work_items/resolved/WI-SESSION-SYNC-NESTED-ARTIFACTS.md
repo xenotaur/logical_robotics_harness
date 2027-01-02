@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-SESSION-ARCHIVE-SYNC
 related_design:
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
 depends_on:
   - WI-SESSION-ARCHIVE-SYNC-RECONCILER
 blocked_by: []
@@ -80,7 +80,7 @@ Confirmed via the only existing "nested" test,
 discovery across sibling project-slug directories only — session-depth
 nesting was never in scope. `git grep -n subagent` across both source files
 and the governing proposal
-(`project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`)
+(`project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`)
 returns nothing.
 
 Concretely discovered in the session that produced this work item: a dead

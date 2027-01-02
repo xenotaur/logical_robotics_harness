@@ -41,12 +41,15 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import datetime
+import errno
 import hashlib
 import json
+import lzma
 import os
 import pathlib
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import typing
@@ -55,6 +58,11 @@ import zlib
 
 from lrh import prompt_workflow_sessions
 from lrh.conversations import archive_ingestion
+
+try:
+    from compression import zstd  # Python 3.14+
+except ImportError:
+    zstd = None
 
 ATTEMPT_KIND = archive_ingestion.KIND_JULES_ATTEMPT
 JULES_ARCHIVE_SUBDIR = "jules"
@@ -68,7 +76,10 @@ _ZIP_ERRORS = (
     RuntimeError,
     EOFError,
     zlib.error,
+    lzma.LZMAError,
+    ValueError,  # includes UnicodeDecodeError from a member name
     OSError,
+    *(() if zstd is None else (zstd.ZstdError,)),
 )
 
 
@@ -161,7 +172,10 @@ def run_import_jules_exports_cli(
     parser.add_argument(
         "--force",
         action="store_true",
-        help="replace an already-archived session whose zip content differs",
+        help=(
+            "replace an already-archived session whose zip content differs "
+            "or cannot be checked"
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -182,9 +196,12 @@ def run_import_jules_exports_cli(
 
     counts: dict[str, int] = {}
     for result in results:
-        destination = (
-            "(dry-run)" if result.destination is None else str(result.destination)
-        )
+        if result.destination is not None:
+            destination = str(result.destination)
+        elif result.status in ("invalid", "error"):
+            destination = "(not archived)"
+        else:
+            destination = "(dry-run)"
         detail_text = f" ({'; '.join(result.details)})" if result.details else ""
         print(f"{result.status}: {result.source} -> {destination}{detail_text}")
         counts[result.status] = counts.get(result.status, 0) + 1
@@ -199,9 +216,18 @@ def _candidates(path: pathlib.Path) -> list[pathlib.Path]:
         return sorted(
             child
             for child in path.iterdir()
-            if child.is_file() and ZIP_NAME_RE.match(child.name)
+            if ZIP_NAME_RE.match(child.name) and _may_be_file(child)
         )
     return [path]
+
+
+def _may_be_file(path: pathlib.Path) -> bool:
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except OSError as error:
+        # Skip only a name that leads nowhere. Anything else is passed on so
+        # inspection reports it instead of dropping it silently.
+        return error.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
 
 
 def _import_one(
@@ -214,7 +240,8 @@ def _import_one(
 ) -> JulesImportResult:
     try:
         inspection = _inspect_zip(source)
-    except JulesArchiveError as error:
+    except (JulesArchiveError, OSError) as error:
+        # An unreadable source must not stop the rest of a directory import.
         return JulesImportResult(source, None, "invalid", (str(error),))
     try:
         return _archive_inspected(
@@ -255,17 +282,24 @@ def _archive_inspected(
                 "skipped_existing",
                 (f"sha256 {inspection.sha256[:12]} already archived",),
             )
-        if existing is None and _intact_different_zip(
-            dest / source.name, inspection.sha256
+        unverifiable = existing is None and _exists_but_unreadable(dest / source.name)
+        if unverifiable or (
+            existing is None
+            and _intact_different_zip(dest / source.name, inspection.sha256)
         ):
-            # attempt.json is unreadable but an intact, different zip is
-            # archived: never overwrite it without --force.
+            # attempt.json is unreadable and the archived zip is either intact
+            # and different, or unreadable too: never overwrite without --force.
             if not force:
+                reason = (
+                    "archived zip and record cannot be read"
+                    if unverifiable
+                    else "session already archived with different content"
+                )
                 return JulesImportResult(
                     source,
                     None if dry_run else dest,
                     "conflict",
-                    ("session already archived with different content; use --force",),
+                    (f"{reason}; use --force",),
                 )
             replacing = True
         elif existing is None or existing == inspection.sha256:
@@ -369,6 +403,8 @@ def _inspect_zip(source: pathlib.Path) -> _ZipInspection:
                         "sha256": digest.hexdigest(),
                     }
                 )
+    except JulesArchiveError:
+        raise  # already a ValueError; keep its own message
     except _ZIP_ERRORS as error:
         raise JulesArchiveError(f"not a readable zip: {error}") from error
     if not members:
@@ -407,6 +443,18 @@ def _intact_different_zip(path: pathlib.Path, source_sha256: str) -> bool:
     except (JulesArchiveError, OSError):
         return False
     return True
+
+
+def _exists_but_unreadable(path: pathlib.Path) -> bool:
+    """True when something is at ``path`` but its content cannot be read."""
+
+    try:
+        _sha256_file(path)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return False
 
 
 def _sha256_or_none(path: pathlib.Path) -> str | None:

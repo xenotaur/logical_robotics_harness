@@ -214,6 +214,56 @@ class SkillsInstallCliTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, msg=result.stderr)
                 self.assertIn("missing: sample-skill", result.stdout)
 
+    def test_skills_check_codex_stripping_warns_and_stale_copy_fails(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as source_dir,
+            tempfile.TemporaryDirectory() as fake_cwd,
+        ):
+            skill_dir = pathlib.Path(source_dir) / "sample-skill"
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text(
+                '---\nname: sample-skill\nargument-hint: "[thing]"\n---\n\n# Sample\n'
+            )
+
+            def run_skills(command: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "lrh.cli.main",
+                        "skills",
+                        command,
+                        "--local",
+                        "--target",
+                        "codex",
+                        "--source",
+                        source_dir,
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    env=self._cli_env(),
+                    cwd=fake_cwd,
+                )
+
+            install_result = run_skills("install")
+            self.assertEqual(install_result.returncode, 0, msg=install_result.stderr)
+
+            clean_result = run_skills("check")
+            self.assertEqual(clean_result.returncode, 0, msg=clean_result.stderr)
+            self.assertIn("up to date: sample-skill", clean_result.stdout)
+            self.assertIn("warning: sample-skill: `argument-hint`", clean_result.stdout)
+
+            status_result = run_skills("status")
+            self.assertEqual(status_result.returncode, 0, msg=status_result.stderr)
+            self.assertIn("notice: sample-skill: `argument-hint`", status_result.stdout)
+
+            installed = pathlib.Path(fake_cwd) / ".agents" / "skills" / "sample-skill"
+            (installed / "SKILL.md").write_text("stale\n")
+            stale_result = run_skills("check")
+            self.assertEqual(stale_result.returncode, 1, msg=stale_result.stderr)
+            self.assertIn("modified: sample-skill", stale_result.stdout)
+
     def test_skills_check_exits_zero_for_up_to_date_target(self) -> None:
         with tempfile.TemporaryDirectory() as source_dir:
             source = pathlib.Path(source_dir)

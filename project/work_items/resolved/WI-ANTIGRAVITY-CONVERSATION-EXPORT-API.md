@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-ANTIGRAVITY-CONVERSATION-EXPORT
 related_design:
-  - project/design/proposals/proposed/lrh-antigravity-conversation-exporter/00_proposal.md
+  - project/design/proposals/adopted/lrh-antigravity-conversation-exporter/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:

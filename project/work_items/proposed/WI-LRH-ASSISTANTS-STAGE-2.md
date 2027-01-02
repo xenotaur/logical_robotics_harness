@@ -1,22 +1,11 @@
 ---
 resolution: null
-blocked_reason: >
-  Sequenced behind PROP-LRH-SESSION-ARCHIVE-SYNC (session-ID mapping and
-  durable transcript archive/reconciler) and the broader execution-tree /
-  session-tracking work landing first. WS-LRH-ASSISTANTS' gate now covers
-  Stages 2-8, not only 9-10. Cannot express this as depends_on: the governing
-  work items for PROP-LRH-SESSION-ARCHIVE-SYNC do not exist anywhere in the
-  repository yet (its workstream is still to be created). lrh validate
-  resolves depends_on against whatever work items are present in the project
-  tree being validated (so a WI added in the same branch/PR resolves fine);
-  since the dependency's WIs do not exist on any branch, not just main, this
-  is moot regardless of checkout. Re-express as depends_on once those work
-  items are filed anywhere.
-blocked: true
+blocked_reason: null
+blocked: false
 id: WI-LRH-ASSISTANTS-STAGE-2
 title: Stage 2 — Assistant typed models and loaders
 type: deliverable
-status: active
+status: proposed
 owner: anthony
 contributors:
   - anthony
@@ -66,30 +55,15 @@ for the assistant artifact class introduced (docs-only) in Stage 1. This is the
 first Python increment. It adds no validation rules (Stage 3), no core-state
 context projection (Stage 4), and no CLI (Stage 5).
 
-**Status: blocked.** See `blocked_reason` in the frontmatter. This work item is
-filed now (rather than left unfiled) so the design decisions below are recorded
-before the blocker lifts, and so `lrh validate`'s planning-tree check sees a
-visible, honest work-item leaf on `WS-LRH-ASSISTANTS` instead of an implicit
-gap (verified: `_has_actionable_leaf` in `src/lrh/control/planning_tree.py`
-counts any `status: active`/`proposed` leaf regardless of `blocked`). Nothing
-in this work item's own scope technically requires session tracking — the
-block reflects a deliberate sequencing decision to let
-`PROP-LRH-SESSION-ARCHIVE-SYNC` and the execution-tree work stabilize first,
-not a hard code dependency.
-
-**Known gap — `blocked`/`blocked_reason` are not yet surfaced in `lrh serve`.**
-This is the first work item in the repository filed with `blocked: true`, and
-it exposed a real gap: `src/lrh/core_state.py`'s `_work_item_states()` builds
-`WorkItemState` from `blocked_by` only and drops `blocked`/`blocked_reason`
-entirely, and `src/lrh/serve.py`'s `_blocked_work_item_count()` counts an item
-as blocked only when `blocked_by` is non-empty or `status` is `blocked`/
-`stalled` — never when `blocked: true` with `status: active` and an empty
-`blocked_by`, which is exactly this work item's shape. So while this leaf is
-correctly visible to `lrh validate`, it will read as an ordinary active,
-unblocked item in the `lrh serve` operational dashboard. Fixing that (project
-`blocked`/`blocked_reason` through `WorkItemState` and the dashboard payload)
-is out of scope for this planning-only work item and is tracked as a
-follow-up rather than folded in here.
+**Status: unblocked (decided 2026-12-22).** This work item was held behind
+`PROP-LRH-SESSION-ARCHIVE-SYNC` and the broader execution-tree /
+session-tracking work, as a sequencing choice with no hard code dependency.
+That proposal is now adopted and implemented, `WS-SESSION-ARCHIVE-SYNC` is
+resolved, and the modeled fields of `Workstream` and `ExecutionRecord` had not
+changed since the block was recorded. The "execution-tree" condition named no
+work items, so it was dropped rather than verified. Recheck the design
+decisions and acceptance criteria below against current code before
+implementing; they were written in July 2026.
 
 ## Problem / Context
 

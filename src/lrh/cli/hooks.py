@@ -26,9 +26,11 @@ def _build_parser(prog: str) -> argparse.ArgumentParser:
             "/lrh-execute WI-X or /lrh-implement WI-X (or /lrh:lrh-execute, "
             "/lrh:lrh-implement), fetches origin/main once and denies if WI-X "
             "is not proposed there, is not marked `blocked: false`, or has a "
-            "depends_on entry that is not resolved. Prints the deny decision as "
-            "JSON, or nothing for no decision. Outside an LRH project it makes "
-            "no decision. Always exits 0."
+            "depends_on entry that is not resolved. If a command is present but "
+            "no WI-* or WS-* ID directly follows any command, every WI-* ID in "
+            "the box is checked, skipping resolved ones. Prints the deny "
+            "decision as JSON, or nothing for no decision. Outside an LRH "
+            "project it makes no decision. Always exits 0."
         ),
     )
     return parser

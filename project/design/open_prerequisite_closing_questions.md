@@ -179,6 +179,16 @@ offered ID, or outside an LRH project, it makes no decision. It reads live
 state on every call, so a settled decision stops denying once it is on
 `origin/main`. Limits stay as listed above: Claude only, the desktop box only
 (no `AskUserQuestion` until its payload is tested), only questions that name
-the work item after the command, and nothing that lives only in chat. The
+the work item after the command (revised below), and nothing that lives only in
+chat. The
 backlog entry ("Deferred: a PreToolUse hook on the closing-question box") is
 closed.
+
+Revised (`WI-CLOSING-QUESTION-HOOK-UNADJACENT-IDS`): as first built, an ID not
+written directly after the command was not checked, so "Implement WI-X now
+with /lrh-execute?" got through. Now, when a command is present and no `WI-*`
+or `WS-*` ID directly follows any command, every `WI-*` ID in `ask` and the
+labels is checked, skipping items already `resolved` on `origin/main`. A
+workstream offer turns this off. When one ID does follow a command, other IDs
+are still ignored. The cost is a possible false deny for an item that is only
+mentioned; the reason asks Claude to remove the command or the ID.

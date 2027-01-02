@@ -13,10 +13,10 @@ summary: >
 related_focus: []
 related_roadmap: []
 related_design:
-  - project/design/proposals/proposed/lrh-codex-conversation-exporter/00_proposal.md
-  - project/design/proposals/proposed/lrh-codex-conversation-exporter/README.md
+  - project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md
+  - project/design/proposals/adopted/lrh-codex-conversation-exporter/README.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - docs/conversations/conversation-capture-options.md
   - docs/conversations/promote-conversation-to-project-artifact.md
   - docs/reference/cli/conversation.md
@@ -75,7 +75,7 @@ contract is stable.
   `docs/conversations/conversation-capture-options.md`,
   `docs/conversations/promote-conversation-to-project-artifact.md`,
   `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`,
-  `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`,
+  `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`,
   and `src/lrh/conversations/` helpers. The new proposal
   `PROP-LRH-CODEX-CONVERSATION-EXPORTER` defines the focused Codex export and
   inspection slice.
@@ -160,13 +160,13 @@ follow-up behavior not covered by the linked inspector item:
 ## Relationship to Design
 
 - Governing proposal:
-  `project/design/proposals/proposed/lrh-codex-conversation-exporter/00_proposal.md`
+  `project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md`
 - Proposal-set README:
-  `project/design/proposals/proposed/lrh-codex-conversation-exporter/README.md`
+  `project/design/proposals/adopted/lrh-codex-conversation-exporter/README.md`
 - Broader conversation storage direction:
   `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Related session archive direction:
-  `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+  `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`
 - Conversation capture guidance:
   `docs/conversations/conversation-capture-options.md`
 - Promotion boundary guidance:

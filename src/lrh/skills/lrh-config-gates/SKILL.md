@@ -175,11 +175,44 @@ Before asking anything, show one table covering the entire status read:
   store is missing ("no persisted content fingerprint") or bound to a
   different stamp ("different confirmation stamp"), say so plainly -- that
   is the client-repo case Step 3b clears.
+- **Watched installations** (`coverage`): list `watched_installations` and
+  `unwatched_installations`, and say that `skip_if_opted_in` never applies to a
+  chain started from an unwatched one. `coverage` is `null` in the LRH harness
+  repository and when the install targets cannot be resolved; say which.
 
 This presentation itself is not a question -- it is shown in full before
-Step 3 asks anything, matching the same "propose, then confirm" shape every
-other gate in this codebase follows.
+the offer below or Step 3 asks anything, matching the same "propose, then
+confirm" shape every other gate in this codebase follows.
+
+**Then offer to bring unwatched installations under watch, as its own
+question.** Never combine it with Step 3's, 3b's or 4's ask. Offer each entry
+of `unwatched_installations` whose `scope` matches the watched installations'
+scope, naming each one's `target` and directory. `project/agent_skills.yaml`
+has one `scope` for all targets, so list an entry in the other scope but do not
+offer it: changing the scope would stop watching the current installations. If
+no entry can be offered, skip the question.
+
+The change goes through `/lrh-config-skills`, which shows and confirms its own
+diff; this skill never edits `project/agent_skills.yaml`. That skill sets the
+whole `targets` list, so show the full new value here: every currently watched
+target plus the ones to add. Naming only the new target would stop watching the
+others, including `claude` when it is watched only by default. Say too that
+`targets` also sets where `lrh skills install` installs by default.
+
+The LRH Claude plugin cannot be watched, because it is not an installer target.
+If this skill was itself loaded from the plugin, say so and do not offer the
+plugin; still offer the entries above.
 <!-- /GATE-DEFINITION -->
+
+**Valid replies** (Step 2 watch offer; shown per Gate presentation below):
+"Add all listed" · "Leave unwatched" · "Stop". A reply that names some of the
+offered targets adds only those.
+
+On a reply that adds targets, remove a private worktree this run created
+(Step 6), then run `/lrh-config-skills` for `<project-root>` with the full list.
+The new targets have no baseline until Step 3b records one, so once that change
+has landed on the default branch, start this skill again from Step 1. On "Leave
+unwatched", continue to Step 3.
 
 ### Step 3 — Offer field-value changes (its own confirm)
 

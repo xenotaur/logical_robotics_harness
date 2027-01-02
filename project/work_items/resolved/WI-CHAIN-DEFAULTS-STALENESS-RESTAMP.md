@@ -18,7 +18,7 @@ related_workstreams:
   - WS-LRH-CHAIN-DEFAULTS
 related_design:
   - project/memory/decisions/DEC-GATE-POLICY-CASCADE.md
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
 depends_on:
   - WI-LRH-CHAIN-DEFAULTS-INCREMENT-3
 blocked_by: []

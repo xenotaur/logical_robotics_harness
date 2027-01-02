@@ -13,7 +13,7 @@ related_design:
   - project/memory/decisions/DEC-SELF-REVIEW-RECURSION-GUARD.md
   - project/memory/decisions/DEC-GATE-POLICY-CASCADE.md
   - project/design/proposals/adopted/lrh-gate-policy/00_proposal.md
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/work_items/resolved/WI-DELIBERATE-MODEL-INVOCATION.md
   - project/work_items/proposed/WI-LRH-CHAIN-DEFAULTS-INCREMENT-2.md
   - project/work_items/resolved/WI-RETRIGGER-REMOVAL-STAGE1.md
@@ -1007,7 +1007,7 @@ inherited precedent of proving a mechanism narrow before widening it.
 - `project/memory/decisions/DEC-AGENT-EXECUTED-MERGE-GATE.md` — merge
   authorization unchanged by Decision 7; its Consequences section is the
   cascade template adopted in Decision 6.
-- `project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md` —
+- `project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md` —
   Decision 3's categorical exclusion, narrowed in form by Decision 7.
 - `project/work_items/resolved/WI-DELIBERATE-MODEL-INVOCATION.md` — Stage 2
   completes its remaining scope.

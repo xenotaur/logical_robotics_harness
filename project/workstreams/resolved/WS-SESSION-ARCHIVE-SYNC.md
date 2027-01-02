@@ -13,7 +13,7 @@ related_roadmap:
   - ROADMAP-PHASE-03
 related_design:
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
-  - project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md
+  - project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md
   - project/workstreams/proposed/WS-EXECUTION-FRAMEWORK.md
 work_items:
   - WI-SESSION-ARCHIVE-SYNC-CAPTURE
@@ -174,9 +174,9 @@ retired `WI-EXEC-SESSIONS-DISCOVERY` id.
 ## Relationship to Design
 
 - Governing proposal:
-  `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+  `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`
 - Amended prior proposal (Stage 3 points here):
-  `project/design/proposals/proposed/lrh-execution-sessions/00_proposal.md`
+  `project/design/proposals/adopted/lrh-execution-sessions/00_proposal.md`
 - Sibling workstream (resolved session-id leaves):
   `project/workstreams/proposed/WS-EXECUTION-FRAMEWORK.md`
 

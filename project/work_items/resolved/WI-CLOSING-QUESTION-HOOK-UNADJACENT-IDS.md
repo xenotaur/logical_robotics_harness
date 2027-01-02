@@ -2,10 +2,10 @@
 id: WI-CLOSING-QUESTION-HOOK-UNADJACENT-IDS
 title: 'Make the closing-question hook check a work-item ID that is not written directly after the command'
 type: deliverable
-status: proposed
+status: resolved
 blocked: false
 blocked_reason: null
-resolution: null
+resolution: 'Implemented in PR #1036: the closing-question hook checks work-item IDs not written directly after the command.'
 owner: anthony
 contributors:
   - anthony

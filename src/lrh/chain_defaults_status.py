@@ -192,6 +192,9 @@ class ChainDefaultsStatus:
     #: Which installations the staleness check watches vs. leaves unwatched
     #: (see `coverage_payload`); None for the harness repo or unresolved targets.
     coverage: dict | None = None
+    #: Whether the invoking agent's installation is watched; None when the
+    #: caller did not ask, which is distinct from `invoker.watched is None`.
+    invoker: gate_staleness.InvokerCheck | None = None
 
 
 def _run_git(
@@ -262,8 +265,15 @@ def load_profile(project_root: pathlib.Path) -> dict | None:
 def compute_status(
     project_root: pathlib.Path,
     head: str = "HEAD",
+    invoker: str | None = None,
+    invoker_scope: str = "user",
+    invoker_skills_dir: pathlib.Path | None = None,
 ) -> ChainDefaultsStatus:
     """Compute the full status view in one read.
+
+    With `invoker` (an agent target name), also report whether the
+    installation that agent is running skills from is watched; see
+    `gate_staleness.check_invoker`.
 
     Fails safe on every unknown-shape input -- a missing file, a missing
     field, or a missing `confirmed_commit` is reported as an absent/None
@@ -317,7 +327,45 @@ def compute_status(
         staleness=staleness,
         staleness_error=staleness_error,
         coverage=coverage_payload(project_root),
+        invoker=(
+            gate_staleness.check_invoker(
+                project_root,
+                target=invoker,
+                scope=invoker_scope,
+                skills_dir=invoker_skills_dir,
+            )
+            if invoker is not None
+            else None
+        ),
     )
+
+
+def invoker_payload(check: gate_staleness.InvokerCheck | None) -> dict:
+    """The invoker keys for JSON output; empty when no invoker was given."""
+    if check is None:
+        return {}
+    return {
+        "invoker_watched": check.watched,
+        "invoker": {
+            "target": check.target,
+            "scope": check.scope,
+            "skills_dir": (
+                str(check.skills_dir) if check.skills_dir is not None else None
+            ),
+            "reason": check.reason,
+        },
+    }
+
+
+def invoker_lines(check: gate_staleness.InvokerCheck | None) -> list[str]:
+    """Human-readable invoker lines; empty when no invoker was given."""
+    if check is None:
+        return []
+    value = "null" if check.watched is None else str(check.watched).lower()
+    return [
+        f"Invoker ({check.target}):",
+        f"  invoker_watched: {value} ({check.reason})",
+    ]
 
 
 def format_json(status: ChainDefaultsStatus) -> str:
@@ -351,6 +399,7 @@ def format_json(status: ChainDefaultsStatus) -> str:
             ),
             "staleness_error": status.staleness_error,
             "coverage": status.coverage,
+            **invoker_payload(status.invoker),
             "cli": cli_provenance(),
         },
         indent=2,
@@ -361,6 +410,7 @@ def format_text(status: ChainDefaultsStatus) -> str:
     lines: list[str] = []
     if not status.profile_exists:
         lines.append(f"{CHAIN_DEFAULTS_PATH}: does not exist")
+        lines.extend(invoker_lines(status.invoker))
         return "\n".join(lines)
 
     lines.append("Human-decidable fields:")
@@ -387,6 +437,7 @@ def format_text(status: ChainDefaultsStatus) -> str:
     else:
         lines.append(f"  unavailable: {status.staleness_error}")
     lines.extend(coverage_lines(status.coverage))
+    lines.extend(invoker_lines(status.invoker))
     legacy = legacy_distributions()
     if legacy:
         found = ", ".join(f"{d['name']} {d['version']} ({d['path']})" for d in legacy)

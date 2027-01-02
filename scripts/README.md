@@ -294,7 +294,7 @@ See `PROMPTS.md` and `scripts/prompts/README.md` for details.
 Runs the test suite using Python's `unittest` framework.
 
 ```bash
-scripts/test [target]
+scripts/test [--log] [--desktop] [unittest flags] [target ...]
 ```
 
 **Default behavior (no arguments):**
@@ -307,12 +307,10 @@ scripts/test
 
 **Targeted test execution:**
 
-The `test` script also supports running a subset of tests by passing a target. The target can be:
+The `test` script also supports running a subset of tests by passing targets. The targets can be:
 
-- A **directory**
-- A **test file**
-- A **dotted module path**
-- A **specific test class or method**
+- One **directory**
+- One or more **test files**, **dotted module paths**, or **specific test classes or methods**, in any mix
 
 **Examples:**
 
@@ -324,6 +322,16 @@ scripts/test tests/gatherers
 _Run a single test file:_
 ```bash
 scripts/test tests/gatherers/downloaders_test.py
+```
+
+_Run several test files:_
+```bash
+scripts/test tests/scripts_tests/clean_test.py tests/scripts_tests/version_test.py
+```
+
+_Run only the tests whose names match:_
+```bash
+scripts/test tests/scripts_tests -k version
 ```
 
 _Run a module (dotted path):_
@@ -347,6 +355,8 @@ scripts/test tests.gatherers.downloaders_test.TestDownloader.test_detect_encodin
 - File paths are automatically converted to module paths.
 - Dotted paths provide the most precise and reliable way to target individual tests.
 - If no target is provided, full test discovery is used.
+- `unittest` flags such as `-v`, `-f` and `-k PATTERN` work with any target, or with none to apply them to the full suite. Discovery options (`-s`, `-p`, `-t`) need the explicit form, `scripts/test discover -s DIR -p PATTERN`.
+- Several directories, or a directory combined with other targets, are rejected with exit code 2 before any test runs. Run `scripts/test` once per directory instead.
 
 `scripts/test`, `scripts/smoke` and `scripts/coverage` unset inherited `GIT_*`
 variables, so a run started from a git hook cannot write to your repository.

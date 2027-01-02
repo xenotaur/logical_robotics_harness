@@ -41,12 +41,11 @@ is doing), the run tree (execution), and contributor records (who acted).
 This workstream owns the staged delivery. It keeps the aggressive parts —
 autonomous launching, monitoring, scheduling, and run mutation — sequenced
 behind LRH's durable run state and the constitutional sandbox envelope, exactly
-as the proposal requires. **Stages 2–8 are additionally sequenced behind
+as the proposal requires. Stages 2–8 were additionally sequenced behind
 `PROP-LRH-SESSION-ARCHIVE-SYNC` and the broader execution-tree /
-session-tracking work** (decided 2026-07-25): none of Stages 2–8 have a hard
-code dependency on that work, but delivery is deliberately held until it
-stabilizes rather than risk churn in adjacent schemas (execution records,
-`Workstream` fields) while both are moving at once.
+session-tracking work (decided 2026-07-25); **that hold was lifted on
+2026-12-22**, after the proposal was implemented. The execution-tree condition
+named no work items and no longer gates any stage.
 
 ## Rationale
 
@@ -70,7 +69,7 @@ The proposal defines Stages 0–10. This workstream tracks them as leaves:
   `AssistantBinding`, assistant fields on `Workstream`, and the optional
   `assistant_role:` execution-record field. Dataclasses in `src/lrh/control`;
   behavior and CLI in a new `src/lrh/assistants` package.
-  → `WI-LRH-ASSISTANTS-STAGE-2` (filed, **blocked** — see below).
+  → `WI-LRH-ASSISTANTS-STAGE-2` (filed, ready to schedule).
 - **Stage 3 — Validation.** Package, cross-file, policy-token (against the
   Stage 1 vocabulary), binding, memory-state, and path-safety checks.
 - **Stage 4 — Core-state projection.** `AssistantState`,
@@ -89,16 +88,12 @@ The proposal defines Stages 0–10. This workstream tracks them as leaves:
 
 - `WI-LRH-ASSISTANTS-STAGE-1` — Stage 1 docs-only package convention
   (resolved, PR #418).
-- `WI-LRH-ASSISTANTS-STAGE-2` — Stage 2 typed models and loaders. Filed and
-  **blocked** (`status: active`, `blocked: true`) pending
-  `PROP-LRH-SESSION-ARCHIVE-SYNC` and the execution-tree / session-tracking
-  work; see the work item's `blocked_reason` for detail. This is the
-  workstream's actionable leaf while blocked.
+- `WI-LRH-ASSISTANTS-STAGE-2` — Stage 2 typed models and loaders. Proposed and
+  unblocked (2026-12-22); this is the workstream's actionable leaf.
 
 Later stages are filed as their own work items as they become ready.
-Stages 2–8 are gated behind `PROP-LRH-SESSION-ARCHIVE-SYNC` and the
-execution-tree work (see Purpose); Stages 9–10 remain additionally gated
-behind durable run state.
+Stages 2–8 are no longer gated behind session-archive or execution-tree work
+(see Purpose); Stages 9–10 remain gated behind durable run state.
 
 ## Non-goals
 

@@ -20,19 +20,22 @@ workstreams that moved out of `proposed/`.
 # Result
 
 - Recounted on `origin/main` at `27632bc8`, outside `project/executions/` and
-  `tests/`: 91 references with a `proposed/<ID>.md` path to 32 moved items (89
-  full project paths to 31 items, plus two `../proposed/` links), and one
+  `tests/`: 91 references with a `proposed/<ID>.md` path to 32 moved items (87
+  full project paths to 31 items, plus four relative links), and one
   same-folder relative link whose target had moved.
-- Repointed 77 references in 61 files. All targets exist under `resolved/`.
+- Repointed 75 references in 60 files. All targets exist under `resolved/`.
 - Skill files: repointed the cross-reference examples in the `lrh-proposal` and
   `lrh-work-item` body guides, in `src/lrh/skills/` and the four generated
   copies.
-- Left as written (15): execution records aside, three dated audit statements;
-  the backlog passage that records `WI-SKILLS-ANTIGRAVITY-TARGET` as
-  `status: proposed`; and eleven format examples showing a new item's path.
-- Repointed pointers in resolved work items too, including `acceptance` and
-  `artifacts_expected`, as PR #1046 did. The absence criterion in
-  `WI-VERSION-INTEGRATION-TEST-FLAKE` still holds at the new path.
+- Left as written (17 of the 91): three dated audit statements; the backlog
+  passage that records `WI-SKILLS-ANTIGRAVITY-TARGET` as `status: proposed`;
+  the dated grep result in `WI-SESSION-ID-CODEX-SKILL-RENAME`; the demand-search
+  finding in the `lrh-open-work` proposal; and eleven format examples showing a
+  new item's path.
+- Repointed pointers in resolved work items too, including `artifacts_expected`
+  as PR #1046 did, and one `acceptance` entry in
+  `WI-VERSION-INTEGRATION-TEST-FLAKE`, whose absence criterion still holds at
+  the new path.
 
 # Validation
 
@@ -42,6 +45,6 @@ workstreams that moved out of `proposed/`.
 # Follow-up
 
 Set this record to `landed` once PR #1050 merges. Not covered: references that
-use `active/` for items now under `resolved/` (10, for
+use `active/` for items now under `resolved/` (10, to
 `WS-SESSION-ARCHIVE-SYNC`, `WS-LRH-CHAIN-DEFAULTS` and
 `WI-ASSIST-TEMPLATES-PACKAGING`).

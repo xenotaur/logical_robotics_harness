@@ -82,7 +82,7 @@ Live references to the old name, found by grep on 2026-09-24:
 - `CLAUDE.md`;
 - `docs/conversations/codex_export.md`;
 - `docs/reference/cli/conversation.md`;
-- `project/work_items/resolved/WI-SKILLS-LRH-CLAUDE-SESSION.md`, which uses it
+- `project/work_items/proposed/WI-SKILLS-LRH-CLAUDE-SESSION.md`, which uses it
   as a template.
 
 The installer facts in `WI-EXPORT-SKILL-FAMILY-RENAME` apply here too: the

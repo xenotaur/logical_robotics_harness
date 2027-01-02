@@ -139,7 +139,7 @@ which also covers `src/`, `project/workstreams/`, `.claude/skills/`, and
 search**, not this narrower one:
 
 ```bash
-git grep -liE "next-step-reporting|next step reporting" -- src/ project/design/proposals/ project/workstreams/ project/work_items/ .claude/skills/ .agents/skills/ 2>/dev/null | grep -vF "project/work_items/proposed/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md" || true
+git grep -liE "next-step-reporting|next step reporting" -- src/ project/design/proposals/ project/workstreams/ project/work_items/ .claude/skills/ .agents/skills/ 2>/dev/null | grep -vF "project/work_items/resolved/WI-SKILLS-LRH-NEXT-STEP-REPORTING.md" || true
 ```
 
 **This work item's own file must be excluded from that rerun**, per the

@@ -46,7 +46,7 @@ artifacts_expected:
 
 ## Superseded
 
-Superseded by [`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`](../proposed/WI-LRH-CLOSEOUT-PRIVATE-WORKTREE.md).
+Superseded by [`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`](../resolved/WI-LRH-CLOSEOUT-PRIVATE-WORKTREE.md).
 The verifier is not being built; the body that follows is kept as the record
 of that design. Its implementation PR (#710) is to be closed without merging
 once this change lands.

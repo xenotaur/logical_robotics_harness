@@ -104,7 +104,7 @@ decisions (skip `prompt-from-work-item`, inline not fork, warn not block,
 4. Update `CLAUDE.md` — add `/lrh-implement` to the `## Skills` section.
 
 5. Add `WI-SKILLS-LRH-IMPLEMENT` to the `work_items:` list in
-   `project/workstreams/proposed/WS-SKILLS.md`.
+   `project/workstreams/resolved/WS-SKILLS.md`.
 
 ## Non-Goals
 

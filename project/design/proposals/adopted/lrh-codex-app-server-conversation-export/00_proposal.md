@@ -229,7 +229,7 @@ Implement this through `WS-LRH-CODEX-APP-SERVER-EXPORT`.
 - Conversation CLI reference:
   `docs/reference/cli/conversation.md`
 - Follow-on workstream:
-  `project/workstreams/proposed/WS-LRH-CODEX-APP-SERVER-EXPORT.md`
+  `project/workstreams/resolved/WS-LRH-CODEX-APP-SERVER-EXPORT.md`
 - First implementation work item:
   `project/work_items/resolved/WI-CODEX-CONVERSATION-EXPORT-APP-SERVER.md`
 

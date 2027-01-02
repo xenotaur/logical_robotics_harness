@@ -210,7 +210,7 @@ is picked up.
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-SKILLS-EXECUTE.md`
+- Workstream: `project/workstreams/resolved/WS-SKILLS-EXECUTE.md`
 - Design: `project/design/proposals/adopted/lrh-land-execute/00_proposal.md`
 - Governance: `project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md`
 - Canonical chain: `src/lrh/skills/_shared/lifecycle-chain.md` (Required

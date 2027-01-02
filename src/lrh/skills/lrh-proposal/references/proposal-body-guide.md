@@ -131,7 +131,7 @@ A list of related documents, proposals, and design files:
 ```
 - Canonical design: `project/design/architecture.md`
 - Prior proposal: `project/design/proposals/adopted/lrh-project-local-skills/`
-- Related workstream: `project/workstreams/proposed/WS-SKILLS.md`
+- Related workstream: `project/workstreams/resolved/WS-SKILLS.md`
 ```
 
 Proposals must reference rather than duplicate canonical documents. When a

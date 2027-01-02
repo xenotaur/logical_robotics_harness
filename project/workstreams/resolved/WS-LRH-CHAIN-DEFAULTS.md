@@ -137,7 +137,7 @@ item.
 - Governing proposal: `project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md`
 - Governance decisions: `project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md`, `project/memory/decisions/DEC-AGENT-EXECUTED-MERGE-GATE.md`
 - Precedent: `project/work_items/resolved/WI-REVIEW-ROUND-ESCALATION-GATE.md`
-- Sibling workstream: `project/workstreams/proposed/WS-SKILLS-EXECUTE.md`
+- Sibling workstream: `project/workstreams/resolved/WS-SKILLS-EXECUTE.md`
 
 ## Open Questions
 

@@ -15,13 +15,13 @@ related_design:
   - project/design/proposals/adopted/lrh-gate-policy/00_proposal.md
   - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/work_items/resolved/WI-DELIBERATE-MODEL-INVOCATION.md
-  - project/work_items/proposed/WI-LRH-CHAIN-DEFAULTS-INCREMENT-2.md
+  - project/work_items/resolved/WI-LRH-CHAIN-DEFAULTS-INCREMENT-2.md
   - project/work_items/resolved/WI-RETRIGGER-REMOVAL-STAGE1.md
   - project/work_items/resolved/WI-REVIEW-WAIT-POSTURE-BOUNDED-POLL.md
   - project/work_items/resolved/WI-FRONT-OF-RUN-GATE-COLLAPSE.md
   - project/work_items/resolved/WI-DELIBERATE-MODEL-INVOCATION-STAGE2-COMPLETE.md
-  - project/work_items/proposed/WI-GATE-POLICY-CASCADE-STAGE3.md
-  - project/work_items/proposed/WI-CHAIN-DEFAULTS-ACTIVATION-STAGE3-5.md
+  - project/work_items/resolved/WI-GATE-POLICY-CASCADE-STAGE3.md
+  - project/work_items/resolved/WI-CHAIN-DEFAULTS-ACTIVATION-STAGE3-5.md
   - project/work_items/proposed/WI-INVOCATION-GATE-RESET-DOGFOOD-RESUME.md
   - src/lrh/skills/_shared/chain-defaults.md
   - src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md

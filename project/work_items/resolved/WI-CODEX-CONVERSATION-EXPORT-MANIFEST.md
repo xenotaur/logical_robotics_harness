@@ -187,7 +187,7 @@ at least consume its resulting manifest helper.
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-LRH-CODEX-CONVERSATION-EXPORTER.md`
+- Workstream: `project/workstreams/resolved/WS-LRH-CODEX-CONVERSATION-EXPORTER.md`
 - Governing proposal:
   `project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md`
 - Broader conversation storage proposal:

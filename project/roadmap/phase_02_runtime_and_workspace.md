@@ -68,8 +68,8 @@ Rationale:
 
 Traceability:
 
-- `project/work_items/proposed/WI-ASSIST-TEMPLATES-PACKAGING.md`
-- `project/work_items/proposed/WI-ASSIST-INSTALLABILITY-HARDENING.md`
+- `project/work_items/resolved/WI-ASSIST-TEMPLATES-PACKAGING.md`
+- `project/work_items/resolved/WI-ASSIST-INSTALLABILITY-HARDENING.md`
 - `project/work_items/proposed/WI-ASSIST-SOURCETREE-SURVEYOR-EXPANSION.md`
 
 ## Risks

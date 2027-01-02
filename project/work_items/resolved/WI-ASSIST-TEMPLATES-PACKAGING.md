@@ -68,7 +68,7 @@ In scope:
 
 Work-item refinement (this PR):
 
-- `project/work_items/proposed/WI-ASSIST-TEMPLATES-PACKAGING.md`
+- `project/work_items/resolved/WI-ASSIST-TEMPLATES-PACKAGING.md`
 
 Likely implementation targets (future PR):
 

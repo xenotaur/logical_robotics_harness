@@ -102,5 +102,5 @@ Depends on `WI-PII-SCAN-LAYER1-ENUMERATOR` and `WI-PII-SCAN-LAYER2-CONTENT` — 
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-PII-SCAN.md`
+- Workstream: `project/workstreams/resolved/WS-PII-SCAN.md`
 - Design: `project/design/proposals/adopted/lrh-pii-scan/00_proposal.md`

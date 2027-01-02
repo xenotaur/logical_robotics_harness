@@ -44,7 +44,7 @@ artifacts_expected:
   - .claude/skills/lrh-closeout/SKILL.md
   - .claude/skills/lrh-closeout/references/closeout-workflow.md
   - CLAUDE.md (Skills section updated with /lrh-closeout)
-  - project/workstreams/proposed/WS-SKILLS-CLOSEOUT.md (work_items updated)
+  - project/workstreams/resolved/WS-SKILLS-CLOSEOUT.md (work_items updated)
 ---
 
 ## Summary
@@ -136,7 +136,7 @@ remain stable between phases.
 4. Update `CLAUDE.md` — add `/lrh-closeout` to the `## Skills` section.
 
 5. Add `WI-SKILLS-LRH-CLOSEOUT` to the `work_items:` list in
-   `project/workstreams/proposed/WS-SKILLS-CLOSEOUT.md`.
+   `project/workstreams/resolved/WS-SKILLS-CLOSEOUT.md`.
 
 ## Non-Goals
 
@@ -178,6 +178,6 @@ remain stable between phases.
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-SKILLS-CLOSEOUT.md`
+- Workstream: `project/workstreams/resolved/WS-SKILLS-CLOSEOUT.md`
 - Design: `project/design/proposals/adopted/lrh-closeout/00_proposal.md`
 - Pattern: `project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md`

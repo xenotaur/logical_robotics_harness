@@ -27,7 +27,7 @@ forbidden_actions:
 acceptance:
   - tests/cli_tests/version_integration_test.py no longer exists
   - tests/version_test.py and tests/smoke/version_install_smoke.py are unchanged
-  - project/work_items/proposed/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md no longer references version_integration_test.py
+  - project/work_items/resolved/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md no longer references version_integration_test.py
   - scripts/test passes with 0 failures
   - lrh validate passes with 0 errors
 required_evidence:
@@ -36,7 +36,7 @@ required_evidence:
   - test_output
 artifacts_expected:
   - tests/cli_tests/version_integration_test.py (deleted)
-  - project/work_items/proposed/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md
+  - project/work_items/resolved/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md
 ---
 
 ## Summary
@@ -111,7 +111,7 @@ for that function's logic.
 
 - Delete `tests/cli_tests/version_integration_test.py`.
 - Update the stale reference to that file in
-  `project/work_items/proposed/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md`.
+  `project/work_items/resolved/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md`.
 - Leave `tests/version_test.py` and `tests/smoke/version_install_smoke.py`
   unchanged.
 
@@ -119,7 +119,7 @@ for that function's logic.
 
 1. Delete `tests/cli_tests/version_integration_test.py`.
 2. Remove the `version_integration_test.py` bullet from
-   `project/work_items/proposed/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md`'s
+   `project/work_items/resolved/WI-TEST-LAYOUT-MAIN-TESTS-MIGRATION.md`'s
    "Files that stay at `tests/cli_tests/`" list (Required Changes section),
    since the file no longer exists.
 3. Run the full validation sequence below and confirm no other file

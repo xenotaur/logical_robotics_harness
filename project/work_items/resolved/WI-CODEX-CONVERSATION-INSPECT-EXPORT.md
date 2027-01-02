@@ -213,7 +213,7 @@ already-validated artifact contract.
 ## Related Workstream and Designs
 
 - Workstream:
-  `project/workstreams/proposed/WS-LRH-CODEX-CONVERSATION-EXPORTER.md`
+  `project/workstreams/resolved/WS-LRH-CODEX-CONVERSATION-EXPORTER.md`
 - Governing proposal:
   `project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md`
 - Broader conversation storage proposal:

@@ -7,7 +7,7 @@ created_on: 2026-08-02
 updated_on: 2026-08-09
 related_design:
   - project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md
-  - project/workstreams/proposed/WS-SKILLS-TARGET-AWARE-INSTALL.md
+  - project/workstreams/resolved/WS-SKILLS-TARGET-AWARE-INSTALL.md
 ---
 
 # Codex Skills Compatibility Backlog

@@ -176,7 +176,7 @@ follow-up behavior not covered by the linked inspector item:
 - Safe local viewer precedent:
   `docs/reference/cli/serve.md`
 - Related skill-target workstream:
-  `project/workstreams/proposed/WS-SKILLS-TARGET-AWARE-INSTALL.md`
+  `project/workstreams/resolved/WS-SKILLS-TARGET-AWARE-INSTALL.md`
 
 ## Open Questions
 

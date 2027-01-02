@@ -39,7 +39,7 @@ required_evidence:
   - manual_review
   - lrh_validate
 artifacts_expected:
-  - project/work_items/proposed/WI-LRH-CLOSEOUT-NARROW-INPROGRESS-FALLBACK.md
+  - project/work_items/resolved/WI-LRH-CLOSEOUT-NARROW-INPROGRESS-FALLBACK.md
   - src/lrh/skills/lrh-closeout/SKILL.md
   - src/lrh/skills/lrh-closeout/references/closeout-workflow.md
   - .claude/skills/lrh-closeout/SKILL.md

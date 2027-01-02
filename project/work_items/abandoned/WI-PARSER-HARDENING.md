@@ -38,7 +38,7 @@ artifacts_expected:
 ## Superseded
 
 Superseded by [`PROP-LRH-FRONTMATTER-PARSER`](../../design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md)
-and its governing workstream [`WS-LRH-FRONTMATTER-PARSER`](../../workstreams/proposed/WS-LRH-FRONTMATTER-PARSER.md) —
+and its governing workstream [`WS-LRH-FRONTMATTER-PARSER`](../../workstreams/resolved/WS-LRH-FRONTMATTER-PARSER.md) —
 the same proposal that already superseded the more specific
 [`WI-VALIDATOR-YAML-PARSER`](WI-VALIDATOR-YAML-PARSER.md). This WI predates
 that proposal (2026-04-14) and was missed by its original prior-art search

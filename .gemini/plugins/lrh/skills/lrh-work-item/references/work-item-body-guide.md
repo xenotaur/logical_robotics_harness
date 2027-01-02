@@ -208,7 +208,7 @@ A short list of file paths to the workstream YAML and any design proposals
 that govern this work item's scope. Example:
 
 ```
-- Workstream: `project/workstreams/proposed/WS-SKILLS.md`
+- Workstream: `project/workstreams/resolved/WS-SKILLS.md`
 - Design: `project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md`
 ```
 

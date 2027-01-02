@@ -49,7 +49,7 @@ artifacts_expected:
   - .claude/skills/lrh-land/SKILL.md
   - .claude/skills/lrh-land/references/land-workflow.md
   - CLAUDE.md
-  - project/workstreams/proposed/WS-SKILLS-EXECUTE.md
+  - project/workstreams/resolved/WS-SKILLS-EXECUTE.md
 ---
 
 # Implement `/lrh-land` Claude Code skill
@@ -200,7 +200,7 @@ Add to `## Skills`:
 - `/lrh-land` — Land an open PR end-to-end: chain auth gate, review, confirm, merge gate, closeout
 ```
 
-### `project/workstreams/proposed/WS-SKILLS-EXECUTE.md`
+### `project/workstreams/resolved/WS-SKILLS-EXECUTE.md`
 
 Update `work_items:` from `[]` to `[WI-SKILLS-LRH-LAND]`.
 
@@ -239,7 +239,7 @@ Update `work_items:` from `[]` to `[WI-SKILLS-LRH-LAND]`.
 
 - `diff -r src/lrh/skills/lrh-land/ .claude/skills/lrh-land/`
 - `lrh validate`
-- `grep "WI-SKILLS-LRH-LAND" project/workstreams/proposed/WS-SKILLS-EXECUTE.md`
+- `grep "WI-SKILLS-LRH-LAND" project/workstreams/resolved/WS-SKILLS-EXECUTE.md`
 - `grep "/lrh-land" CLAUDE.md`
 - Manual review: SKILL.md Step 2 precedes Steps 4–5
 - Manual review: SKILL.md Step 4 contains REVIEW-LANDED check

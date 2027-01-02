@@ -194,6 +194,6 @@ conformance auditor (`validate`), and the retroactive fix-up tool
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-LRH-MEMORY-COMMAND.md`
+- Workstream: `project/workstreams/resolved/WS-LRH-MEMORY-COMMAND.md`
 - Design: `project/design/proposals/adopted/lrh-memory-command/00_proposal.md`
   (Decisions 2, 3, 4, 9)

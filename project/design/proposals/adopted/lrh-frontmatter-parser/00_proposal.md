@@ -291,7 +291,7 @@ to be filed under it:
 - Superseded work item: `project/work_items/abandoned/WI-VALIDATOR-YAML-PARSER.md`
 - Bug site: `src/lrh/control/parser.py:65-123`
 - Duplicate parser: `src/lrh/control/validator.py:568-639`
-- Companion workstream: `project/workstreams/proposed/WS-LRH-FRONTMATTER-PARSER.md`
+- Companion workstream: `project/workstreams/resolved/WS-LRH-FRONTMATTER-PARSER.md`
 
 ## Open Questions
 

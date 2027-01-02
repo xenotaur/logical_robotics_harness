@@ -186,5 +186,5 @@ the proposal's Implementation Plan).
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-SKILLS-EXECUTE.md`
+- Workstream: `project/workstreams/resolved/WS-SKILLS-EXECUTE.md`
 - Design: `project/design/proposals/proposed/outdated-thread-recovery/00_proposal.md`

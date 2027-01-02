@@ -17,7 +17,7 @@ related_design:
 - "project/design/proposals/proposed/lrh-serve-operational-triage-mvp/00_proposal.md"
 - "project/design/proposals/proposed/meta-operational-triage-semantics/00_proposal.md"
 - "project/design/proposals/proposed/activity-lanes-and-observational-dashboard.md"
-- "project/work_items/proposed/WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS.md"
+- "project/work_items/resolved/WI-WORK-ITEM-BLOCKED-STATE-EXPRESSIVENESS.md"
 - "project/workstreams/active/WS-LRH-CONSOLE-LOCAL-DOGFOOD.md"
 ---
 

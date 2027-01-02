@@ -244,5 +244,5 @@ field.
 - Parent proposal: `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Sibling design note (Family 3): `project/design/proposals/proposed/lrh-conversations-storage-interop/01_chatgpt_pdf_import.md`
 - Resolved backlog entry: `project/design/backlog.md` ("Generalize conversation export manifests beyond Codex before `/lrh-export`")
-- Work item revised alongside this note: `project/work_items/proposed/WI-SESSION-SYNC-JULES-INGESTION.md`
+- Work item revised alongside this note: `project/work_items/resolved/WI-SESSION-SYNC-JULES-INGESTION.md`
 - Contract module: `src/lrh/conversations/export_manifest.py`

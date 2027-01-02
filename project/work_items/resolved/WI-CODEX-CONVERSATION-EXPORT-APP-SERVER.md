@@ -216,7 +216,7 @@ duplicating capture logic.
 ## Related Workstream and Designs
 
 - Workstream:
-  `project/workstreams/proposed/WS-LRH-CODEX-APP-SERVER-EXPORT.md`
+  `project/workstreams/resolved/WS-LRH-CODEX-APP-SERVER-EXPORT.md`
 - Follow-on proposal:
   `project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md`
 - Adopted exporter proposal:

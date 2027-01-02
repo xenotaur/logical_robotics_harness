@@ -15,7 +15,7 @@ related_design:
   - project/design/proposals/adopted/lrh-antigravity-conversation-exporter/00_proposal.md
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - project/design/backlog.md
-  - project/work_items/proposed/WI-SKILLS-LRH-CLAUDE-SESSION.md
+  - project/work_items/resolved/WI-SKILLS-LRH-CLAUDE-SESSION.md
 ---
 
 # Unified /lrh-export and /lrh-session-id skill families

@@ -135,7 +135,7 @@ Required Changes section below.
 5. Update `CLAUDE.md` — add `/lrh-review-response` to the `## Skills` section.
 
 6. Add `WI-SKILLS-LRH-REVIEW-RESPONSE` to the `work_items:` list in
-   `project/workstreams/proposed/WS-SKILLS.md`.
+   `project/workstreams/resolved/WS-SKILLS.md`.
 
 ## Non-Goals
 

@@ -536,7 +536,7 @@ only for the `prior-art-check.md` fan-out, where a `_shared/` master plus 5
 skill copies genuinely exists and drift detection would still apply if drift
 is observed there.
 
-**Related:** `project/workstreams/proposed/WS-PRIOR-ART-CHECK.md` Non-Goals;
+**Related:** `project/workstreams/resolved/WS-PRIOR-ART-CHECK.md` Non-Goals;
 `src/lrh/assist/templates/request/review_response.md`;
 `src/lrh/assist/templates/request/review_protocol.md` (candidate second
 copy pair, see entry below — not yet an observed-drift instance);
@@ -2041,7 +2041,7 @@ two pre-existing gaps — that stays a separate, smaller cleanup.
 
 **Related:** `CLAUDE.md` `## Skills`; `src/lrh/skills/lrh-antigravity-export/SKILL.md`;
 `src/lrh/skills/lrh-codex-export/SKILL.md`;
-`project/work_items/proposed/WI-CLAUDE-CONVERSATION-EXPORT-SKILL.md`.
+`project/work_items/resolved/WI-CLAUDE-CONVERSATION-EXPORT-SKILL.md`.
 
 ---
 

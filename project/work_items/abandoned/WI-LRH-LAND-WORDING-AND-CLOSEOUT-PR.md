@@ -56,7 +56,7 @@ artifacts_expected:
 
 ## Superseded
 
-Superseded by [`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`](../proposed/WI-LRH-CLOSEOUT-PRIVATE-WORKTREE.md).
+Superseded by [`WI-LRH-CLOSEOUT-PRIVATE-WORKTREE`](../resolved/WI-LRH-CLOSEOUT-PRIVATE-WORKTREE.md).
 The closeout-PR-by-default design, `DEC-DERIVATIVE-PR-MERGE-PREAUTHORIZATION`
 and the records-only exemption below are not being built. The body that
 follows is kept as the record of that design.

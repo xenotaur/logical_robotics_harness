@@ -170,5 +170,5 @@ errors on backtick/multi-colon scalars, silent mid-scalar truncation at
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-LRH-FRONTMATTER-PARSER.md`
+- Workstream: `project/workstreams/resolved/WS-LRH-FRONTMATTER-PARSER.md`
 - Design: `project/design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md`

@@ -10,7 +10,7 @@ implemented_by: []
 supersedes: []
 superseded_by: null
 related_design:
-  - project/work_items/proposed/WI-SKILLS-LRH-WORK-AUDIT.md
+  - project/work_items/resolved/WI-SKILLS-LRH-WORK-AUDIT.md
   - project/work_items/proposed/WI-TEMPLATE-AUDIT-WORK-ITEMS.md
   - src/lrh/assist/templates/request/assessment.md
   - src/lrh/assist/templates/request/work_items_from_audit.md
@@ -252,7 +252,7 @@ a governing workstream to sequence:
 ## Cross-References
 
 - Superseded (pending user confirmation):
-  `project/work_items/proposed/WI-SKILLS-LRH-WORK-AUDIT.md`,
+  `project/work_items/resolved/WI-SKILLS-LRH-WORK-AUDIT.md`,
   `project/work_items/proposed/WI-TEMPLATE-AUDIT-WORK-ITEMS.md`
 - Composed, not duplicated:
   `src/lrh/assist/templates/request/assessment.md`,

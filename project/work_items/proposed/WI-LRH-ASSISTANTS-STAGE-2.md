@@ -69,7 +69,7 @@ implementing; they were written in July 2026.
 
 Stage 1 established the `project/assistants/` package convention, the token
 vocabulary, and a fully worked `serve-interface-steward` package as
-documentation only ([WI-LRH-ASSISTANTS-STAGE-1](WI-LRH-ASSISTANTS-STAGE-1.md),
+documentation only ([WI-LRH-ASSISTANTS-STAGE-1](../resolved/WI-LRH-ASSISTANTS-STAGE-1.md),
 merged in PR #418). Nothing yet parses those files into typed objects, so no
 consumer can depend on them. Stage 2 makes the convention real in code, giving
 later stages (validation, projection, inspection) typed models to build on.

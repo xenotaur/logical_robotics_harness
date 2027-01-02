@@ -194,7 +194,7 @@ Each work item produces:
 
 ## Cross-References
 
-- Governing workstream: `project/workstreams/proposed/WS-SKILLS-DOC.md`
+- Governing workstream: `project/workstreams/resolved/WS-SKILLS-DOC.md`
 - Prior skills proposal: `project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md`
 - Skills workstream (resolved): `project/workstreams/resolved/WS-SKILLS.md`
 - Template counterparts: `src/lrh/assist/templates/request/audit_docs.md`,

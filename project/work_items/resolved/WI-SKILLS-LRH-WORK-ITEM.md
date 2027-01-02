@@ -91,7 +91,7 @@ package-data). This item adds the first workflow skill to that infrastructure.
    identical, verified with `diff -r`).
 
 4. Add `WI-SKILLS-LRH-WORK-ITEM` to the `work_items:` list in
-   `project/workstreams/proposed/WS-SKILLS.md`.
+   `project/workstreams/resolved/WS-SKILLS.md`.
 
 5. Create or update `CLAUDE.md` with a `## Skills` section listing both
    `/create-skill` and `/lrh-work-item`.

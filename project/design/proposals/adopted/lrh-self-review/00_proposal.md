@@ -14,7 +14,7 @@ related_design:
   - src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md
   - project/design/proposals/adopted/lrh-confirm-fixes/00_proposal.md
   - project/design/backlog.md
-  - project/work_items/proposed/WI-REVIEW-LANDED-CANONICAL-CHECK.md
+  - project/work_items/resolved/WI-REVIEW-LANDED-CANONICAL-CHECK.md
   - project/design/proposals/adopted/lrh-land-execute/00_proposal.md
   - project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md
 ---
@@ -351,7 +351,7 @@ here.
   ceiling mechanism this integrates with
 - `project/design/proposals/adopted/lrh-confirm-fixes/00_proposal.md` —
   structural template this follows
-- `project/work_items/proposed/WI-REVIEW-LANDED-CANONICAL-CHECK.md` —
+- `project/work_items/resolved/WI-REVIEW-LANDED-CANONICAL-CHECK.md` —
   anticipates and defers this exact gap
 - `project/design/proposals/adopted/lrh-land-execute/00_proposal.md`
   Decision 8 — CHAIN-NOTE/run-journal shape this extends

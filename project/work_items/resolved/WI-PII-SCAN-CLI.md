@@ -101,5 +101,5 @@ Depends on all four prior work items — this item only wires already-implemente
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-PII-SCAN.md`
+- Workstream: `project/workstreams/resolved/WS-PII-SCAN.md`
 - Design: `project/design/proposals/adopted/lrh-pii-scan/00_proposal.md`

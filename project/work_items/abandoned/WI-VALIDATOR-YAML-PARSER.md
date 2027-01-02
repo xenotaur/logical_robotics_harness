@@ -19,7 +19,7 @@ blocked_by: []
 ## Superseded
 
 Superseded by [`PROP-LRH-FRONTMATTER-PARSER`](../../design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md)
-and its governing workstream [`WS-LRH-FRONTMATTER-PARSER`](../../workstreams/proposed/WS-LRH-FRONTMATTER-PARSER.md).
+and its governing workstream [`WS-LRH-FRONTMATTER-PARSER`](../../workstreams/resolved/WS-LRH-FRONTMATTER-PARSER.md).
 That proposal was produced by a fuller investigation that found this WI's
 premise correct but its scope too narrow: the actually-reported parser bug
 lives in `src/lrh/control/parser.py`, not `src/lrh/control/validator.py` alone, and a naive swap

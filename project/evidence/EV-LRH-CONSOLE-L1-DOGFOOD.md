@@ -22,9 +22,9 @@ summary_result: pass_with_limits
 artifacts:
   - project/views/dependency_maps/lrh-console-l1.md
   - "LCATS: lcats/project/views/dependency_maps/worldcon-2026.md (xenotaur/LCATS PR #497, merge a1cc22469410a1ed5ab6bc6d6023936852ab1015)"
-  - project/work_items/proposed/WI-LRH-CONSOLE-READINESS-VOCABULARY.md
-  - project/work_items/proposed/WI-LRH-CONSOLE-MAP-FILTER-COLLAPSE.md
-  - project/work_items/proposed/WI-LRH-CONSOLE-DESKTOP-BACK-NAV.md
+  - project/work_items/resolved/WI-LRH-CONSOLE-READINESS-VOCABULARY.md
+  - project/work_items/resolved/WI-LRH-CONSOLE-MAP-FILTER-COLLAPSE.md
+  - project/work_items/resolved/WI-LRH-CONSOLE-DESKTOP-BACK-NAV.md
   - project/work_items/proposed/WI-LRH-CONSOLE-MAP-PLANNING-CONTEXT.md
   - project/work_items/proposed/WI-LRH-PROJECT-UPDATE-SKILL.md
   - project/design/backlog.md

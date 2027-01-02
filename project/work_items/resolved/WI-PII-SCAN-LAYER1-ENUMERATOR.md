@@ -108,5 +108,5 @@ Implement `lrh.pii`'s git-plumbing-based full-history path enumerator and the La
 
 ## Related Workstream and Designs
 
-- Workstream: `project/workstreams/proposed/WS-PII-SCAN.md`
+- Workstream: `project/workstreams/resolved/WS-PII-SCAN.md`
 - Design: `project/design/proposals/adopted/lrh-pii-scan/00_proposal.md`

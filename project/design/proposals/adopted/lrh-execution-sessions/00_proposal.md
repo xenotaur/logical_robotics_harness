@@ -502,6 +502,10 @@ modification time) and does not list linked execution records. `link`
 takes `--child-id` and `--execution-id`, and fails if the child id is not
 in the session index.
 
+`discover` also covers only one project folder per run. The manual steps
+for both limits are in `docs/reference/cli/sessions.md`, and
+`project/design/backlog.md` records when to revisit them.
+
 ### Stage 4 — Skill — done (subsumed by /lrh-implement)
 
 The required steps of the proposed `lrh-execution-session` skill are

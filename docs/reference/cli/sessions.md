@@ -155,6 +155,25 @@ lrh sessions discover \
 Lists local Claude transcripts for a project path, cross-referenced against the
 committed session index when a host id is known.
 
+**Finding a session's execution records.** `discover` does not list them. For
+each session, search for the transcript id that starts the line, and also for
+the `host=` id unless it says `(unresolved)`:
+
+```bash
+lrh search executions "<id>" --project-root .
+```
+
+The search matches text anywhere in a record, so check the record's
+`session_transcript` line. No match does not prove there is no record: a record
+may still be `pending`, have no session field, or use a desktop app id that the
+index does not know yet. `lrh sessions report` lists pending records and records
+with no field.
+
+**Which folders are covered.** `discover` lists transcripts for one folder only
+(`--project-root`, or `--project-path` if given). Sessions started in a worktree
+or another checkout are stored separately, so run it once per folder with
+`--project-path`. No single command covers them all.
+
 ## `lrh sessions link`
 
 ```bash

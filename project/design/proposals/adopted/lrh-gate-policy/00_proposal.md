@@ -114,8 +114,10 @@ the executing skill must verify and record all of the following:
 - the run target resolved to the same PR, WI, or WS that the user named;
 - no model-initiated `Skill()` call or sibling skill handoff is being treated as
   the human initiation act;
-- local skip consent exists and is bound to the exact current
-  `project/config/chain-defaults.yaml` blob hash;
+- local skip consent exists and is bound to the current policy values of
+  `project/config/chain-defaults.yaml`, which are all its fields except the
+  confirmation stamp (corrected by
+  `DEC-CHAIN-DEFAULTS-CONSENT-POLICY-BINDING`);
 - no special condition from `DEC-CHAIN-INIT-SKIP-CONSENT` fired;
 - the skill installation the run was started from is watched by the
   gate-definition staleness check, or the repository is the LRH harness, which

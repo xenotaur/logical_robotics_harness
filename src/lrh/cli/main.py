@@ -946,6 +946,25 @@ def main() -> None:
         default="text",
         help="output format (default: text)",
     )
+    chain_defaults_grant_parser = chain_defaults_subparsers.add_parser(
+        "grant-consent",
+        help=(
+            "Record this clone's skip consent for the profile's current policy "
+            "values in local git config. Run only after a human separately "
+            "agreed to skip mode."
+        ),
+    )
+    chain_defaults_grant_parser.add_argument(
+        "--project-root",
+        default=".",
+        help="target repository root (default: current directory)",
+    )
+    chain_defaults_grant_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
 
     steward_common = argparse.ArgumentParser(add_help=False)
     steward_common.add_argument(
@@ -2400,9 +2419,24 @@ def main() -> None:
             else:
                 print(chain_defaults_status.format_restamp_text(plan, args.dry_run))
             raise SystemExit(0)
+        if args.chain_defaults_command == "grant-consent":
+            if passthrough_args:
+                parser.error(f"unrecognized arguments: {' '.join(passthrough_args)}")
+            project_root = Path(args.project_root).expanduser().resolve()
+            try:
+                granted = chain_defaults_status.grant_consent(project_root)
+            except chain_defaults_status.ChainDefaultsStatusError as err:
+                print(f"error: {err}", file=sys.stderr)
+                raise SystemExit(2) from err
+            if args.format == "json":
+                print(chain_defaults_status.format_grant_json(project_root, granted))
+            else:
+                print(chain_defaults_status.format_grant_text(project_root, granted))
+            raise SystemExit(0)
         parser.error(
             "chain-defaults requires a subcommand "
-            "(try: lrh chain-defaults status, check-staleness, or restamp)"
+            "(try: lrh chain-defaults status, check-staleness, restamp, or "
+            "grant-consent)"
         )
 
     if args.command == "steward":

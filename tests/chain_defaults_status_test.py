@@ -1,5 +1,6 @@
 import dataclasses
 import datetime
+import hashlib
 import json
 import pathlib
 import subprocess
@@ -120,70 +121,6 @@ class ComputeStatusTest(unittest.TestCase):
                 status.read_only_fields[chain_defaults_status.READ_ONLY_FIELD], True
             )
 
-    def test_consent_hash_match_is_valid(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            _init_repo(root)
-            (root / "README.md").write_text("v1\n")
-            first_commit = _commit(root, "initial")
-            _write_profile(root, confirmed_commit=first_commit)
-            _commit(root, "add profile")
-
-            current_hash = chain_defaults_status.hash_object(
-                root, chain_defaults_status.CHAIN_DEFAULTS_PATH
-            )
-            _run(
-                [
-                    "git",
-                    "config",
-                    "--local",
-                    chain_defaults_status.CONSENT_HASH_CONFIG_KEY,
-                    current_hash,
-                ],
-                root,
-            )
-
-            status = chain_defaults_status.compute_status(project_root=root)
-            self.assertTrue(status.consent.valid)
-            self.assertEqual(status.consent.stored_hash, current_hash)
-
-    def test_consent_hash_mismatch_after_edit_is_invalid(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            _init_repo(root)
-            (root / "README.md").write_text("v1\n")
-            first_commit = _commit(root, "initial")
-            _write_profile(root, confirmed_commit=first_commit)
-            _commit(root, "add profile")
-
-            stale_hash = chain_defaults_status.hash_object(
-                root, chain_defaults_status.CHAIN_DEFAULTS_PATH
-            )
-            _run(
-                [
-                    "git",
-                    "config",
-                    "--local",
-                    chain_defaults_status.CONSENT_HASH_CONFIG_KEY,
-                    stale_hash,
-                ],
-                root,
-            )
-
-            # Re-stamp the profile -- this changes the file's blob hash,
-            # simulating this session's own real re-stamp-invalidates-
-            # consent scenario.
-            _write_profile(root, confirmed_commit=first_commit)
-            (root / chain_defaults_status.CHAIN_DEFAULTS_PATH).write_text(
-                _PROFILE_TEMPLATE.format(confirmed_commit=first_commit)
-                + "extra: true\n"
-            )
-            _commit(root, "re-stamp")
-
-            status = chain_defaults_status.compute_status(project_root=root)
-            self.assertFalse(status.consent.valid)
-            self.assertNotEqual(status.consent.stored_hash, status.consent.current_hash)
-
 
 class FormatTest(unittest.TestCase):
     def test_format_text_missing_profile(self) -> None:
@@ -252,19 +189,188 @@ def _install_user_scope(home: pathlib.Path, body: str = "Wait.") -> None:
 
 
 def _grant_consent(root: pathlib.Path) -> None:
-    current_hash = chain_defaults_status.hash_object(
-        root, chain_defaults_status.CHAIN_DEFAULTS_PATH
-    )
-    _run(
-        [
-            "git",
-            "config",
-            "--local",
-            chain_defaults_status.CONSENT_HASH_CONFIG_KEY,
-            current_hash,
-        ],
-        root,
-    )
+    chain_defaults_status.grant_consent(root)
+
+
+def _set_config(root: pathlib.Path, key: str, value: str) -> None:
+    _run(["git", "config", "--local", key, value], root)
+
+
+class PolicyConsentTest(unittest.TestCase):
+    """Skip consent binds to the policy values, so only a change to one of them
+    may invalidate it, and nothing but the grant may make it valid."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        _init_repo(self.root)
+        (self.root / "README.md").write_text("v1\n")
+        _write_profile(self.root, confirmed_commit=_commit(self.root, "initial"))
+        _commit(self.root, "add profile")
+        self.profile_path = self.root / chain_defaults_status.CHAIN_DEFAULTS_PATH
+
+    def _consent(self) -> chain_defaults_status.ConsentStatus:
+        return chain_defaults_status.compute_status(self.root).consent
+
+    def _config_text(self) -> str:
+        return (self.root / ".git" / "config").read_text()
+
+    def test_grant_makes_consent_valid(self) -> None:
+        self.assertFalse(self._consent().valid)
+        granted = chain_defaults_status.grant_consent(self.root)
+        consent = self._consent()
+        self.assertTrue(consent.valid)
+        self.assertEqual((consent.stored_hash, consent.current_hash), (granted,) * 2)
+        self.assertRegex(granted, r"^[0-9a-f]{64}$")
+
+    def test_policy_hash_is_the_documented_serialization(self) -> None:
+        profile = {"b": "x", "a": True, "confirmed_commit": "c", "confirmed_at": "t"}
+        expected = hashlib.sha256(b'{"a": true, "b": "x"}').hexdigest()
+        self.assertEqual(chain_defaults_status.policy_hash(profile), expected)
+
+    def test_comments_order_and_stamp_do_not_change_the_hash(self) -> None:
+        _grant_consent(self.root)
+        lines = self.profile_path.read_text().splitlines()
+        edits = {
+            "comment": ["# a note", *lines],
+            "order": list(reversed(lines)),
+            "stamp": [
+                "confirmed_commit: other" if x.startswith("confirmed_commit") else x
+                for x in lines
+            ],
+            "no stamp": [x for x in lines if not x.startswith("confirmed_")],
+            "unquoted date stamp": [
+                (
+                    "confirmed_at: 2027-01-01T00:00:00Z"
+                    if x.startswith("confirmed_at")
+                    else x
+                )
+                for x in lines
+            ],
+        }
+        for name, edited in edits.items():
+            with self.subTest(edit=name):
+                self.assertNotEqual(edited, lines)
+                self.profile_path.write_text("\n".join(edited) + "\n")
+                self.assertTrue(self._consent().valid)
+
+    def test_any_policy_field_change_invalidates(self) -> None:
+        _grant_consent(self.root)
+        original = self.profile_path.read_text()
+        profile = chain_defaults_status.load_profile(self.root)
+        policy_fields = set(profile) - set(chain_defaults_status.STAMP_FIELDS)
+        self.assertEqual(
+            policy_fields,
+            {
+                *chain_defaults_status.HUMAN_DECIDABLE_FIELDS,
+                chain_defaults_status.READ_ONLY_FIELD,
+            },
+        )
+        edits = {
+            name: "".join(
+                f"{name}: changed\n" if line.startswith(f"{name}:") else line
+                for line in original.splitlines(keepends=True)
+            )
+            for name in policy_fields
+        }
+        edits["unknown field"] = original + "added_later: 1\n"
+        edits["unknown date field"] = original + "review_by: 2027-01-01\n"
+        edits["removed field"] = original.replace("closeout_with_merge: true\n", "")
+        for name, text in edits.items():
+            with self.subTest(edit=name):
+                self.assertNotEqual(text, original)
+                self.profile_path.write_text(text)
+                self.assertFalse(self._consent().valid)
+        self.profile_path.write_text(original)
+        self.assertTrue(self._consent().valid)
+
+    def test_date_values_hash_and_differ(self) -> None:
+        hashes = {
+            chain_defaults_status.policy_hash({"review_by": value})
+            for value in (datetime.date(2027, 1, 1), datetime.date(2027, 1, 2))
+        }
+        self.assertEqual(len(hashes), 2)
+
+    def test_legacy_key_alone_is_never_valid_and_is_reported(self) -> None:
+        legacy = chain_defaults_status.LEGACY_CONSENT_HASH_CONFIG_KEY
+        profile = chain_defaults_status.load_profile(self.root)
+        blob = subprocess.run(
+            ["git", "hash-object", str(self.profile_path)],
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        for value in (blob, chain_defaults_status.policy_hash(profile)):
+            with self.subTest(value=value):
+                _set_config(self.root, legacy, value)
+                status = chain_defaults_status.compute_status(self.root)
+                self.assertFalse(status.consent.valid)
+                self.assertIsNone(status.consent.stored_hash)
+                payload = json.loads(chain_defaults_status.format_json(status))
+                self.assertIs(payload["consent"]["legacy_hash_present"], True)
+                text = chain_defaults_status.format_text(status)
+                self.assertIn("no longer counts", text)
+                self.assertIn("grant it once more", text)
+
+    def test_legacy_note_goes_away_after_the_regrant(self) -> None:
+        legacy = chain_defaults_status.LEGACY_CONSENT_HASH_CONFIG_KEY
+        _set_config(self.root, legacy, "old")
+        _grant_consent(self.root)
+        status = chain_defaults_status.compute_status(self.root)
+        self.assertTrue(status.consent.valid)
+        self.assertNotIn("no longer counts", chain_defaults_status.format_text(status))
+
+    def test_grant_replaces_duplicate_entries(self) -> None:
+        key = chain_defaults_status.CONSENT_HASH_CONFIG_KEY
+        for value in ("one", "two"):
+            _run(["git", "config", "--local", "--add", key, value], self.root)
+        _grant_consent(self.root)
+        self.assertTrue(self._consent().valid)
+        self.assertEqual(self._config_text().count("skipConsentPolicyHash"), 1)
+
+    def test_grant_refuses_a_missing_or_invalid_profile(self) -> None:
+        before = self._config_text()
+        bad = {
+            "not a mapping": b"- a\n",
+            "bad yaml": b"a: [\n",
+            "not text": b"\xff\xfe\x00",
+            "unhashable": b"a: !!binary aGk=\n",
+            "mixed keys": b"a: 1\n2: b\n",
+        }
+        for name, content in bad.items():
+            with self.subTest(profile=name):
+                self.profile_path.write_bytes(content)
+                with self.assertRaises(chain_defaults_status.ChainDefaultsStatusError):
+                    chain_defaults_status.grant_consent(self.root)
+        self.profile_path.unlink()
+        with self.assertRaisesRegex(
+            chain_defaults_status.ChainDefaultsStatusError, "does not exist"
+        ):
+            chain_defaults_status.grant_consent(self.root)
+        self.assertEqual(self._config_text(), before)
+
+    def test_inherited_git_dir_does_not_redirect_consent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            other = pathlib.Path(tmp)
+            _init_repo(other)
+            before = (other / ".git" / "config").read_text()
+            with mock.patch.dict("os.environ", {"GIT_DIR": str(other / ".git")}):
+                granted = chain_defaults_status.grant_consent(self.root)
+                seen = chain_defaults_status.read_consent_hash(self.root)
+            self.assertEqual(seen, granted)
+            self.assertEqual((other / ".git" / "config").read_text(), before)
+        self.assertTrue(self._consent().valid)
+
+    def test_grant_outside_a_git_repository_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _write_profile(root, confirmed_commit="null")
+            with self.assertRaisesRegex(
+                chain_defaults_status.ChainDefaultsStatusError, "could not write"
+            ):
+                chain_defaults_status.grant_consent(root)
 
 
 class RestampTest(unittest.TestCase):
@@ -305,7 +411,7 @@ class RestampTest(unittest.TestCase):
             self.assertTrue(payload["dry_run"])
             self.assertTrue(payload["staleness"]["stale_files"])
 
-    def test_restamp_reads_fresh_and_invalidates_consent(self) -> None:
+    def test_restamp_reads_fresh_and_keeps_consent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as h:
             root = pathlib.Path(tmp)
             self._client_repo(root)
@@ -322,7 +428,10 @@ class RestampTest(unittest.TestCase):
                 chain_defaults_status.apply_restamp(root, plan)
                 status = chain_defaults_status.compute_status(root)
             self.assertFalse(status.staleness.stale)
-            self.assertFalse(status.consent.valid)
+            self.assertTrue(status.consent.valid)
+            self.assertNotIn(
+                "onsent", chain_defaults_status.format_restamp_text(plan, False)
+            )
             after_lines = profile_path.read_text().splitlines()
             changed = [(a, b) for a, b in zip(before_lines, after_lines) if a != b]
             self.assertEqual(len(before_lines), len(after_lines))

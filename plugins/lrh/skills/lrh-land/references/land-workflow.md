@@ -509,8 +509,10 @@ Decision 6, not generalized to every per-gate autopilot flag). See
 these exact values (Decision 5 staleness fallback below); editing this file
 to change `confirm_fixes_batch` (or any other field) invalidates any
 previously-granted `skip_if_opted_in` git-config consent, since that
-consent is bound to this file's exact blob hash — re-grant it after
+consent is bound to every field of this file but those two — re-grant it after
 confirming the new values if `skip_if_opted_in` is in use.
+Changing only the two stamp fields, a comment, or the field order keeps consent
+valid (`DEC-CHAIN-DEFAULTS-CONSENT-POLICY-BINDING`).
 <!-- /GATE-DEFINITION -->
 
 <!-- GATE-DEFINITION -->
@@ -573,10 +575,10 @@ reply does not answer, so an accepted update can be written before the closeout
 commit. Keep the accepted wording, then write, stamp and commit the file in the
 closeout's private worktree
 (`/lrh-closeout/references/closeout-private-worktree.md`, Step B). A grant of
-skip consent can only follow that write: run the grant command in the private
-worktree before removing it, or later in a checkout that has the new file (it
-hashes the file under the current directory; `git config --local` is shared by
-every worktree of the clone). If the run stops before closeout, report that the
+skip consent can only follow that write: run the grant command with
+`--project-root` set to the private worktree before removing it, or later to a
+checkout that has the new values (it reads the profile under that directory;
+the consent is shared by every worktree of the clone). If the run stops before closeout, report that the
 profile was not written.
 
 ### `skip_if_opted_in` — the five requirements (`DEC-CHAIN-INIT-SKIP-CONSENT`) plus the Stage 3.5 compensating control (`DEC-GATE-POLICY-CASCADE`)
@@ -587,25 +589,29 @@ profile was not written.
 2. **Two separate affirmative actions** — storing the profile (above) is
    action (a). Action (b) is a distinct grant, never implied by (a):
    ```bash
-   git config --local lrh.chainDefaults.skipConsentHash "$(git hash-object project/config/chain-defaults.yaml)"
+   lrh chain-defaults grant-consent --project-root .
    ```
    Only run this on an explicit, separate user instruction to opt into
    skip mode — never as a side effect of confirming or storing defaults.
-3. **User-local storage only** — the command above is deliberately
-   `git config --local`, which writes to `.git/config` (never committed,
-   never shared via the git-tracked profile file). Never write skip
+3. **User-local storage only** — the command above writes only to this
+   clone's local git config (`lrh.chainDefaults.skipConsentPolicyHash` in
+   `.git/config`, never committed, never shared via the git-tracked profile
+   file). Never write skip
    consent into `project/config/chain-defaults.yaml` or any other
    git-tracked location.
 4. **Value-hash binding** — validity check before trusting skip mode:
    ```bash
-   STORED_HASH="$(git config --local --get lrh.chainDefaults.skipConsentHash 2>/dev/null || true)"
-   CURRENT_HASH="$(git hash-object project/config/chain-defaults.yaml)"
-   [ -n "$STORED_HASH" ] && [ "$STORED_HASH" = "$CURRENT_HASH" ]
+   lrh chain-defaults status --project-root . --format json   # consent.valid
    ```
-   A mismatch (or unset `STORED_HASH`) means the consent does not cover the
-   profile's current values — fall back to `always_confirm` for this run.
-   The profile-update offer (Decision 4) naturally invalidates a stale
-   consent this way, since updating the file changes its blob hash.
+   Consent holds only when `consent.valid` is `true`: the recorded hash matches
+   the profile's current values, every field except `confirmed_commit` and
+   `confirmed_at`. Anything else, including a failed command, means the consent
+   does not cover those values — fall back to `always_confirm` for this run.
+   The profile-update offer (Decision 4) invalidates consent this way, since it
+   changes a value; a re-stamp alone does not. `consent.legacy_hash_present`
+   means consent was granted under the earlier file-hash key. That never counts;
+   when `consent.valid` is also `false`, say that one regrant through
+   `/lrh-config-gates` is needed.
 5. **Special-conditions check, unconditional even in skip mode:**
    - an unmet `depends_on` (the caller's own dependency-resolution step,
      e.g. `/lrh-execute` Step 1, already surfaces this — re-check it applies
@@ -630,8 +636,8 @@ profile was not written.
      target exactly;
    - no model-initiated `Skill()` call or sibling skill handoff is being
      treated as the human-initiation act for this run;
-   - local skip consent exists and is bound to the exact current
-     `project/config/chain-defaults.yaml` blob hash (requirement 4 above);
+   - local skip consent exists and is bound to the current policy values of
+     `project/config/chain-defaults.yaml` (requirement 4 above);
    - no special condition from requirement 5 above fired;
    - the skill installation this run was started from is watched. The
      staleness check says nothing about gate text in an installation it does
@@ -830,9 +836,8 @@ itself fails (outside the first-encounter case), if any installed target is
 unresolved, missing, or unreadable, or if the new stamp would equal the
 current one.
 Only hashes are stored, so for a `changed` user-scope entry it can say the
-content differs, not what changed. Because skip consent is bound to this
-file's blob hash, every re-stamp invalidates it; re-grant via
-`/lrh-config-gates`.
+content differs, not what changed. A re-stamp does not touch skip consent,
+which is bound to the policy values and not to the stamp.
 
 **Sanctioned re-stamp points** — both require the same re-stamp condition
 above (the `stale files` payload was shown and the live reply agrees with
@@ -864,11 +869,11 @@ These instructions name `lrh chain-defaults` subcommands that only newer CLIs
 provide. Confirm the CLI on `PATH` matches the installed skills first:
 
 ```bash
-lrh chain-defaults --help   # the {...} list must include: check-staleness,status,restamp
+lrh chain-defaults --help   # the {...} list must include: check-staleness,status,restamp,grant-consent
 lrh chain-defaults status --project-root . --format json   # see the "cli" block
 ```
 
-If `restamp` is missing, or `lrh chain-defaults restamp` fails with
+If `restamp` or `grant-consent` is missing, or either fails with
 `invalid choice`, stop: the CLI is older than these skills (typically a second
 `lrh` earlier on `PATH`, or an editable install pointing at an older
 checkout). Check `which -a lrh`, `lrh --version`, and the `cli.module_path`

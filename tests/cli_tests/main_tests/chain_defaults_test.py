@@ -35,7 +35,9 @@ class ChainDefaultsCliTest(unittest.TestCase):
     def _repo_root(self) -> pathlib.Path:
         return pathlib.Path(__file__).resolve().parents[3]
 
-    def _lrh(self, args: list[str], home: pathlib.Path) -> subprocess.CompletedProcess:
+    def _lrh(
+        self, args: list[str], home: pathlib.Path, cwd: pathlib.Path | None = None
+    ) -> subprocess.CompletedProcess:
         env = os.environ.copy()
         env["HOME"] = str(home)
         src = str(self._repo_root() / "src")
@@ -46,7 +48,7 @@ class ChainDefaultsCliTest(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            cwd=self._repo_root(),
+            cwd=cwd or self._repo_root(),
         )
 
     def _client_repo(self, root: pathlib.Path, home: pathlib.Path) -> None:
@@ -272,6 +274,46 @@ class ChainDefaultsCliTest(unittest.TestCase):
                     completed = self._lrh([*base, *extra], home)
                     self.assertEqual(completed.returncode, 2)
                     self.assertIn("--invoker", completed.stderr)
+
+    def test_grant_consent_targets_project_root_not_cwd(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as h:
+            home = pathlib.Path(h)
+            target, other = pathlib.Path(tmp) / "target", pathlib.Path(tmp) / "other"
+            for root in (target, other):
+                root.mkdir()
+                self._client_repo(root, home)
+            args = ["chain-defaults", "grant-consent", "--project-root", str(target)]
+            completed = self._lrh([*args, "--format", "json"], home, cwd=other)
+            self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+            granted = json.loads(completed.stdout)["policy_hash"]
+            for root, expected in ((target, True), (other, False)):
+                with self.subTest(root=root.name):
+                    consent = chain_defaults_status.compute_status(root).consent
+                    self.assertIs(consent.valid, expected)
+                    self.assertEqual(consent.stored_hash, granted if expected else None)
+            completed = self._lrh(args, home, cwd=other)
+            self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+            self.assertIn(granted, completed.stdout)
+
+    def test_grant_consent_without_a_profile_exits_2_and_writes_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as h:
+            root = pathlib.Path(tmp)
+            _git(["init", "-q"], root)
+            before = (root / ".git" / "config").read_text()
+            completed = self._lrh(
+                ["chain-defaults", "grant-consent", "--project-root", str(root)],
+                pathlib.Path(h),
+            )
+            self.assertEqual(completed.returncode, 2)
+            self.assertEqual(completed.stdout, "")
+            self.assertIn("does not exist", completed.stderr)
+            self.assertEqual((root / ".git" / "config").read_text(), before)
+
+    def test_cli_capabilities_match_the_subcommands(self) -> None:
+        with tempfile.TemporaryDirectory() as h:
+            completed = self._lrh(["chain-defaults", "--help"], pathlib.Path(h))
+        listed = re.search(r"\{([a-z,-]+)\}", completed.stdout).group(1).split(",")
+        self.assertEqual(sorted(listed), sorted(chain_defaults_status.CLI_CAPABILITIES))
 
     def test_invoker_choices_match_installer_targets(self) -> None:
         with tempfile.TemporaryDirectory() as h:

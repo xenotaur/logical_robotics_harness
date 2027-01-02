@@ -13,7 +13,7 @@ description: >
   skip-consent grant each require their own explicit confirm; a consent
   grant is never bundled into or implied by another confirm. Use instead of
   manually running
-  `git config --get`, `git hash-object`, `lrh chain-defaults check-staleness`,
+  `git config --get`, hashing the file, `lrh chain-defaults check-staleness`,
   and reading the raw YAML across several turns.
 when_to_use: >
   Invoke when the user wants to inspect or change chain-authorization gate
@@ -133,7 +133,7 @@ lrh chain-defaults status --project-root <config-root> --format json
 Say which copy was read.
 
 Parse the structured output. Do not read `project/config/chain-defaults.yaml`
-directly, run `git config --get`, or run `git hash-object` by hand --
+directly, run `git config --get`, or hash the file by hand --
 `compute_status` already computed all of this in one read
 (`src/lrh/chain_defaults_status.py`), and duplicating it in skill-prose bash
 is exactly the ad hoc-bash risk this WI was filed to avoid (this session's
@@ -158,11 +158,14 @@ Before asking anything, show one table covering the entire status read:
   explicitly as not a user-facing toggle -- per `chain-defaults.md:40-46`,
   it is the shipped, unconditional `/lrh-land` merge+closeout behavior.
   Never present this as something the user can change here.
-- **Consent** (`consent`): `stored_hash`, `current_hash`, `valid`. If
-  `valid` is `false`, state plainly whether that's because no hash is
-  stored yet, or because a stored hash no longer matches the file's
-  current content (e.g. a prior edit re-stamped it) -- these are different
-  situations even though both read as "not valid."
+- **Consent** (`consent`): `stored_hash`, `current_hash`, `valid`,
+  `legacy_hash_present`. If `valid` is `false`, state plainly which it is: no
+  hash is stored yet, or a stored hash no longer matches the profile's current
+  policy values (every field except the confirmation stamp). These are
+  different situations even though both read as "not valid." If no hash is
+  stored and `legacy_hash_present` is `true`, say that consent granted under
+  the earlier file-hash key no longer counts and one regrant (Step 4) is
+  needed.
 - **Staleness** (`staleness` / `staleness_error`): if `staleness` is
   present, show `stale` and, when `true`, the `files` list verbatim (path
   and reason per file) -- the same "show the actual stale-files payload,
@@ -284,7 +287,8 @@ branch, do not offer this step now: the stamp must cover the values there. Say s
 tell the user to re-confirm after those changes land.
 
 Before the first `chain-defaults` call in this skill, run the CLI/skill
-preflight (`lrh chain-defaults --help` must list `restamp`; see
+preflight (`lrh chain-defaults --help` must list `restamp` and
+`grant-consent`; see
 `lrh-land/references/land-workflow.md`, "CLI/skill preflight"). A stale entry
 with category `no_baseline` means no fingerprint was recorded, not that the
 file changed. Also read the `coverage` block: a clean result verifies only the
@@ -327,8 +331,9 @@ runs, and the digest deliberately excludes it.
   confirmed. For a `changed` user-scope entry, LRH stores only hashes, so it
   can say the installed content differs but not what changed -- inspect the
   file yourself if that matters.
-- Plainly: re-stamping changes `chain-defaults.yaml`, so any skip consent
-  becomes invalid until re-granted (Step 4).
+- Plainly: re-stamping does not change skip consent, which is bound to the
+  policy values and not to the stamp. Consent that is valid now stays valid,
+  here and in every other clone with these values.
 
 Wait for explicit confirmation before running the re-stamp. A confirm here
 covers only the re-stamp -- never the consent grant.
@@ -354,10 +359,11 @@ failing closed) until a re-stamp lands. Keep the worktree, report its path and
 commit SHA, and skip the rest of this step.
 
 After a confirmed push, re-read status from `<config-root>` before Step 5's
-removal of the worktree, and report the staleness result honestly. Offer Step
-4's consent grant after the push is confirmed, or the pull request is opened,
-and before the worktree is removed: Step 4 hashes the file in the worktree,
-which is the content that was pushed.
+removal of the worktree, and report the staleness result honestly. A re-stamp
+needs no regrant. If that read shows `consent.valid: false` and the profile uses
+`skip_if_opted_in`, offer Step 4's consent grant after the push is confirmed, or
+the pull request is opened, and before the worktree is removed: Step 4 reads the
+profile in the worktree, which is the content that was pushed.
 
 **Valid replies** (Step 3b gate; shown per Gate presentation below):
 "Re-stamp" · "Not now". This reply never grants skip consent.
@@ -380,8 +386,9 @@ Step 5's commit and push first, then ask this, before the worktree is removed.
   there and show that copy's values before asking.
 
 If `project/config/chain-defaults.yaml` does not exist under `<grant-root>`,
-stop this step and say so: the command below would exit successfully and
-overwrite any existing consent with an empty value.
+stop this step and say so: the command below would refuse (exit 2, nothing
+written). If Step 3b did not run its CLI/skill preflight, run it now: an `lrh`
+without `grant-consent` is older than this skill, so stop and say so.
 
 If yes:
 
@@ -395,25 +402,26 @@ If yes:
   granted here transferred to a different checkout.
 - The command to be run:
   ```bash
-  git -C <grant-root> config --local lrh.chainDefaults.skipConsentHash "$(git -C <grant-root> hash-object project/config/chain-defaults.yaml)"
+  lrh chain-defaults grant-consent --project-root <grant-root>
   ```
-  **Always run this with `git -C <grant-root>`, never a bare `git`
-  invocation from the current directory.** `<grant-root>` may differ
+  **Always pass `--project-root <grant-root>`, never rely on the current
+  directory.** `<grant-root>` may differ
   from the current directory (`<project-root>` is an explicit skill input,
   per Step 1, and the private worktree is elsewhere);
-  a bare `git config --local` and `git hash-object` operate on whatever
+  without the option the command acts on whatever
   clone the current directory happens to be in, which can silently grant
   consent in the wrong clone while leaving the requested `<project-root>`
   clone's consent untouched -- a real P1 finding on this skill's own
   filing PR (`AGENTS.md:24-27`'s "operate on the resolved target, not an
   assumed cwd" principle).
-- This binds consent to the **on-disk content of the file under
-  `<grant-root>`** at the moment the command runs, so an edit this run made and
-  pushed is covered. A checkout that does not carry that content yet reads the
-  consent as not valid until it does -- but if the file changes again
-  after this grant (including a later `confirmed_commit` re-stamp, e.g. from
-  Step 3b or a chain gate), this grant is invalidated and must be re-run; this skill does not
-  automatically detect and silently re-grant that later.
+- This binds consent to the **policy values on disk under `<grant-root>`** at
+  the moment the command runs: every field except `confirmed_commit` and
+  `confirmed_at`. An edit this run made and pushed is covered. A checkout that
+  does not carry those values yet reads the consent as not valid until it does.
+- A later re-stamp, by this user or a collaborator, keeps this grant valid. So
+  does a comment edit. Any other field change invalidates it, and it must then
+  be granted again; this skill does not automatically detect and silently
+  re-grant that later.
 
 Wait for explicit confirmation before running the command.
 <!-- /GATE-DEFINITION -->

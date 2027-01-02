@@ -221,11 +221,11 @@ repo-configurable rules. Status: `adopted` / `implemented`.
 
 [`adopted/lrh-project-local-skills/`](adopted/lrh-project-local-skills/)
 — Establishes first-class Claude Code skill support in LRH: the `src/lrh/skills/` package directory,
-the `lrh-create-skill` and `lrh-work-item` distributable skills, and the `lrh setup` per-machine
-installer. A sub-proposal (`01_lrh_implement_skill.md`) designs `/lrh-implement`, the skill that
+the `lrh-create-skill` and `lrh-work-item` distributable skills, and a per-machine installer
+(proposed as `lrh setup`, now `lrh skills install`). A sub-proposal (`01_lrh_implement_skill.md`) designs `/lrh-implement`, the skill that
 encodes the three-phase execution session model for implementing work items. Status: `adopted` /
-`partial` (`lrh-create-skill` and `lrh-work-item` shipped; `lrh-implement` and `lrh setup`
-remain to be implemented).
+`partial` (the skills and installer shipped; installed-version tracking, per-conflict
+upgrade prompts, and project `CLAUDE.md` integration are deferred).
 
 [`adopted/lrh-secrets-command/`](adopted/lrh-secrets-command/)
 — Graduates LCATS's experimental secrets-hygiene scripts into a permanent `lrh

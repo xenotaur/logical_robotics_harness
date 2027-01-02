@@ -4,11 +4,13 @@ type: design_proposal
 title: LRH Project-Local Skills — create-skill and lrh setup
 status: adopted
 created_on: 2026-06-21
-updated_on: 2026-06-24
+updated_on: 2026-12-31
 implementation_status: partial
 implemented_by:
   - WI-SKILLS-CREATE-SKILL
   - WI-SKILLS-LRH-WORK-ITEM
+  - WI-SKILLS-LRH-SETUP
+  - WI-SKILLS-LRH-IMPLEMENT
 supersedes: []
 superseded_by: null
 ---
@@ -316,6 +318,13 @@ command. The skill is installable manually by copying to
 - `lrh setup --project` — add "LRH Skills" section to project `CLAUDE.md`
 - Work item and skill index integration
 - Scoped only to the current working project, not global
+
+### Implementation status (2026-12-31)
+
+Stages 1 and 2 shipped. `lrh setup` is now `lrh skills install`, and
+`create-skill` is now `lrh-create-skill`. The rest of Stage 3 (installed-version
+tracking, asking about each conflict) and all of Stage 4 are deferred; see the
+[set README](README.md).
 
 ## Non-goals
 

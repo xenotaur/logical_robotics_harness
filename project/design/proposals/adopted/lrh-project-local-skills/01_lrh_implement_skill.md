@@ -5,9 +5,10 @@ title: "lrh-implement — Implementation Session Skill"
 status: adopted
 parent: PROP-LRH-PROJECT-LOCAL-SKILLS
 created_on: 2026-06-24
-updated_on: 2026-06-24
-implementation_status: not_started
-implemented_by: []
+updated_on: 2026-12-31
+implementation_status: implemented
+implemented_by:
+  - WI-SKILLS-LRH-IMPLEMENT
 supersedes: []
 superseded_by: null
 related_design:

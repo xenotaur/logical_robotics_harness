@@ -2781,6 +2781,32 @@ the most likely.
 
 ---
 
+## Current Claude session ID fails when two project folders hold the transcript
+
+**Noted:** 2027-01-02, during the closeouts of PR #1010 and PR #1030; another
+session working on the sessions docs reported the same failure. Deferred
+because `pending` is a safe fallback and the value can be filled in later.
+
+**Gap:** `lrh conversation current-claude-session-id` exits with "multiple
+transcript files found for session id" when
+`<app-data-dir>/projects/*/<id>.jsonl` matches in more than one folder, so
+closeout records `session_transcript: pending`. In the case seen here the two
+were separate files of different sizes, under the folders for two paths of the
+same checkout name; the older one had stopped changing.
+
+**Idea:** the host pointer depends on the session ID, not on which transcript is
+read. Report `session_transcript` even when the transcript path is ambiguous,
+and leave the path empty. Keep `export-claude-session` refusing to guess.
+
+**Status:** Open.
+
+**Related:** `src/lrh/conversations/claude_session.py`
+(`resolve_transcript_path_by_session_id`);
+`project/work_items/resolved/WI-CLAUDE-CONVERSATION-EXPORT-CLI.md`; PR #1010;
+PR #1030.
+
+---
+
 ## Work dashboard: desktop app integration
 
 **Noted:** 2026-12-19, by the maintainer, after testing session links on the

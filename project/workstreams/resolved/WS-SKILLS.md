@@ -64,5 +64,5 @@ Delivered:
 - `CLAUDE.md` skill index entries for all four skills
 - `pyproject.toml` package-data declaration for `lrh.skills`
 
-PRs: #316 (create-skill), #317 (lrh-work-item), #319 (lrh-implement),
-     #321 (lrh-review-response), #325 (lrh-setup)
+PRs: #314 (create-skill), #315 (lrh-work-item), #319 (lrh-implement),
+     #320 (lrh-review-response), #325 (lrh-setup)

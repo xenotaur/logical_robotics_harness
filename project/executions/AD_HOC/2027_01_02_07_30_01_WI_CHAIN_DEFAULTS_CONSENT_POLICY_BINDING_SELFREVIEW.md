@@ -3,8 +3,8 @@ execution_id: 2027_01_02_07_30_01_WI_CHAIN_DEFAULTS_CONSENT_POLICY_BINDING_SELFR
 prompt_id: PROMPT(AD_HOC:WI_CHAIN_DEFAULTS_CONSENT_POLICY_BINDING_SELFREVIEW)[2027-01-02T07:30:01+00:00]
 work_item: AD_HOC
 status: in_progress
-rerun_of:
-pr:
+rerun_of: 2027_01_02_07_30_42_WI_CHAIN_DEFAULTS_CONSENT_POLICY_BINDING
+pr: https://github.com/xenotaur/logical_robotics_harness/pull/1047
 commit:
 created_at: 2027-01-02T07:30:01+00:00
 agent: claude_app

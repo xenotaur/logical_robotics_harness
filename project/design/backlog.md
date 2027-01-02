@@ -2812,3 +2812,42 @@ refreshing and opening sessions.
 (Decisions 6 and 8); `project/work_items/proposed/WI-LRH-STEWARD-DASHBOARD-REFRESH.md`;
 `apps/desktop/src-tauri/src/browser.rs`; `src/lrh/steward_dashboard/render.py`;
 PR #976.
+
+---
+
+## Jules export import: loose ends after PR #1029
+
+**Noted:** 2027-01-02, from the work-remains report of the session that built
+`lrh conversation import-jules-exports` (PRs #991, #1023 and #1029). Deferred
+because none of these blocks normal use.
+
+**Gaps:**
+
+- The import has no zip size limit, for the archive or its members.
+- Member hashes and the zip hash are read separately, so a source zip that
+  changes mid-import could record member hashes that do not match the archived
+  zip. Found by reading the code, not reproduced.
+- When `attempt.json` is unreadable or missing and something exists where the
+  archived zip should be but cannot be read (a directory, an unreadable file or
+  a symlink loop), the result is now `conflict` rather than a repair. A dangling
+  symlink is still repaired.
+- On Python 3.14, some unreadable source zips report `source is not a file`
+  instead of the real error, because `Path.is_file()` swallows it. The status
+  is still `invalid`.
+- The last fix on PR #991 (`af73a068`) merged without its own independent
+  review. The code reviews on PR #1029 later covered the same module.
+- A member name with a Windows drive prefix (such as `C:/x.txt`) is accepted.
+  The zip is never extracted, so the risk is low.
+- The `error` status also covers some read failures, while the CLI reference
+  describes it only as a write failure.
+
+**Next step:** pick these up with the next change to
+`src/lrh/conversations/jules_archive.py`. Further edge cases are listed under
+Follow-up in the PR #1029 closeout record and are not repeated here.
+
+**Status:** Open.
+
+**Related:**
+`project/executions/AD_HOC/2026_12_31_22_01_04_JULES_IMPORT_READ_ERRORS_AND_DESTINATION_CLOSEOUT.md`;
+`src/lrh/conversations/jules_archive.py`;
+`docs/reference/cli/conversation.md`.

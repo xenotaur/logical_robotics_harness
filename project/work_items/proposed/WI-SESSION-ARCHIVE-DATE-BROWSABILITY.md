@@ -168,22 +168,30 @@ export layouts.
    - Before computing a date, reuse the folder where that project and session
      already are, so a session never has copies in two months. Only `undated/`
      entries move, once a start time can be read.
-   - Sidecars go with their transcript. Those with no transcript anywhere go to
+   - Sidecars go with their transcript. Sync processes sidecar files before the
+     transcript, so take the folder and month from the owning transcript, not
+     from the order of processing. Those with no transcript anywhere go to
      `undated/`.
 4. With or without the marker, readers check both layouts:
    `_archived_claude_child_ids()` and the rescue script's
-   `bucketlib.archived_copy()`.
+   `bucketlib.archived_copy()`. They include `undated/` and skip
+   `conflicts/`, as does the lookup for a session's existing folder.
 5. With the marker, each full sync sweeps `raw/<project-slug>/`, except
    `memory/`. The migration uses the same rules:
    - When one copy is a byte prefix of the other, keep the longer one at the
      destination and drop the shorter.
    - Otherwise keep both: put the old copy under
-     `claude/sessions/conflicts/<project-slug>/` with a content hash in its
+     `claude/sessions/conflicts/<project-slug>/`, keeping its relative path
+     (including the session subfolders) with a content hash added to the file
      name, and report it. Never delete a copy that differs other than as a
      prefix.
-   - Hold an exclusive lock while moving. Copy, verify, then remove the source.
-     Leave a source that changed during the copy for the next sync, since an
-     older `lrh` takes no lock.
+   - Hold an exclusive lock while moving. An older `lrh` takes no lock and can
+     replace a file in `raw/` at any moment, so first rename the source
+     atomically into a private staging folder in the archive root. Copy from
+     there, verify, and delete only the staged file. A file written to the old
+     path afterwards waits for the next sweep.
+   - Each sweep and migration first finishes whatever an interrupted run left
+     in staging. Readers also treat a staged file as archived.
 6. Update tests, `docs/reference/cli/sessions.md`,
    `PROP-LRH-SESSION-ARCHIVE-SYNC`, and
    `lrh-implement/references/execution-session-reference.md` with its installed

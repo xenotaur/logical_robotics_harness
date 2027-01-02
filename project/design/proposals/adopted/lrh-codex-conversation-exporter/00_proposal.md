@@ -19,7 +19,7 @@ related_design:
   - docs/reference/cli/conversation.md
   - docs/reference/cli/serve.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
 ---
 
 # LRH Codex Conversation Exporter and Inspectable Transcript Artifacts
@@ -202,7 +202,7 @@ the LRH transcript artifact schema.
 - Broad storage architecture:
   `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Session archive context:
-  `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+  `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`
 
 ## Open Questions
 

@@ -39,8 +39,9 @@ record system. The proposal defines three components:
 2. Optional new **execution record fields** that reference the
    instruction-phase artifact and the Claude.app session transcript as
    supporting observability artifacts.
-3. **Taurcode meta-prompt placement** in LRH's distribution model and
-   a path toward a future `lrh-execution-session` Claude Code skill.
+3. **Taurcode meta-prompt placement** in LRH's distribution model. The
+   `lrh-execution-session` Claude Code skill also proposed here was
+   superseded by `/lrh-implement`.
 
 This proposal is documentation-only. No CLI command, schema validator
 change, or runtime behavior change is delivered in the proposal PR.
@@ -422,8 +423,7 @@ implementation plan below.
 
 The schema additions (new optional fields in execution records) in
 Stage 1 do not depend on `PROP-LRH-PROJECT-LOCAL-SKILLS`. Users can
-populate the new fields manually in execution records even before the
-`lrh-execution-session` skill exists.
+populate the new fields manually in execution records, without any skill.
 
 ## Staged implementation plan
 
@@ -634,8 +634,8 @@ this proposal and the 2026-07-23 decision-log entry define.
 - `project/executions/AD_HOC/2026_06_22_12_30_37_REVIEW_RESPONSE_PROTOCOL_FIX.md`
   — the motivating execution record; shows the gap (no `agent`,
   `instruction_source`, or `session_transcript` fields).
-- `PROP-LRH-PROJECT-LOCAL-SKILLS` — proposed skill distribution
-  infrastructure that Stage 4 of this proposal builds on.
+- `PROP-LRH-PROJECT-LOCAL-SKILLS` — adopted skill distribution
+  infrastructure that `/lrh-implement`, which covers Stage 4, ships through.
 - `PROP-WORKSTREAM-EXECUTION-FRAMEWORK` — deferred runtime
   architecture; the observability-vs-evidence distinction used in
   this proposal derives from that framework.

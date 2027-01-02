@@ -18,7 +18,7 @@ related_workstreams:
 related_design:
   - project/design/proposals/proposed/lrh-codex-conversation-exporter/00_proposal.md
   - project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -193,4 +193,4 @@ at least consume its resulting manifest helper.
 - Broader conversation storage proposal:
   `project/design/proposals/proposed/lrh-conversations-storage-interop/00_proposal.md`
 - Related session archive proposal:
-  `project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md`
+  `project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md`

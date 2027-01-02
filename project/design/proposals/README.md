@@ -61,17 +61,6 @@ The rejected, superseded, and deferred buckets have no proposal sets yet.
 
 ### Adopted
 
-[`adopted/lrh-execution-sessions/`](adopted/lrh-execution-sessions/)
-— Formalizes the three-phase execution session model (design → instruction → execution) for
-Claude.app and Codex Cloud workflows; proposes optional `agent`, `instruction_source`, and
-`session_transcript` fields for execution records to make Claude.app-driven PRs traceable to their
-source session JSONL; integrates execution sessions into the existing workstream → work-item →
-execution-record hierarchy; and notes where Taurcode meta-prompts belong in LRH's distribution
-model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). Status: `adopted` /
-`implemented` (docs and `lrh validate` changes landed via `WI-EXEC-SESSIONS-DOCS` and
-`WI-EXEC-SESSIONS-SCHEMA`; session discovery via `PROP-LRH-SESSION-ARCHIVE-SYNC`; the skill stage
-via `/lrh-implement`; `lrh snapshot` reporting is deferred).
-
 [`adopted/design-proposal-lifecycle-traceability/`](adopted/design-proposal-lifecycle-traceability/)
 — Proposes first-class design-proposal decision lifecycle metadata,
 separate implementation lifecycle metadata, and traceability to work
@@ -158,6 +147,17 @@ contract until the Jules export format is known. Status: `adopted` /
 `/lrh-doc-organize`, and `/lrh-doc-work`) and adopts the policy that `lrh
 request` templates inspire skill references but remain separate artifacts.
 Status: `adopted` / `implemented`.
+
+[`adopted/lrh-execution-sessions/`](adopted/lrh-execution-sessions/)
+— Formalizes the three-phase execution session model (design → instruction → execution) for
+Claude.app and Codex Cloud workflows; proposes optional `agent`, `instruction_source`, and
+`session_transcript` fields for execution records to make Claude.app-driven PRs traceable to their
+source session JSONL; integrates execution sessions into the existing workstream → work-item →
+execution-record hierarchy; and notes where Taurcode meta-prompts belong in LRH's distribution
+model (`src/lrh/skills/` per the now-adopted `PROP-LRH-PROJECT-LOCAL-SKILLS`). Status: `adopted` /
+`implemented` (docs and `lrh validate` changes landed via `WI-EXEC-SESSIONS-DOCS` and
+`WI-EXEC-SESSIONS-SCHEMA`; session discovery via `PROP-LRH-SESSION-ARCHIVE-SYNC`; the skill stage
+via `/lrh-implement`; `lrh snapshot` reporting is deferred).
 
 [`adopted/lrh-export-session-id-skill-families/`](adopted/lrh-export-session-id-skill-families/)
 — Unifies conversation export and session identity into two skill families:

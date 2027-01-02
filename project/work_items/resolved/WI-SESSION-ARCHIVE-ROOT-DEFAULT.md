@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-SESSION-ARCHIVE-SYNC
 related_design:
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -41,7 +41,7 @@ required_evidence:
 artifacts_expected:
   - src/lrh/sessions_workflow.py
   - src/lrh/prompt_workflow_sessions.py
-  - project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md
+  - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - tests/cli_tests/
 ---
 
@@ -75,7 +75,7 @@ criterion that Codex resolution remain unchanged — this item's scope is
 corrected below to not touch that resolver's behavior at all.
 
 `PROP-LRH-SESSION-ARCHIVE-SYNC`'s Open Questions section
-(`project/design/proposals/proposed/lrh-session-archive-sync/00_proposal.md:384-390`)
+(`project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md:384-390`)
 still describes this as deferred, and the shipped code agrees with it —
 **correction from a second self-review round on PR #608 (confirmed by
 direct re-read):** `default_archive_root()`'s own docstring

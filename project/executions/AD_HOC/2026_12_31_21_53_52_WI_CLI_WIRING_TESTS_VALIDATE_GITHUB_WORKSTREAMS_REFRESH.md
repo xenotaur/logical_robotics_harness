@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_21_53_52_WI_CLI_WIRING_TESTS_VALIDATE_GITHUB_WORKSTREAMS_REFRESH
 prompt_id: PROMPT(AD_HOC:WI_CLI_WIRING_TESTS_VALIDATE_GITHUB_WORKSTREAMS_REFRESH)[2026-12-31T21:53:10+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1043
-commit:
+commit: d65842b6e34ba9a47f0f6136220aee2f31df88a5
 created_at: 2026-12-31T21:53:52+00:00
 agent: claude_app
 instruction_source: project/work_items/proposed/WI-CLI-WIRING-TESTS-VALIDATE-GITHUB-WORKSTREAMS.md

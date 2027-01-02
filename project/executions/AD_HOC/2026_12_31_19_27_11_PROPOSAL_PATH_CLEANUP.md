@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_19_27_11_PROPOSAL_PATH_CLEANUP
 prompt_id: PROMPT(AD_HOC:PROPOSAL_PATH_CLEANUP)[2026-12-31T19:26:10+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of:
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1041
-commit:
+commit: 4286e211f1dd1d722044d0be51abcf57b9ac38b7
 created_at: 2026-12-31T19:27:11+00:00
 agent: claude_app
 instruction_source: 'Ad-hoc user request: follow-up to the items left open on PR #1011'

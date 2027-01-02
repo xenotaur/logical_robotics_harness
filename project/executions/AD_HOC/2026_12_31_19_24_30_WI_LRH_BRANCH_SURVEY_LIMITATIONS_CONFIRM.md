@@ -2,10 +2,10 @@
 execution_id: 2026_12_31_19_24_30_WI_LRH_BRANCH_SURVEY_LIMITATIONS_CONFIRM
 prompt_id: PROMPT(AD_HOC:WI_LRH_BRANCH_SURVEY_LIMITATIONS_CONFIRM)[2026-12-31T19:24:21+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2026_12_31_07_53_19_WI_LRH_BRANCH_SURVEY_LIMITATIONS
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1038
-commit:
+commit: 88b374a67d18203fee013b08b0887c2d63fe75a6
 created_at: 2026-12-31T19:24:30+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1038

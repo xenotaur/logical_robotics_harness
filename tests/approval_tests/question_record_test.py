@@ -304,8 +304,13 @@ class BuildRecordTest(unittest.TestCase):
         shown = plan["text"]
         for text in (
             "__WS-A__ __All done.__",
-            "_WS-A: All\ndone._",
-            "WS-A.md. All done.",
+            "WS-A.md. All\ndone.",
+            "(work_items/WS-A.md): 'All done.'",
+            "| `WS-A` | **All done.** |",
+            "|WS-A|All done.|",
+            "(“WS-A”), <WS-A>; ‘All done.’!",
+            "**[`WS-A`]**: (*'All done.'*)?",
+            "[WS-A](https://example.com/x) — All done.",
         ):
             with self.subTest(text=text):
                 plan["text"] = shown + text
@@ -321,12 +326,66 @@ class BuildRecordTest(unittest.TestCase):
             "`_x` WS-A_",
             "WS-A.2",
             "WS-A/b",
+            "WS-A:2",
+            "WS-A+b",
+            "WS-A.md.bak",
+            "WS-A.md/x",
+            "WS-A\\_2",
+            "WS-A\u2011b",
+            "x.WS-A",
+            "2:WS-A",
+            "x,WS-A",
+            "WS-A,WS-B",
+            "WS-A–2",
+            "x–WS-A",
+            "| _x | WS-A_ |",
             "WS-A\u0338",
         ):
             text = name + " All done."
             with self.subTest(text=text):
                 plan["text"] = shown + text
                 self.assertRefused("does not show 'WS-A'")
+
+    def test_values_do_not_run_across_paragraphs(self) -> None:
+        plan = self.request["plan"]
+        plan["workstreams"] = [{"id": "WS-A", "exit_criteria": ["coverage 80%"]}]
+        shown = plan["text"] + "WS-A\n\n"
+        for text in ("coverage\n\n80%", "coverage\n> 80%"):
+            with self.subTest(text=text):
+                plan["text"] = shown + text
+                self.assertRefused("does not show 'coverage 80%'")
+
+    def test_commands_are_shown_only_as_written(self) -> None:
+        plan = self.request["plan"]
+        shown = plan["text"]
+        plan["commands"] = ["rm a_b | wc"]
+        for text in (
+            "    rm a_b | wc",
+            "> ```\n> rm a_b | wc\n> ```",
+            "Run `rm a_b | wc`.",
+            "Run ``rm a_b | wc``, then `x`",
+            "| 1 | `rm a_b \\| wc` |",
+        ):
+            with self.subTest(text=text):
+                plan["text"] = shown + text
+                self.build()
+        for text in (
+            "rm a_b | wc -l",
+            "sudo rm a_b | wc",
+            "sudo \\\nrm a_b | wc",
+            "rm a_b | wc \\",
+            "Run rm a_b | wc now",
+            "rm a_b |\nwc",
+            "rm _a_b_ | wc",
+            "`rm a_b | wc -l`",
+            "`rm a_b \\| wc`",
+            "`x`rm a_b | wc`y`",
+            "`x``rm a_b | wc`",
+            "sudo \\\n`rm a_b | wc`",
+        ):
+            with self.subTest(text=text):
+                plan["text"] = shown + text
+                self.assertRefused("as a whole line or code span")
 
     def test_a_proposal_needs_a_workstream_closeout(self) -> None:
         self.request["plan"]["proposals"] = ["PROP-X"]
@@ -371,10 +430,11 @@ class BuildRecordTest(unittest.TestCase):
     def test_emoji_selector_is_allowed_only_after_a_symbol(self) -> None:
         text = self.request["plan"]["text"]
         self.request["plan"]["text"] = (
-            text + "\u26a0\ufe0f \u2705 \u2194\ufe0f 1\ufe0f\u20e3 \u2139\ufe0f"
+            text + "\u26a0\ufe0f \u2705 \u2194\ufe0f 1\ufe0f\u20e3"
+            " \u2139\ufe0f \u303d\ufe0f \u2934\ufe0f"
         )
         self.build()
-        for ending in ("a\ufe0f", " \ufe0f", "\u26a0\ufe0f\ufe0f"):
+        for ending in ("a\ufe0f", "+\ufe0f", " \ufe0f", "\u26a0\ufe0f\ufe0f"):
             with self.subTest(ending=ascii(ending)):
                 self.request["plan"]["text"] = text + ending
                 self.assertRefused(r"hidden character U\+FE0F")

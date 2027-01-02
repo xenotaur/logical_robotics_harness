@@ -35,17 +35,18 @@ forbidden_actions:
   - "read or write the live claude/triage store in tests (synthetic fixtures and temporary paths only)"
   - "commit session titles, questions or any other content from a real snapshot"
   - "compute a group, count, staleness mark or order separately in one renderer (both use the shared view code)"
-  - "read missing or incomplete scan data as no hard stops (a done session with scan_status transcript_missing may still be listed as a candidate that can't be woken, and says there was no transcript to scan)"
+  - "read missing or incomplete scan data as no hard stops (a done session with scan_status transcript_missing may still be listed as a candidate that can't be woken, and says no transcript was found)"
   - "implement snapshot build --carry-from (D8) or any /lrh-steward-* skill"
   - "raise schema_version"
   - "add a runtime dependency"
 acceptance:
   - "One module computes the groups, counts, staleness, archive state and order for both renderers; a test renders the same snapshot as the page and as Markdown and finds the same sessions, in the same order, in each Needs you group, and the same ready to archive sessions with the same warnings"
-  - "lrh steward snapshot render --format markdown writes to stdout, or to --out when given; --sections takes any of table, stand and archive (default all three); --scope takes machine (default), session:<id>, repository:<owner/repo> or thread:<id> with its descendants; a malformed value, a session or thread id that is not in the snapshot, or either option with an HTML format exits 2, while a repository that matches no session gives an empty report and exits 0"
-  - "Needs you on the page and in the report follows the Decision 5 order (read first, one click, more involved, then untriaged signals); a real decision is never listed as one click, an ask with no surface counts as typed, and a session named by a steward-raised issue appears once, under that issue, with no invitation to click, and still counts as waiting on the maintainer"
+  - "lrh steward snapshot render --format markdown writes to stdout, or to --out when given; --sections takes any of table, stand and archive (default all three); --scope takes machine (default), session:<id>, repository:<owner/repo> or thread:<id> with its descendants; a malformed value, a session or thread id that is not in the snapshot, or either option with an HTML format exits 2 (with --check, whether a session or thread id is in the snapshot is not checked), while a repository that matches no session gives an empty report and exits 0"
+  - "Needs you on the page and in the report follows the Decision 5 order (read first, one click, more involved, then untriaged signals); a real decision is never listed as one click, an ask with no surface counts as typed, and a waiting session named by a steward-raised issue has its question listed once, under the first issue that names it, with no invitation to click, and still counts once as waiting on the maintainer (later issues show only its title and ID)"
   - "The snapshot accepts an optional top-level steward_issues list and an optional ask.surface (card or text); the validator checks both, the build reads steward_issues from the judgments file, and the build sets ask.surface from certain scan findings only, ignoring any value in the judgment and leaving it out when the scan also reports user_interrupted"
   - "A session's hard_stops hold the scan's stops and the judgment's own, without exact duplicates, including when the scan has no usable result"
-  - "The build stores optional folder_status and scan_status on each session, the validator checks them, and the archive section follows the table in Required Changes 5; tests cover every row of it, and the page's Ready to close shows the same warnings for ready_to_archive sessions, including hard stops unknown"
+  - "The build stores optional folder_status and scan_status on each session, the validator checks them, and the archive section follows the table in Required Changes 5 and the rules under it; tests cover every row, and a session with both its folder and its transcript missing, which shows both reasons; the page's Ready to close shows the same warnings for ready_to_archive sessions, including hard stops unknown"
+  - "lrh steward scan reports transcript_ambiguous, not transcript_missing, when a transcript id matches several files, and error when the app data folder can't be resolved or has no projects folder; its text output says hard stops are unknown whenever the status is not ok; a done session with either status is listed as blocked; tests cover the scan and the report"
   - "No snapshot value can add a heading, link, table cell, code fence or HTML to the report; tests cover each"
   - "docs/reference/cli/steward.md and docs/reference/schemas/steward-snapshot.md describe all of this; scripts/test passes; lrh validate reports 0 errors"
 ---
@@ -81,6 +82,12 @@ What stands in the way today:
   "no hard stops"; the page does read it that way today, and shows such a session
   as ready to close with no warning. This gap was found while filing this work
   item; Decisions 4 and 5 are amended in the same PR to close it.
+- **"Transcript missing" can mean "several transcripts".** `lrh steward scan`
+  gives `transcript_missing` for every failure to resolve a transcript id,
+  including an id that matches several files. That can happen when a
+  session's folder was reached by two paths. The report would then call a session's
+  transcript gone when it has several, which `PROP-LRH-SESSION-STEWARD`
+  Decision 11 rules out. A review of the planning PR (#999) found this.
 
 ### Duplication search
 - In-repo: Related: `src/lrh/steward_dashboard/render.py`, the page this extends.
@@ -103,6 +110,7 @@ What stands in the way today:
 - The new Needs you order on both
 - One archive state on both, including "hard stops unknown"
 - The snapshot fields these need, in the build, validator and docs
+- A separate scan status for a transcript id that matches several files
 
 ## Required Changes
 
@@ -139,10 +147,25 @@ What stands in the way today:
    - `sessions[].folder_status` and `sessions[].scan_status`: the `folder_status`
      from evidence and the `status` from the scan, copied as reported and absent
      when there is no entry. The validator checks that they are strings, not their
-     values, so a new status needs no schema change. Today they are `ok`,
+     values, so a new status needs no schema change. They are `ok`,
      `folder_missing`, `not_a_git_repo` or `error`, and `ok`,
-     `transcript_missing`, `unreadable` or `error`.
-4. **Build** (`src/lrh/steward_build.py`):
+     `transcript_missing`, `transcript_ambiguous` (new, below), `unreadable` or
+     `error`.
+4. **Scan and build:**
+   - In `src/lrh/steward_scan.py`, report an id that matches several files as
+     `transcript_ambiguous`, and an app data folder that can't be resolved, or
+     that has no `projects/` folder, as `error`. `transcript_missing` then means
+     that no file was found. The resolver in
+     `src/lrh/conversations/claude_session.py` raises one error for all of these,
+     and doesn't check for `projects/`; add that check, and give the cases their
+     own subclasses of `ClaudeSessionIdentityError`, so the scan doesn't parse
+     messages and `claude_export.py` still catches them. An explicit
+     `--transcript` path with no file stays `transcript_missing`: the scan can't
+     tell a deleted file from a wrong path.
+   - The scan's text output prints `hard stops: none` even when nothing was
+     scanned. Print `hard stops: unknown` when the status isn't `ok`.
+
+   The rest is in `src/lrh/steward_build.py`:
    - Copy `steward_issues` from the judgments file, as for `user_actions`.
    - Set `ask.surface`: a certain `open_question` gives `card`; otherwise a certain
      `open_offer` with no `open_question` gives `text`; otherwise leave it out. A
@@ -167,11 +190,16 @@ What stands in the way today:
      |---|---|
      | `ready_to_archive` | Ready to archive. With any hard stop, or hard stops unknown, it says "Do not archive yet" and why. |
      | `done`, any hard stop | Blocked, with each stop, and "hard stops unknown" too when they are. |
-     | `done`, `scan_status: transcript_missing` | Candidate that can't be woken: no transcript to scan. |
+     | `done`, `scan_status: transcript_missing` | Candidate that can't be woken: no transcript found. |
      | `done`, hard stops unknown | Blocked: hard stops unknown. |
      | `done`, `folder_status: folder_missing` | Candidate that can't be woken: folder gone. |
      | `done`, anything else | Candidate not yet woken. |
 
+     Any `done` row whose `folder_status` is `folder_missing` also says "folder
+     gone", so a session that lost both its folder and its transcript shows both
+     reasons, and so does a blocked one. `transcript_ambiguous` needs no row of
+     its own: hard stops are unknown, and the reason given, wherever that is
+     shown, is "several transcripts match".
      Only `folder_missing` means the folder is gone: `not_a_git_repo` is also an
      existing folder without Git, and `error` is a failed check. A session woken
      in the last two days normally still has a `recent_activity` stop, so the
@@ -186,10 +214,14 @@ What stands in the way today:
      report says how many sessions have no recorded repository. The report always
      names its scope and the snapshot time.
    - `--check` still validates only and prints the verdict, whatever the format.
+     A malformed `--scope` or `--sections`, or either with an HTML format, is
+     still a usage error (exit 2), but whether a scope's session or thread is in
+     the snapshot is not checked: `--check` judges the snapshot, not the report.
    - Warnings go to stderr, so stdout holds only the report.
 6. **Tests** for each change, with synthetic fixtures, including the old
    snapshot fixtures, which must still validate and render.
-7. **Docs:** `docs/reference/cli/steward.md` and
+7. **Docs:** `docs/reference/cli/steward.md` (with the new scan status, in its
+   status list and under `--transcript-id`) and
    `docs/reference/schemas/steward-snapshot.md`. In
    `src/lrh/skills/lrh-session-triage/`, replace the two notes that the judgments
    format is not defined yet (`SKILL.md` and `references/report-format.md`), and

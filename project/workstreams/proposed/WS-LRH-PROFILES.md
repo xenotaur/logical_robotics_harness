@@ -71,7 +71,7 @@ changes).
 
 All five items below have work items; `WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD`,
 `WI-LRH-PROFILES-RESOLVER` and `WI-LRH-PROFILES-WIRING` are resolved. The stage is `planned`
-because they all exist (see PROP-LRH-PROFILES, "Decisions Recorded").
+because they all exist.
 In proposed order:
 
 1. **WI-LRH-CONSOLE-SAVE-ENV-OVERRIDE-GUARD** — make Settings non-destructive under an override (standalone; ships first).

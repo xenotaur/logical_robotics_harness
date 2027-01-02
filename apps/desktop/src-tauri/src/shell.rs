@@ -26,6 +26,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewWindowBuilder};
 use tauri::{AppHandle, Manager, Runtime, Theme, Url, WebviewUrl, WebviewWindow};
 
 use crate::browser::{self, Handoff, RateLimiter};
+use crate::profile::Profile;
 use crate::settings::{
     self, zoom_percent, zoom_step, Appearance, BrowserChoice, Config, ConfigStore, Display,
     FieldError, SavedWindow, WindowFrame, WindowStateStore, ZoomStore,
@@ -680,6 +681,15 @@ pub fn page_for_status(status: &Status, configured: bool) -> Url {
     }
 }
 
+/// The page the main window should show, given the profile: an unusable one
+/// keeps its own page, so a status check never turns it into the setup page.
+pub fn main_page(profile: &Profile, status: &Status, configured: bool) -> Url {
+    match profile {
+        Profile::Invalid => status_url(BAD_PROFILE_PAGE, None),
+        _ => page_for_status(status, configured),
+    }
+}
+
 /// The most specific machine code for a failure: the backend's own code
 /// (for example `workspace_not_lrh_project`) when it reported one.
 fn failure_code(error: &crate::supervisor::SupervisorError) -> String {
@@ -833,6 +843,7 @@ pub struct ShellState {
     pub supervisor: Arc<Supervisor>,
     pub policy: NavigationPolicy,
     pub links: Arc<LinkHandoff>,
+    profile: Profile,
     history: Arc<Mutex<PageHistory>>,
     store: Option<ConfigStore>,
     config: Mutex<Option<Config>>,
@@ -874,9 +885,10 @@ impl ShellState {
     }
 }
 
-/// The main window's title, and the title while a slow navigation loads.
+/// The main window's title and what is added while a slow navigation loads.
 const MAIN_TITLE: &str = "LRH Console";
-const MAIN_TITLE_LOADING: &str = "LRH Console \u{2014} Loading\u{2026}";
+const TITLE_LOADING: &str = " \u{2014} Loading\u{2026}";
+const SETTINGS_TITLE: &str = "LRH Console Settings";
 /// How long a navigation runs before the loading cue shows.
 const LOADING_CUE_DELAY: Duration = Duration::from_millis(300);
 /// A cue still showing this long after it started is cleared. WebKit reports
@@ -985,11 +997,36 @@ impl LoadingCue {
 }
 
 fn set_main_title<R: Runtime>(window: &WebviewWindow<R>, loading: bool) {
-    let _ = window.set_title(if loading {
-        MAIN_TITLE_LOADING
-    } else {
-        MAIN_TITLE
-    });
+    let _ = window.set_title(&main_title(&profile_of(window), loading));
+}
+
+fn main_title(profile: &Profile, loading: bool) -> String {
+    let mut title = profile.titled(MAIN_TITLE);
+    if loading {
+        title.push_str(TITLE_LOADING);
+    }
+    title
+}
+
+/// The profile the app runs under; the default where none was registered.
+fn profile_of<R: Runtime, M: Manager<R>>(manager: &M) -> Profile {
+    manager
+        .try_state::<Profile>()
+        .map(|profile| profile.inner().clone())
+        .unwrap_or_default()
+}
+
+/// Keeps a profile's web data to itself: its own data store for a named
+/// profile, and nothing kept at all for a profile that cannot be used.
+fn with_web_data<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+    profile: &Profile,
+) -> WebviewWindowBuilder<'a, R, M> {
+    match (profile, profile.data_store_identifier()) {
+        (_, Some(identifier)) => builder.data_store_identifier(identifier),
+        (Profile::Invalid, None) => builder.incognito(true),
+        _ => builder,
+    }
 }
 
 /// Shows the cue if navigation `token` is still running after the delay, and
@@ -1055,8 +1092,11 @@ pub fn build_main_window<R: Runtime, M: Manager<R>>(
     let load_cue = Arc::clone(&cue);
     let download_cue = Arc::clone(&cue);
     let cue_app = app.clone();
-    WebviewWindowBuilder::new(manager, MAIN_WINDOW, WebviewUrl::App(PathBuf::from(path)))
-        .title(MAIN_TITLE)
+    let profile = profile_of(manager);
+    let builder =
+        WebviewWindowBuilder::new(manager, MAIN_WINDOW, WebviewUrl::App(PathBuf::from(path)));
+    with_web_data(builder, &profile)
+        .title(main_title(&profile, false))
         .inner_size(frame.width, frame.height)
         .position(frame.x, frame.y)
         .on_navigation(move |url| {
@@ -1135,7 +1175,8 @@ pub fn build_main_window<R: Runtime, M: Manager<R>>(
             if let tauri::webview::DownloadEvent::Requested { url, .. } = event {
                 // A download replaces the navigation, which then never finishes.
                 if download_cue.end() {
-                    let _ = webview.window().set_title(MAIN_TITLE);
+                    let window = webview.window();
+                    let _ = window.set_title(&main_title(&profile_of(&window), false));
                 }
                 download_history.download_started(&url, download_policy.backend().as_ref());
                 download_links.offer_download(&url);
@@ -1187,20 +1228,22 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     manager: &M,
     section: SettingsSection,
 ) -> tauri::Result<WebviewWindow<R>> {
-    WebviewWindowBuilder::new(
+    let profile = profile_of(manager);
+    let builder = WebviewWindowBuilder::new(
         manager,
         SETTINGS_WINDOW,
         WebviewUrl::App(PathBuf::from("settings.html")),
-    )
-    .title("LRH Console Settings")
-    // Two columns: every field, both buttons, and the details fit without
-    // scrolling on a 1440×900 display.
-    .inner_size(1120.0, 760.0)
-    .initialization_script(format!("window.lrhInitialSection = {:?};", section.name()))
-    .on_navigation(is_bundled)
-    .on_new_window(|url, _features| new_window_response(&url))
-    .on_download(|_webview, _event| false)
-    .build()
+    );
+    with_web_data(builder, &profile)
+        .title(profile.titled(SETTINGS_TITLE))
+        // Two columns: every field, both buttons, and the details fit without
+        // scrolling on a 1440×900 display.
+        .inner_size(1120.0, 760.0)
+        .initialization_script(format!("window.lrhInitialSection = {:?};", section.name()))
+        .on_navigation(is_bundled)
+        .on_new_window(|url, _features| new_window_response(&url))
+        .on_download(|_webview, _event| false)
+        .build()
 }
 
 /// Shows the Settings window at `section`, creating it once and focusing it
@@ -1432,6 +1475,23 @@ fn startup_config(store: Option<&ConfigStore>) -> StartupConfig {
             config,
             ..none(problem)
         },
+    }
+}
+
+/// The status page state for a profile name that cannot be used.
+const BAD_PROFILE_PAGE: &str = "bad_profile";
+
+/// Nothing is configured, and nothing is read, for an invalid profile.
+fn invalid_profile_startup() -> StartupConfig {
+    StartupConfig {
+        launch: None,
+        config: None,
+        source: ConfigSource::None,
+        problem: Some(
+            "the profile name given with --profile or LRH_CONSOLE_PROFILE \
+             cannot be used"
+                .into(),
+        ),
     }
 }
 
@@ -1725,10 +1785,25 @@ pub fn save_main_window<R: Runtime>(window: &tauri::Window<R>) {
 
 /// Sets up the shell: configuration, menu, windows, and the action worker.
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let config_dir = app.path().app_config_dir().ok();
+    let env = |name: &str| std::env::var_os(name);
+    let profile = Profile::select(std::env::args_os(), env);
+    // Registered first: the window builders read it.
+    app.manage(profile.clone());
+    // A named profile's app files are its own; an invalid one has none.
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .ok()
+        .and_then(|base| profile.app_dir(&base));
     let store = config_dir.as_deref().map(ConfigStore::in_dir);
     let window_state = config_dir.as_deref().map(WindowStateStore::in_dir);
-    let startup = startup_config(store.as_ref());
+    let mut startup = match profile {
+        Profile::Invalid => invalid_profile_startup(),
+        _ => startup_config(store.as_ref()),
+    };
+    if let Some(launch) = &mut startup.launch {
+        profile.apply(launch, env);
+    }
     if let Some(problem) = &startup.problem {
         eprintln!("LRH Console: {problem}");
     }
@@ -1757,10 +1832,11 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         links.set_browser(config.browser);
     }
     let policy = NavigationPolicy::default();
-    let initial = match (configured, start_on_open) {
-        (false, _) => status_url("setup", None),
-        (true, true) => status_url("starting", None),
-        (true, false) => status_url("stopped", None),
+    let initial = match (&profile, configured, start_on_open) {
+        (Profile::Invalid, ..) => status_url(BAD_PROFILE_PAGE, None),
+        (_, false, _) => status_url("setup", None),
+        (_, true, true) => status_url("starting", None),
+        (_, true, false) => status_url("stopped", None),
     };
     let history = MainWindowHistory {
         pages: Arc::default(),
@@ -1788,6 +1864,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         supervisor: Arc::clone(&supervisor),
         policy: policy.clone(),
         links,
+        profile: profile.clone(),
         history: pages,
         store,
         config: Mutex::new(startup.config.clone()),
@@ -1870,7 +1947,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if configured && start_on_open {
         app.state::<ShellState>().request(Action::Start);
     }
-    if !configured {
+    if !configured && profile != Profile::Invalid {
         // First run, or the saved configuration needs fixing.
         show_settings(app, SettingsSection::Settings);
     }
@@ -1901,7 +1978,7 @@ fn show_status<R: Runtime>(
     };
     // Allow the new origin before navigating to it; it was cleared earlier.
     policy.set_backend(endpoint.as_ref());
-    navigate_main(app, &page_for_status(status, configured));
+    navigate_main(app, &main_page(&profile_of(app), status, configured));
     items.apply(MenuEnablement::for_state(status.state, configured));
 }
 
@@ -2077,6 +2154,8 @@ pub struct SettingsView {
     /// Kept apart from `problem`, which then describes the override.
     pub saved_problem: Option<String>,
     pub config_path: Option<String>,
+    /// The profile name cannot be used, so there is nothing to read or save.
+    pub bad_profile: bool,
 }
 
 /// The outcome of saving settings.
@@ -2133,6 +2212,7 @@ pub fn get_settings(state: tauri::State<'_, ShellState>) -> SettingsView {
             .store
             .as_ref()
             .map(|store| store.path().display().to_string()),
+        bad_profile: state.profile == Profile::Invalid,
     }
 }
 
@@ -2154,9 +2234,14 @@ pub fn save_settings<R: Runtime>(
 /// without a developer override, reconfigures the backend.
 fn save_config(state: &ShellState, config: Config) -> Result<SaveOutcome, Vec<FieldError>> {
     let store = state.store.as_ref().ok_or_else(|| {
+        let message = if state.profile == Profile::Invalid {
+            "nothing can be saved: quit, then start LRH Console with a usable profile name"
+        } else {
+            "the app configuration directory is unavailable"
+        };
         vec![FieldError {
             field: "file",
-            message: "the app configuration directory is unavailable".into(),
+            message: message.into(),
         }]
     })?;
     store.save(&config)?;
@@ -2173,7 +2258,10 @@ fn save_config(state: &ShellState, config: Config) -> Result<SaveOutcome, Vec<Fi
     *lock(&state.source) = ConfigSource::File;
     *lock(&state.problem) = None;
     let was_configured = state.supervisor.is_configured();
-    let launch = settings::launch_config(&config);
+    let mut launch = settings::launch_config(&config);
+    state
+        .profile
+        .apply(&mut launch, |name| std::env::var_os(name));
     let launch_changed = settings::needs_restart(previous.as_ref(), &config)
         || state.supervisor.config().as_ref() != Some(&launch);
     state.supervisor.set_config(launch);
@@ -3005,6 +3093,7 @@ mod tests {
     struct SettingsFixture {
         root: PathBuf,
         store: ConfigStore,
+        profile: Profile,
     }
 
     #[cfg(unix)]
@@ -3024,7 +3113,11 @@ mod tests {
             std::fs::write(&program, "#!/bin/sh\n").unwrap();
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
             let store = ConfigStore::in_dir(&root.join("config"));
-            SettingsFixture { root, store }
+            SettingsFixture {
+                root,
+                store,
+                profile: Profile::Default,
+            }
         }
 
         fn config(&self, browser: BrowserChoice) -> Config {
@@ -3052,6 +3145,7 @@ mod tests {
                 supervisor: Arc::new(Supervisor::unconfigured()),
                 policy: NavigationPolicy::default(),
                 links: Arc::default(),
+                profile: self.profile.clone(),
                 history: Arc::default(),
                 store: Some(self.store.clone()),
                 config: Mutex::new(config),
@@ -3076,6 +3170,37 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_keeps_the_backend_under_the_profile() {
+        let fixture = SettingsFixture::new("profile-save");
+        let app = fixture.app(ConfigSource::None, None, None);
+        let saved = || {
+            let config = fixture.config(BrowserChoice::DefaultBrowser);
+            save_config(&app.state(), config).unwrap();
+            app.state::<ShellState>().supervisor.config().unwrap()
+        };
+
+        let launch = saved();
+
+        assert_eq!(launch.env_remove, vec![OsString::from("LRH_PROFILE")]);
+        assert!(launch.env.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_under_a_named_profile_names_it_to_the_backend() {
+        let mut fixture = SettingsFixture::new("named-save");
+        fixture.profile = Profile::Named("work".into());
+        let app = fixture.app(ConfigSource::None, None, None);
+
+        save_config(&app.state(), fixture.config(BrowserChoice::DefaultBrowser)).unwrap();
+
+        let launch = app.state::<ShellState>().supervisor.config().unwrap();
+        assert!(launch.env.contains(&("LRH_PROFILE".into(), "work".into())));
+        assert!(launch.env.iter().any(|(key, _)| key == "LRH_CONFIG"));
     }
 
     #[cfg(unix)]
@@ -3328,6 +3453,34 @@ mod tests {
             error.backend_error = Some(serde_json::json!({"code": code}));
         }
         error
+    }
+
+    #[test]
+    fn an_unusable_profile_keeps_its_page_through_status_checks() {
+        for (state, configured) in [(State::Stopped, false), (State::Failed, true)] {
+            assert_eq!(
+                main_page(&Profile::Invalid, &status(state, None), configured).query(),
+                Some("state=bad_profile")
+            );
+        }
+        assert_eq!(
+            main_page(&Profile::Default, &status(State::Stopped, None), false).query(),
+            Some("state=setup")
+        );
+    }
+
+    #[test]
+    fn titles_carry_the_profile_name_while_loading_too() {
+        let work = Profile::Named("work".into());
+        assert_eq!(main_title(&Profile::Default, false), "LRH Console");
+        assert_eq!(
+            main_title(&Profile::Default, true),
+            "LRH Console \u{2014} Loading\u{2026}"
+        );
+        assert_eq!(
+            main_title(&work, true),
+            "LRH Console \u{2014} work \u{2014} Loading\u{2026}"
+        );
     }
 
     #[test]

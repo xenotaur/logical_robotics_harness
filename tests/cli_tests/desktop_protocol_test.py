@@ -696,6 +696,30 @@ class DesktopProtocolStartupFailureTest(unittest.TestCase):
 
         self._assert_failed(session, "bind_failed", launch_id="launch-1")
 
+    def test_unavailable_profile_is_reported_as_itself(self) -> None:
+        def failing_factory(project_root: pathlib.Path) -> Any:
+            raise desktop_protocol.ProfileUnavailableError("no config")
+
+        session = _Session(self, server_factory=failing_factory)
+
+        session.send(_start_request(str(self.repo)))
+
+        self._assert_failed(session, "profile_unavailable", launch_id="launch-1")
+
+    def test_a_missing_profile_fails_the_real_start(self) -> None:
+        # The two variables LRH Console sets, and nothing else of the caller's.
+        config_home = self.root / "config"
+        environ = {
+            "HOME": str(self.root),
+            "XDG_CONFIG_HOME": str(config_home),
+            "LRH_PROFILE": "gone",
+            "LRH_CONFIG": str(config_home / "lrh/profiles/gone/config.toml"),
+        }
+        with unittest.mock.patch.dict(os.environ, environ, clear=True):
+            session = _Session(self)
+            session.send(_start_request(str(self.repo)))
+            self._assert_failed(session, "profile_unavailable", launch_id="launch-1")
+
     def test_self_check_failure_is_reported_and_server_closed(self) -> None:
         created: list[http.server.HTTPServer] = []
 

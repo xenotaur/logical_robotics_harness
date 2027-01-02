@@ -9,7 +9,7 @@ import tomllib
 import unittest
 from unittest import mock
 
-from lrh import serve
+from lrh import desktop_protocol, serve
 from lrh.assist import template_resolver
 from lrh.cli import main as cli_main
 from lrh.meta import profiles, workspace
@@ -335,8 +335,19 @@ class TestServe(_ThrowawayHome, unittest.TestCase):
 
     def test_desktop_server_factory_reports_a_bad_profile(self) -> None:
         with mock.patch.dict(os.environ, self.environ, clear=True):
-            with self.assertRaisesRegex(ValueError, "init --profile gone"):
+            with self.assertRaisesRegex(
+                desktop_protocol.ProfileUnavailableError, "init --profile gone"
+            ):
                 serve._desktop_server_factory(self.cwd, profile="gone")
+
+    def test_desktop_server_factory_reports_a_broken_profile_config(self) -> None:
+        self._create()
+        config_path = profiles.resolve_profile("work", self.environ).config_path
+        config_path.write_text("not = = toml\n", encoding="utf-8")
+
+        with mock.patch.dict(os.environ, self.environ, clear=True):
+            with self.assertRaises(desktop_protocol.ProfileUnavailableError):
+                serve._desktop_server_factory(self.cwd, profile="work")
 
 
 if __name__ == "__main__":

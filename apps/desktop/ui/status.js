@@ -24,6 +24,13 @@ const STATES = {
     title: "Server failed",
     detail: "Choose Server > Start Server (⌘⇧I) to try again. " + DETAILS_HINT,
   },
+  bad_profile: {
+    title: "Profile name cannot be used",
+    detail:
+      "No server was started and no settings were read. Quit, then start " +
+      "LRH Console again with a profile name of 1 to 32 lower-case letters, " +
+      "digits, '-' or '_', starting with a letter or digit.",
+  },
   incompatible: {
     title: "Incompatible server",
     detail:
@@ -45,6 +52,11 @@ const CODES = {
   startup_timeout: "lrh did not become ready in time. " + DETAILS_HINT,
   exited_unexpectedly: "The LRH server stopped unexpectedly. " + DETAILS_HINT,
   not_configured: STATES.setup.detail,
+  profile_unavailable:
+    "This profile's Meta data is missing or cannot be used. If the profile " +
+    "is new, create it with: lrh meta init --profile <name> (the name is in " +
+    "the window title). " +
+    DETAILS_HINT,
 };
 
 const params = new URLSearchParams(window.location.search);

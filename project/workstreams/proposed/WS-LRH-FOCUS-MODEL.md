@@ -12,6 +12,7 @@ related_focus: []
 related_roadmap: []
 related_design:
 - "project/design/proposals/adopted/lrh-multi-focus-support/00_proposal.md"
+- "project/design/proposals/proposed/lrh-focus-levels/00_proposal.md"
 - "project/memory/decisions/precedence_semantics.md"
 - "project/work_items/proposed/WI-LRH-PROJECT-UPDATE-SKILL.md"
 work_items:
@@ -97,15 +98,27 @@ each one to be scheduled or explicitly dropped.
   placeholder convention first).
 - Does not change the LCATS repository.
 
-## Deferred
+## Deferred Decisions: Outcome
 
-These proposal decisions are intentionally not work items yet. The proposal
-is adopted (2026-12-15), but these decisions stay open, and the planned focus
-design session may change them.
+The focus design session with the owner (2026-12-31 to 2027-01-02) decided the
+three items this workstream had deferred. `PROP-LRH-FOCUS-LEVELS` holds the
+design. None has a work item yet: they are to be filed once that proposal is
+adopted, so the last exit criterion is **not met yet**.
 
-- **Decision 5:** a read-only focus registry (`focus/proposed/`) and focus
-  views in `lrh serve`.
-- **Decision 7:** multiple active foci, behind the entry conditions stated in
-  the proposal.
-- **Decision 8:** whether the unused precedence resolver is wired in or
-  removed.
+- **Decision 5, focus registry and `lrh serve` focus views: build a smaller
+  version.** Load drafts from `focus/proposed/` and show active foci and drafts
+  in `lrh serve`. Browsing archived foci is dropped. Reason: supporting several
+  foci means loading several focus files anyway, but only three foci have been
+  archived here and nobody has asked to browse them.
+- **Decision 7, several active foci: schedule it.** Allow a short ranked list,
+  with three levels: open, guided (the default) and strict. Reason: the
+  condition for revisiting this was a need that remained after the baseline
+  fixes, and LCATS has one. Its 1.0 release work has no focus to link to while
+  the WorldCon focus is current. Focus guides what agents choose and does not
+  block work a person asks for; strict asks for confirmation first. Work items
+  inherit focus from the workstream that contains them, and a focus can exclude
+  parts of a broad one.
+- **Decision 8, the unused precedence resolver: keep it and update it** with
+  the precedence rules. Reason: it is the tested form of those rules, and the
+  precedence record requires them to change together. It still has no production
+  caller, so wiring it in waits for a feature that chooses work.

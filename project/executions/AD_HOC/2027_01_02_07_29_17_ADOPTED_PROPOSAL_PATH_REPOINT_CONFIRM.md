@@ -2,10 +2,10 @@
 execution_id: 2027_01_02_07_29_17_ADOPTED_PROPOSAL_PATH_REPOINT_CONFIRM
 prompt_id: PROMPT(AD_HOC:ADOPTED_PROPOSAL_PATH_REPOINT_CONFIRM)[2027-01-02T07:29:04+00:00]
 work_item: AD_HOC
-status: in_progress
+status: landed
 rerun_of: 2027_01_02_07_21_44_ADOPTED_PROPOSAL_PATH_REPOINT
 pr: https://github.com/xenotaur/logical_robotics_harness/pull/1046
-commit:
+commit: 88b1387f048a8c7007db463ff3694b854592a7f5
 created_at: 2027-01-02T07:29:17+00:00
 agent: claude_app
 instruction_source: https://github.com/xenotaur/logical_robotics_harness/pull/1046

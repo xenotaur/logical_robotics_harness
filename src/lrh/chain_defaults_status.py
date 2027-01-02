@@ -3,7 +3,7 @@
 Backs `lrh chain-defaults status` / the `/lrh-config-gates` skill: reads the
 profile file, the local git-config skip-consent hash, and the
 `gate_staleness` staleness result together, in one structured call, instead
-of the several separate manual reads (`git config --get`, `git hash-object`,
+of the several separate manual reads (`git config --get`, hashing the file,
 `lrh chain-defaults check-staleness`, reading the raw YAML) this session's
 own `WI-SKILLS-LRH-CONFIG-GATES` was filed to replace.
 
@@ -34,8 +34,16 @@ from lrh import version as lrh_version
 #: Path to the chain-defaults profile, relative to the project root.
 CHAIN_DEFAULTS_PATH = "project/config/chain-defaults.yaml"
 
-#: The git-config key `skip_if_opted_in` consent is stored under.
-CONSENT_HASH_CONFIG_KEY = "lrh.chainDefaults.skipConsentHash"
+#: The git-config key `skip_if_opted_in` consent is stored under: the
+#: `policy_hash` of the profile (`DEC-CHAIN-DEFAULTS-CONSENT-POLICY-BINDING`).
+CONSENT_HASH_CONFIG_KEY = "lrh.chainDefaults.skipConsentPolicyHash"
+
+#: The earlier key, which held the profile's git blob hash. It never makes
+#: consent valid; it is read only to tell the user that one regrant is needed.
+LEGACY_CONSENT_HASH_CONFIG_KEY = "lrh.chainDefaults.skipConsentHash"
+
+#: The confirmation stamp: the only profile fields `policy_hash` leaves out.
+STAMP_FIELDS = ("confirmed_commit", "confirmed_at")
 
 #: The 4 fields `chain-defaults.md` documents as human-decidable.
 HUMAN_DECIDABLE_FIELDS = (
@@ -53,7 +61,7 @@ READ_ONLY_FIELD = "closeout_with_merge"
 #: The `lrh chain-defaults` subcommands this CLI provides. Installed skills
 #: name these subcommands; a skill that names one missing here was written for
 #: a newer CLI than the one running.
-CLI_CAPABILITIES = ("check-staleness", "status", "restamp")
+CLI_CAPABILITIES = ("check-staleness", "status", "restamp", "grant-consent")
 
 
 def coverage_payload(project_root: pathlib.Path) -> dict | None:
@@ -173,10 +181,13 @@ class ChainDefaultsStatusError(RuntimeError):
 class ConsentStatus:
     #: The hash currently recorded in local git config, or None if unset.
     stored_hash: str | None
-    #: The current blob hash of the on-disk chain-defaults.yaml.
+    #: The `policy_hash` of the on-disk chain-defaults.yaml.
     current_hash: str
     #: True iff stored_hash is set and matches current_hash exactly.
     valid: bool
+    #: True when the earlier blob-hash key is still set. It does not count as
+    #: consent, and it is left alone once consent is granted under the new key.
+    legacy_hash_present: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -212,6 +223,13 @@ def _run_git(
         raise ChainDefaultsStatusError(f"failed to invoke git: {err}") from err
 
 
+def _read_local_config(project_root: pathlib.Path, key: str) -> str | None:
+    result = _run_git(["config", "--local", "--get", key], project_root)
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
 def read_consent_hash(project_root: pathlib.Path) -> str | None:
     """Read the locally stored skip-consent hash, or None if unset.
 
@@ -221,27 +239,81 @@ def read_consent_hash(project_root: pathlib.Path) -> str | None:
     shared across independent clones -- see the module docstring and
     `chain-defaults.md`'s per-clone scope note.
     """
+    return _read_local_config(project_root, CONSENT_HASH_CONFIG_KEY)
+
+
+def _json_scalar(value: object) -> str:
+    """Serialize the YAML date types `json` cannot; refuse anything else."""
+    if isinstance(value, (datetime.datetime, datetime.date)):
+        return value.isoformat()
+    raise TypeError(f"unsupported value of type {type(value).__name__}")
+
+
+def policy_hash(profile: dict) -> str:
+    """Hash every field of the loaded profile except the confirmation stamp.
+
+    Skip consent is bound to this, so a re-stamp, a comment or a reordering
+    leaves consent valid, while a change to any other field -- including one
+    this CLI does not know about -- invalidates it.
+    """
+    policy = {key: value for key, value in profile.items() if key not in STAMP_FIELDS}
+    try:
+        encoded = json.dumps(policy, sort_keys=True, default=_json_scalar)
+    except (TypeError, ValueError) as err:
+        raise ChainDefaultsStatusError(
+            f"{CHAIN_DEFAULTS_PATH} cannot be hashed: {err}"
+        ) from err
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def grant_consent(project_root: pathlib.Path) -> str:
+    """Record skip consent for the profile under `project_root`.
+
+    Writes the `policy_hash` to the local git config of the clone that
+    contains `project_root`, and returns it. Raises, with nothing written,
+    when the profile is missing or invalid. Run only after the human has
+    separately and explicitly agreed to skip mode for these values.
+    """
+    profile = load_profile(project_root)
+    if profile is None:
+        raise ChainDefaultsStatusError(
+            f"{CHAIN_DEFAULTS_PATH} does not exist under {project_root}; "
+            "nothing was written"
+        )
+    granted = policy_hash(profile)
     result = _run_git(
-        ["config", "--local", "--get", CONSENT_HASH_CONFIG_KEY], project_root
+        ["config", "--local", "--replace-all", CONSENT_HASH_CONFIG_KEY, granted],
+        project_root,
     )
     if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
-
-
-def hash_object(project_root: pathlib.Path, relative_path: str) -> str:
-    """Return the git blob hash of the file's current on-disk content.
-
-    `git hash-object` hashes whatever is on disk regardless of whether the
-    path is tracked -- this does not require the file to already be tracked
-    by git.
-    """
-    result = _run_git(["hash-object", relative_path], project_root)
-    if result.returncode != 0:
         raise ChainDefaultsStatusError(
-            f"git hash-object {relative_path} failed: {result.stderr.strip()}"
+            f"could not write {CONSENT_HASH_CONFIG_KEY} to the local git config: "
+            f"{result.stderr.strip()}"
         )
-    return result.stdout.strip()
+    return granted
+
+
+def format_grant_json(project_root: pathlib.Path, granted: str) -> str:
+    return json.dumps(
+        {
+            "granted": True,
+            "project_root": str(project_root),
+            "config_key": CONSENT_HASH_CONFIG_KEY,
+            "policy_hash": granted,
+        },
+        indent=2,
+    )
+
+
+def format_grant_text(project_root: pathlib.Path, granted: str) -> str:
+    return "\n".join(
+        [
+            f"Skip consent granted for the clone that contains {project_root}:",
+            f"  {CONSENT_HASH_CONFIG_KEY}: {granted}",
+            "It covers the profile's current policy values. A re-stamp keeps it; "
+            "changing any other field invalidates it.",
+        ]
+    )
 
 
 def load_profile(project_root: pathlib.Path) -> dict | None:
@@ -251,6 +323,10 @@ def load_profile(project_root: pathlib.Path) -> dict | None:
         return None
     try:
         data = yaml.safe_load(path.read_text())
+    except (OSError, UnicodeDecodeError) as err:
+        raise ChainDefaultsStatusError(
+            f"{CHAIN_DEFAULTS_PATH} cannot be read: {err}"
+        ) from err
     except yaml.YAMLError as err:
         raise ChainDefaultsStatusError(
             f"{CHAIN_DEFAULTS_PATH} is not valid YAML: {err}"
@@ -289,15 +365,16 @@ def compute_status(
     fields = {name: profile.get(name) for name in HUMAN_DECIDABLE_FIELDS}
     read_only_fields = {READ_ONLY_FIELD: profile.get(READ_ONLY_FIELD)}
 
-    current_hash = (
-        hash_object(project_root, CHAIN_DEFAULTS_PATH) if profile_exists else ""
-    )
+    current_hash = policy_hash(profile) if profile_exists else ""
     stored_hash = read_consent_hash(project_root)
     consent = ConsentStatus(
         stored_hash=stored_hash,
         current_hash=current_hash,
         valid=bool(
             profile_exists and stored_hash is not None and stored_hash == current_hash
+        ),
+        legacy_hash_present=(
+            _read_local_config(project_root, LEGACY_CONSENT_HASH_CONFIG_KEY) is not None
         ),
     )
 
@@ -378,6 +455,7 @@ def format_json(status: ChainDefaultsStatus) -> str:
                 "stored_hash": status.consent.stored_hash,
                 "current_hash": status.consent.current_hash,
                 "valid": status.consent.valid,
+                "legacy_hash_present": status.consent.legacy_hash_present,
             },
             "staleness": (
                 {
@@ -423,6 +501,12 @@ def format_text(status: ChainDefaultsStatus) -> str:
     lines.append(f"  stored_hash: {status.consent.stored_hash}")
     lines.append(f"  current_hash: {status.consent.current_hash}")
     lines.append(f"  valid: {status.consent.valid}")
+    if status.consent.legacy_hash_present and status.consent.stored_hash is None:
+        lines.append(
+            "  note: consent from an earlier version "
+            f"({LEGACY_CONSENT_HASH_CONFIG_KEY}) is present and no longer "
+            "counts; grant it once more with /lrh-config-gates to keep using skip mode"
+        )
 
     lines.append("Staleness:")
     if status.staleness is not None:
@@ -744,10 +828,5 @@ def format_restamp_text(plan: RestampPlan, dry_run: bool) -> str:
         lines.append(
             "  note: only hashes are stored, so a `changed` entry shows that "
             "the content differs, not what changed"
-        )
-    if not dry_run:
-        lines.append(
-            "Skip consent is bound to this file's blob hash, so it is now "
-            "invalid; re-grant it with /lrh-config-gates if needed."
         )
     return "\n".join(lines)

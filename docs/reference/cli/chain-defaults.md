@@ -11,6 +11,7 @@ pre-filled or skipped (`chain_init_confirmation: skip_if_opted_in`).
 lrh chain-defaults status [options]
 lrh chain-defaults check-staleness --confirmed-commit <sha> [options]
 lrh chain-defaults restamp [--dry-run] [options]
+lrh chain-defaults grant-consent [options]
 ```
 
 | Subcommand | Behavior |
@@ -18,10 +19,12 @@ lrh chain-defaults restamp [--dry-run] [options]
 | `status` | Single-read status view: the 4 human-decidable fields, `closeout_with_merge` shown read-only, skip-consent hash validity, and staleness — all in one structured read. |
 | `check-staleness` | Gate-definition staleness check for stored chain-defaults consent, against an explicit `--confirmed-commit` (and `--confirmed-at`). |
 | `restamp` | Re-stamps `confirmed_commit`/`confirmed_at` and records user-scope installed-target fingerprints bound to that same stamp, as one act. |
+| `grant-consent` | Records this clone's skip consent for the profile's current policy values in local git config. |
 
-`status` and `check-staleness` are read-only. `restamp` is the only command
-that writes: it rewrites the two stamp lines of `chain-defaults.yaml` and
-the fingerprint store. It never touches git config.
+`status` and `check-staleness` are read-only. `restamp` rewrites the two stamp
+lines of `chain-defaults.yaml` and the fingerprint store, and never touches git
+config. `grant-consent` writes one local git-config value and no file in the
+project.
 
 ## `status`
 
@@ -46,10 +49,14 @@ Reports:
   `confirm_fixes_batch`, `completion_condition`, `stop_work_condition`.
 - **`closeout_with_merge`** — the shipped, unconditional `/lrh-land`
   merge+closeout behavior; shown read-only, not a configurable toggle.
-- **Consent** — the local git-config skip-consent hash (`stored_hash`),
-  the file's current blob hash (`current_hash`), and whether they match
-  (`valid`). Consent is scoped per git clone: shared across every
+- **Consent** — the skip-consent hash in local git config (`stored_hash`),
+  the hash of the profile's current policy values (`current_hash`), and
+  whether they match (`valid`). See [`grant-consent`](#grant-consent) for what
+  the hash covers. Consent is scoped per git clone: shared across every
   worktree of the same clone, never shared across independent clones.
+  `legacy_hash_present` is `true` when the clone still has consent under the
+  earlier `lrh.chainDefaults.skipConsentHash` key. That consent never counts;
+  until it is granted once more, text output says so.
 - **Staleness** — whether any watched gate-bearing skill file has
   changed since `confirmed_commit` in a way that counts as stale, and
   the specific stale files if so. See `check-staleness` below for how
@@ -100,8 +107,8 @@ Human-decidable fields:
 Read-only fields (not a user-facing toggle):
   closeout_with_merge: True
 Consent (skip_if_opted_in, per-clone scope):
-  stored_hash: f578b957b5ffeca7ab62bc549e033d4e31b09381
-  current_hash: 5eb55e14e6b32751019801dacea0054a66701acf
+  stored_hash: None
+  current_hash: e0c0a1d6b82437a59a2a673108330d433320fab32454eef7d8c67b9c8add30ad
   valid: False
 Staleness:
   stale: False
@@ -185,13 +192,43 @@ The fingerprint plan labels each user-scope target `new`, `unchanged`,
 `changed`, or `removed`. Only hashes are stored, so `changed` means the
 content differs, not what changed.
 
-Because skip consent is bound to the profile's blob hash, a re-stamp always
-invalidates it; re-grant via `/lrh-config-gates`. If the re-stamped profile
+Skip consent is bound to the policy values and not to the stamp, so a re-stamp
+leaves it as it was. If the re-stamped profile
 is never committed (a failed write or a declined push), the store's stamp
 matches no profile, so user-scope targets keep failing closed.
 
 Exits `0` on success (including a dry run) and `2` on refusal or error,
 with the error on stderr.
+
+## `grant-consent`
+
+```bash
+lrh chain-defaults grant-consent [--project-root PROJECT_ROOT] [--format {text,json}]
+```
+
+| Option | Behavior |
+|---|---|
+| `--project-root` | Target repository root (default: current directory). The profile is read from here, and consent is written to the clone that contains it. |
+| `--format` | `text` (default) or `json`. |
+
+Records consent for `chain_init_confirmation: skip_if_opted_in`. Run it only
+after a human has separately agreed to skip mode; `/lrh-config-gates` asks that
+question. The command does not ask, and it does not change
+`chain_init_confirmation`.
+
+It writes one value, `lrh.chainDefaults.skipConsentPolicyHash`, with
+`git config --local`. The value is a SHA-256 of the loaded profile without
+`confirmed_commit` and `confirmed_at`, as JSON with sorted keys:
+
+- A re-stamp, a comment or a different field order keeps consent valid.
+- A change to any other field invalidates it, including a field this CLI does
+  not know about.
+
+Consent under the earlier `lrh.chainDefaults.skipConsentHash` key is not
+converted or removed. Each clone that used it needs one new grant.
+
+Exits `0` when consent was written and `2` with nothing written when the
+profile is missing or invalid, or when git config cannot be written.
 
 ## Related
 

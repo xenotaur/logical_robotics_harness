@@ -14,6 +14,7 @@ related_design:
   - project/design/proposals/proposed/ci-capability-scaffolding.md
 work_items:
   - WI-CI-PLAYBOOK
+  - WI-CI-STACK-TEMPLATE-REGISTRY
 exit_criteria:
   - design proposal and control-plane links exist
   - human CI setup and debugging playbook exists at `docs/how-to/project-setup/ci.md`
@@ -58,6 +59,8 @@ future phases.
 
 - `WI-CI-PLAYBOOK` — resolved first implementation leaf that created the human CI setup and
   debugging playbook at `docs/how-to/project-setup/ci.md`.
+- `WI-CI-STACK-TEMPLATE-REGISTRY` — proposed stack-gated CI/toolchain template registry (Python and
+  Rust). Gathers non-LRH dogfooding evidence before any template ships, informing phase 5.
 
 The remaining seeds are future planning leaves, not active work items yet:
 

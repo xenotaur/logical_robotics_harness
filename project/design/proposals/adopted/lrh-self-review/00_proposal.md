@@ -15,7 +15,7 @@ related_design:
   - project/design/proposals/adopted/lrh-confirm-fixes/00_proposal.md
   - project/design/backlog.md
   - project/work_items/proposed/WI-REVIEW-LANDED-CANONICAL-CHECK.md
-  - project/design/proposals/proposed/lrh-land-execute/00_proposal.md
+  - project/design/proposals/adopted/lrh-land-execute/00_proposal.md
   - project/memory/decisions/DEC-DELIBERATE-CHAIN-INITIATION.md
 ---
 
@@ -353,7 +353,7 @@ here.
   structural template this follows
 - `project/work_items/proposed/WI-REVIEW-LANDED-CANONICAL-CHECK.md` —
   anticipates and defers this exact gap
-- `project/design/proposals/proposed/lrh-land-execute/00_proposal.md`
+- `project/design/proposals/adopted/lrh-land-execute/00_proposal.md`
   Decision 8 — CHAIN-NOTE/run-journal shape this extends
 
 ## Open Questions

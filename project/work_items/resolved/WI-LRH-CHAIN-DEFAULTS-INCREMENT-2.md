@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-CHAIN-DEFAULTS
 related_design:
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/work_items/resolved/WI-REVIEW-ROUND-ESCALATION-GATE.md
 depends_on:
   - WI-LRH-CHAIN-DEFAULTS-INCREMENT-1

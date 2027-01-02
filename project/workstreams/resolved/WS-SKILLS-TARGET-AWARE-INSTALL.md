@@ -158,7 +158,7 @@ hosted-export stage while this workstream remains closed.
   of silently changing formerly manual-only LRH skills.
 - `lrh skills check` and `lrh skills status` report target drift and
   compatibility issues in a human-readable form.
-- `project/design/proposals/proposed/lrh-skills-target-aware-install/backlog.md`
+- `project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md`
   exists and is used to track Codex-specific skill compatibility issues found
   during dogfooding.
 - `PROP-LRH-SKILLS-TARGET-AWARE-INSTALL` is adopted or otherwise updated to
@@ -181,9 +181,9 @@ hosted-export stage while this workstream remains closed.
 ## Relationship to Design
 
 - Governing proposal:
-  `project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md`
+  `project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md`
 - Codex compatibility backlog:
-  `project/design/proposals/proposed/lrh-skills-target-aware-install/backlog.md`
+  `project/design/proposals/adopted/lrh-skills-target-aware-install/backlog.md`
 - Prior skills installer design:
   `project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md`
 - Current installer implementation:

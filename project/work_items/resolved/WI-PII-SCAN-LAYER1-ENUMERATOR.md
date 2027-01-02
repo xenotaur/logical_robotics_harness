@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-PII-SCAN
 related_design:
-  - project/design/proposals/proposed/lrh-pii-scan/00_proposal.md
+  - project/design/proposals/adopted/lrh-pii-scan/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -109,4 +109,4 @@ Implement `lrh.pii`'s git-plumbing-based full-history path enumerator and the La
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/proposed/WS-PII-SCAN.md`
-- Design: `project/design/proposals/proposed/lrh-pii-scan/00_proposal.md`
+- Design: `project/design/proposals/adopted/lrh-pii-scan/00_proposal.md`

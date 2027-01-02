@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES
 related_design:
-  - project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md
+  - project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md
 depends_on:
   - WI-EXPORT-SKILL-FAMILY-RENAME
   - WI-ANTIGRAVITY-EXPORT-CONFIRM-GATE-ASSESSMENT

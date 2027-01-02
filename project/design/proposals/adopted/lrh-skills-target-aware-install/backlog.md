@@ -6,7 +6,7 @@ status: closed
 created_on: 2026-08-02
 updated_on: 2026-08-09
 related_design:
-  - project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md
+  - project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md
   - project/workstreams/proposed/WS-SKILLS-TARGET-AWARE-INSTALL.md
 ---
 
@@ -84,7 +84,7 @@ clear without improving Codex behavior.
 `src/lrh/skills/lrh-proposal/SKILL.md`;
 `src/lrh/skills/lrh-implement/SKILL.md`;
 `src/lrh/skills/lrh-land/SKILL.md`;
-`project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md`
+`project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md`
 Decision 2 and Decision 4.
 
 ---
@@ -114,7 +114,7 @@ requests manual-only invocation.
 
 **Related:** `src/lrh/skills/lrh-implement/SKILL.md`;
 `src/lrh/skills/lrh-land/SKILL.md`;
-`project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md`
+`project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md`
 Decision 2.
 
 ---
@@ -143,7 +143,7 @@ target output.
 
 **Related:** `src/lrh/skills/lrh-work-item/references/work-item-body-guide.md`;
 `src/lrh/skills/lrh-workstream/SKILL.md`;
-`project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md`
+`project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md`
 Decision 1, Decision 3, and Decision 4.
 
 ---
@@ -210,5 +210,5 @@ needed for this entry in this work item.
 **Related:** `src/lrh/skills/lrh-land/SKILL.md`;
 `src/lrh/skills/lrh-confirm-fixes/SKILL.md`;
 `src/lrh/skills/lrh-confirm-fixes/references/confirm-fixes-workflow.md`;
-`project/design/proposals/proposed/lrh-skills-target-aware-install/00_proposal.md`
+`project/design/proposals/adopted/lrh-skills-target-aware-install/00_proposal.md`
 Decision 4.

@@ -1107,7 +1107,7 @@ session identifiers that do not map cleanly to Codex:
 **Status:** Tracked, not yet implemented. Related design is
 `PROP-LRH-CODEX-CONVERSATION-EXPORTER` and the target-aware skill installation
 workstream in PR #468. The proposal-local
-`project/design/proposals/proposed/lrh-codex-conversation-exporter/backlog.md`
+`project/design/proposals/adopted/lrh-codex-conversation-exporter/backlog.md`
 exists only as a pointer back to this canonical backlog entry so future
 proposal/work-item demand searches do not miss these follow-ups.
 

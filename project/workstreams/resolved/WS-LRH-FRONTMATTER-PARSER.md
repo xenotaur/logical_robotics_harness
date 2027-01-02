@@ -9,7 +9,7 @@ summary: Consolidate LRH's two hand-rolled frontmatter YAML parsers onto PyYAML,
 related_focus: []
 related_roadmap: []
 related_design:
-  - project/design/proposals/proposed/lrh-frontmatter-parser/00_proposal.md
+  - project/design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md
 work_items:
   - WI-FRONTMATTER-PARSER-CONSOLIDATION
   - WI-FRONTMATTER-MIGRATION-LINT-GUARD
@@ -104,7 +104,7 @@ See frontmatter `exit_criteria:`.
 
 ## Relationship to Design
 
-- Design proposal: `project/design/proposals/proposed/lrh-frontmatter-parser/00_proposal.md`
+- Design proposal: `project/design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md`
 - Superseded work item: `project/work_items/abandoned/WI-VALIDATOR-YAML-PARSER.md`
 
 ## Open Questions

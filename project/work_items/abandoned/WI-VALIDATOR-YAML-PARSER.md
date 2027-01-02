@@ -18,7 +18,7 @@ blocked_by: []
 
 ## Superseded
 
-Superseded by [`PROP-LRH-FRONTMATTER-PARSER`](../../design/proposals/proposed/lrh-frontmatter-parser/00_proposal.md)
+Superseded by [`PROP-LRH-FRONTMATTER-PARSER`](../../design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md)
 and its governing workstream [`WS-LRH-FRONTMATTER-PARSER`](../../workstreams/proposed/WS-LRH-FRONTMATTER-PARSER.md).
 That proposal was produced by a fuller investigation that found this WI's
 premise correct but its scope too narrow: the actually-reported parser bug

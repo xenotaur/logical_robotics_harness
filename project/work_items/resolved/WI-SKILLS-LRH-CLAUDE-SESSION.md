@@ -18,7 +18,7 @@ related_workstreams:
   - WS-SESSION-ARCHIVE-SYNC
   - WS-LRH-EXPORT-SESSION-ID-SKILL-FAMILIES
 related_design:
-  - project/design/proposals/proposed/lrh-export-session-id-skill-families/00_proposal.md
+  - project/design/proposals/adopted/lrh-export-session-id-skill-families/00_proposal.md
   - project/audits/2026-09-22-session-sync-export-ecosystem-audit.md
   - project/design/proposals/adopted/lrh-session-archive-sync/00_proposal.md
   - project/design/proposals/adopted/lrh-claude-conversation-exporter/00_proposal.md

@@ -17,7 +17,7 @@ related_roadmap:
 related_workstreams:
   - WS-LRH-CHAIN-DEFAULTS
 related_design:
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/design/proposals/proposed/invocation-and-gate-reset/00_proposal.md
 depends_on:
   - WI-LRH-CHAIN-DEFAULTS-INCREMENT-1

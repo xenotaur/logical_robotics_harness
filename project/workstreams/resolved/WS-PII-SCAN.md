@@ -9,7 +9,7 @@ summary: Implement lrh pii scan per PROP-LRH-PII-SCAN — two-layer PII/misplace
 related_focus: []
 related_roadmap: []
 related_design:
-  - project/design/proposals/proposed/lrh-pii-scan/00_proposal.md
+  - project/design/proposals/adopted/lrh-pii-scan/00_proposal.md
 work_items:
   - WI-PII-SCAN-RULE-TAXONOMY
   - WI-PII-SCAN-LAYER1-ENUMERATOR
@@ -75,5 +75,5 @@ This workstream coordinates implementation of `lrh pii scan`, the audit-only PII
 
 ## Relationship to Design
 
-- Design proposal: `project/design/proposals/proposed/lrh-pii-scan/00_proposal.md`
+- Design proposal: `project/design/proposals/adopted/lrh-pii-scan/00_proposal.md`
 - Sibling graduation precedent: `project/workstreams/resolved/WS-SECRETS-COMMAND.md`

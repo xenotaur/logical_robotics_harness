@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-LRH-FRONTMATTER-PARSER
 related_design:
-  - project/design/proposals/proposed/lrh-frontmatter-parser/00_proposal.md
+  - project/design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md
 depends_on: []
 blocked_by: []
 expected_actions:
@@ -171,4 +171,4 @@ errors on backtick/multi-colon scalars, silent mid-scalar truncation at
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/proposed/WS-LRH-FRONTMATTER-PARSER.md`
-- Design: `project/design/proposals/proposed/lrh-frontmatter-parser/00_proposal.md`
+- Design: `project/design/proposals/adopted/lrh-frontmatter-parser/00_proposal.md`

@@ -10,7 +10,7 @@ implemented_by: []
 supersedes: []
 superseded_by: null
 related_design:
-  - project/design/proposals/proposed/lrh-land-execute/00_proposal.md
+  - project/design/proposals/adopted/lrh-land-execute/00_proposal.md
   - src/lrh/skills/lrh-land/SKILL.md
   - src/lrh/skills/lrh-review-response/SKILL.md
   - src/lrh/skills/lrh-confirm-fixes/SKILL.md
@@ -281,7 +281,7 @@ used everywhere else in this project, not a special case:
 
 ## Cross-References
 
-- `project/design/proposals/proposed/lrh-land-execute/00_proposal.md` —
+- `project/design/proposals/adopted/lrh-land-execute/00_proposal.md` —
   governs `/lrh-land` itself; this proposal extends its Step 4/5 design.
 - `src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md` — the
   three-way-human-gate *structure* this proposal reuses for Decision 2

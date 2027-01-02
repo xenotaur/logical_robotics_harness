@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-LRH-CODEX-APP-SERVER-EXPORT
 related_design:
-  - project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md
+  - project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md
   - project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md
   - experimental/save_codex_threads/findings.md
   - docs/reference/cli/conversation.md
@@ -218,7 +218,7 @@ duplicating capture logic.
 - Workstream:
   `project/workstreams/proposed/WS-LRH-CODEX-APP-SERVER-EXPORT.md`
 - Follow-on proposal:
-  `project/design/proposals/proposed/lrh-codex-app-server-conversation-export/00_proposal.md`
+  `project/design/proposals/adopted/lrh-codex-app-server-conversation-export/00_proposal.md`
 - Adopted exporter proposal:
   `project/design/proposals/adopted/lrh-codex-conversation-exporter/00_proposal.md`
 - Spike findings:

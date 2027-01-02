@@ -11,7 +11,7 @@ supersedes: []
 superseded_by: null
 related_design:
   - project/design/proposals/adopted/lrh-self-review/00_proposal.md
-  - project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md
+  - project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md
   - project/workstreams/active/WS-LRH-CHAIN-DEFAULTS.md
   - src/lrh/skills/lrh-confirm-fixes/references/round-cap-gate.md
   - src/lrh/skills/lrh-land/references/land-workflow.md
@@ -466,7 +466,7 @@ underlying retrigger/profile-field surface.
 - `project/design/proposals/adopted/lrh-self-review/00_proposal.md` —
   Decision 4 and its "later-round skip policy" deferral, which this
   proposal resolves within the scope stated above.
-- `project/design/proposals/proposed/lrh-chain-defaults/00_proposal.md` —
+- `project/design/proposals/adopted/lrh-chain-defaults/00_proposal.md` —
   origin of `self_review_preference` and the steelmanning-before-defaults
   practice this proposal's Implementation Plan follows.
 - `project/design/backlog.md` — "Self-review-first tier for reducing

@@ -63,7 +63,7 @@ ad hoc workstream/proposal closeout steps. The `WS-SKILLS-DOC` workstream
 (resolved 2026-06-27) demonstrated the gap: workstream and proposal closeout
 were forgotten entirely until the user explicitly asked.
 
-`PROP-LRH-CLOSEOUT` (`project/design/proposals/proposed/lrh-closeout/00_proposal.md`,
+`PROP-LRH-CLOSEOUT` (`project/design/proposals/adopted/lrh-closeout/00_proposal.md`,
 proposed 2026-06-27) designs an 8-step skill that assesses artifact state before
 acting (assessment-first decision matrix, Decision 2), resolves the session
 transcript via a 3-way confirm (Decision 4), presents a full closeout plan at a
@@ -179,5 +179,5 @@ remain stable between phases.
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/proposed/WS-SKILLS-CLOSEOUT.md`
-- Design: `project/design/proposals/proposed/lrh-closeout/00_proposal.md`
+- Design: `project/design/proposals/adopted/lrh-closeout/00_proposal.md`
 - Pattern: `project/design/proposals/adopted/lrh-project-local-skills/00_proposal.md`

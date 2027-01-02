@@ -15,7 +15,7 @@ related_roadmap: []
 related_workstreams:
   - WS-PII-SCAN
 related_design:
-  - project/design/proposals/proposed/lrh-pii-scan/00_proposal.md
+  - project/design/proposals/adopted/lrh-pii-scan/00_proposal.md
 depends_on:
   - WI-PII-SCAN-LAYER1-ENUMERATOR
   - WI-PII-SCAN-LAYER2-CONTENT
@@ -103,4 +103,4 @@ Depends on `WI-PII-SCAN-LAYER1-ENUMERATOR` and `WI-PII-SCAN-LAYER2-CONTENT` — 
 ## Related Workstream and Designs
 
 - Workstream: `project/workstreams/proposed/WS-PII-SCAN.md`
-- Design: `project/design/proposals/proposed/lrh-pii-scan/00_proposal.md`
+- Design: `project/design/proposals/adopted/lrh-pii-scan/00_proposal.md`
